@@ -20,15 +20,35 @@
 @media(max-width:1120px){.layout{grid-template-columns:1fr}.marketgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.wrap{padding:12px}.top{display:block}.badges{justify-content:flex-start;margin-top:13px}.predgrid{grid-template-columns:1fr}.marketgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:last-child{grid-column:span 2}}
 @media(max-width:390px){.marketgrid{grid-template-columns:1fr}.controls .btn{flex:1 1 40%}}
+.mainnav{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 16px;padding:8px;background:#0a1729;border:1px solid var(--line);border-radius:12px;position:sticky;top:8px;z-index:20;box-shadow:0 8px 22px #0005}
+.navlink{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid #2b4261;background:#101f34;color:#b9cde8;padding:9px 13px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap}
+.navlink:hover{border-color:#68aaff;color:#fff}.navlink.active{background:#1e5fc4;border-color:#4385ef;color:#fff}
+.family-intro{margin:0 0 15px}.family-intro h2{margin:0 0 7px;font-size:18px}.family-intro p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.route-badge{font-size:10px;color:#9fc5f2;border:1px solid #2c4363;padding:5px 8px;border-radius:999px}
+#familyFilter{display:none!important}
 </style>
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.0 FAMILY GATE DIAGNOSTICS</span></p></div>
+    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.1 MULTI-PAGE FAMILY SCANNERS</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
-  <div class="layout">
+  <nav class="mainnav" aria-label="Scanner pages">
+    <a class="navlink" data-route="overview" href="#overview">Overview</a>
+    <a class="navlink" data-route="RF" href="#RF">Rise / Fall</a>
+    <a class="navlink" data-route="EO" href="#EO">Even / Odd</a>
+    <a class="navlink" data-route="OU" href="#OU">Over / Under</a>
+    <a class="navlink" data-route="MT" href="#MT">Matches</a>
+    <a class="navlink" data-route="trading" href="#trading">Trading &amp; Risk</a>
+  </nav>
+
+  <section id="familyIntro" class="panel family-intro hidden" data-page-view="RF,EO,OU,MT">
+    <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
+    <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
+  </section>
+
+  <div class="layout" id="topLayout">
     <section class="panel">
       <h2>Scanner controls</h2>
       <div class="controls">
@@ -47,15 +67,15 @@
       <div class="notice">Choose a scan family above: ALL compares Rise/Fall, Even/Odd, Over/Under and Matches; selecting one family limits ranking to that family. Over/Under has only UNDER 6 descending (5→4→3, 4→3→2, 3→2→1, 2→1→0) and OVER 4 ascending (5→6→7, 6→7→8, 7→8→9). In a frequency tie, the winning side must contain at least one tied MOST digit and at least one tied LEAST digit in the latest 300 digits. A valid setup arms for 10 seconds; every new tick rechecks the exact latest three consecutive digits and both frequency gates before AUTO can BUY. Matches uses five chronological 60-digit windows, at least 15 observations per current digit in each window, and agreement from at least 3/5 windows; it also checks destination share and lead over the runner-up. AUTO still needs score ≥75 and fresh-tick validation. These are research gates, not guaranteed predictions. REAL orders use real funds.</div>
     </section>
 
-    <section class="panel">
-      <div class="rowhead"><h2>Best current setup · scan family</h2><select id="familyFilter" class="select" aria-label="Scan family"><option value="ALL">All four families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option></select></div>
+    <section class="panel" data-page-view="overview,RF,EO,OU,MT">
+      <div class="rowhead"><h2 id="predHeading">Best setup across all four families</h2><select id="familyFilter" class="select" aria-label="Scan family"><option value="ALL">All four families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option></select></div>
       <div class="predgrid"><div class="hero"><div class="small">HIGHEST-RANKED CURRENT SIGNAL</div><div id="predMarket" class="market">Waiting for market data…</div><div id="predPick" class="pick">NO EDGE</div><div id="predFamily" class="family">No qualified setup</div><div class="scoreline"><div id="predScore" class="score">—</div><div class="small" style="padding-bottom:5px">signal score / 100</div></div><div class="meter"><span id="scoreMeter"></span></div><div id="predReason" class="reason">Start scanning to collect ticks and build the transition mesh.</div></div>
         <div class="facts"><div class="fact"><b id="predQuality">—</b><span>Research grade</span></div><div class="fact"><b id="predHorizon">—</b><span>Resolution horizon</span></div><div class="fact"><b id="predRegime">—</b><span>Price regime</span></div><div class="fact"><b id="predTrans">—</b><span>Current-digit transition</span></div><div class="fact"><b id="predRsi">—</b><span>RSI 14 reference</span></div><div class="fact"><b id="predSr">—</b><span>Micro support / resistance</span></div><div class="fact"><b id="predStructure">—</b><span>Confirmed fractal structure</span></div><div class="fact"><b id="predBB">—</b><span>Bollinger context · 20/2</span></div></div>
       </div>
     </section>
   </div>
 
-  <section class="panel section" id="tradePanel">
+  <section class="panel section" id="tradePanel" data-page-view="trading">
     <div class="rowhead"><h2>Deriv account execution</h2><span class="smallmuted">Third-party OAuth · order execution starts disarmed</span></div>
     <div class="notice">Connect Deriv to authorize the app on Deriv's own login page. AUTO uses a pre-opened authenticated WebSocket and one capped direct BUY request (no proposal wait); each entry is rechecked against the latest tick and top-ranked setup. The scanner will not queue stale signals or overlap an in-flight buy. DEMO is recommended for testing. REAL uses real money.</div>
     <div class="balancegrid" aria-live="polite">
@@ -96,15 +116,15 @@
     </div>
   </section>
 
-  <div class="layout section">
-    <section class="panel"><div class="rowhead"><h2>Live Volatility market scan</h2><span id="marketCountLabel" class="smallmuted">Waiting for active symbols…</span></div><div id="marketGrid" class="marketgrid"></div><div class="smallmuted" style="margin-top:10px">Markets are discovered from Deriv’s active-symbol response. Boom/Crash and non-Volatility index families are excluded.</div></section>
-    <section class="panel"><div class="rowhead"><h2>PipBox-style Digit Transition Mesh</h2><span class="smallmuted">Pooled observations from scanned markets</span></div><div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0"><div class="kpi"><div id="meshEdges" class="v">0</div><div class="l">Distinct edges</div></div><div class="kpi"><div id="meshTop" class="v">—</div><div class="l">Most seen transition</div></div><div class="kpi"><div id="meshConf" class="v">—</div><div class="l">Share of observed edges</div></div></div><div id="meshTable" class="tablewrap" style="margin-top:10px"></div><p class="smallmuted">The mesh measures observed past transitions. It does not reveal Deriv’s internal random-number generator or guarantee the next digit.</p></section>
+  <div class="layout section" id="marketMeshLayout" data-page-view="overview,RF,EO,OU,MT">
+    <section class="panel" data-page-view="overview,RF,EO,OU,MT"><div class="rowhead"><h2 id="marketPanelHeading">Live Volatility market scan</h2><span id="marketCountLabel" class="smallmuted">Waiting for active symbols…</span></div><div id="marketGrid" class="marketgrid"></div><div class="smallmuted" style="margin-top:10px">Markets are discovered from Deriv’s active-symbol response. Boom/Crash and non-Volatility index families are excluded.</div></section>
+    <section class="panel" data-page-view="overview,MT"><div class="rowhead"><h2>PipBox-style Digit Transition Mesh</h2><span class="smallmuted">Pooled observations from scanned markets</span></div><div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0"><div class="kpi"><div id="meshEdges" class="v">0</div><div class="l">Distinct edges</div></div><div class="kpi"><div id="meshTop" class="v">—</div><div class="l">Most seen transition</div></div><div class="kpi"><div id="meshConf" class="v">—</div><div class="l">Share of observed edges</div></div></div><div id="meshTable" class="tablewrap" style="margin-top:10px"></div><p class="smallmuted">The mesh measures observed past transitions. It does not reveal Deriv’s internal random-number generator or guarantee the next digit.</p></section>
   </div>
 
-  <section class="panel section"><div class="rowhead"><h2>Latest ranked signals</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
-  <section class="panel section"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
-  <section class="panel section"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V3.0-EDGE-DIAGNOSTICS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <section class="panel section" data-page-view="overview,RF,EO,OU,MT"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
+  <section class="panel section" data-page-view="overview,trading"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
+  <section class="panel section" data-page-view="trading"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
+  <div class="footer">BUILD V3.1-MULTI-PAGE-FAMILY-SCANNERS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -1365,9 +1385,44 @@ for(const id of ['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundP
 }
 $('armTradeBtn').addEventListener('click',armTrading);$('manualTradeBtn').addEventListener('click',manualTrade);$('stopTradeBtn').addEventListener('click',()=>disarmTrading('Stopped by user. No new orders will be sent; any open contracts remain with Deriv.'));
 const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);return q.has('oauth_callback')||q.has('auth_error');})();
-restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
+const PAGE_INFO={
+  overview:{filter:'ALL',title:'Best setup across all four families',signals:'Latest ranked signals · all four families'},
+  RF:{filter:'RF',title:'Rise / Fall · best current setup',signals:'Rise / Fall ranked setups',familyTitle:'Rise / Fall scanner',description:'Directional contracts ranked from live price momentum, regime, RSI, micro support/resistance, confirmed fractals and Bollinger context. Signals still require the existing evidence gates and AUTO score floor.'},
+  EO:{filter:'EO',title:'Even / Odd · best current setup',signals:'Even / Odd ranked setups',familyTitle:'Even / Odd scanner',description:'Parity contracts ranked from the shared current-digit transition sample and smoothed next-digit parity estimate. View the sample count and parity share per market before treating a WATCH signal as qualified.'},
+  OU:{filter:'OU',title:'Over / Under · best current setup',signals:'Over / Under ranked setups',familyTitle:'Over / Under scanner',description:'Only UNDER 6 descending and OVER 4 ascending are active. Both MOST and LEAST frequency leaders must appear on the candidate winning side within 300 digits, with the exact latest three ticks forming the no-skip cascade. A valid setup arms for 10 seconds and is rechecked on every fresh tick.'},
+  MT:{filter:'MT',title:'Matches · best current setup',signals:'Matches ranked setups',familyTitle:'Matches scanner',description:'Matches uses the shared Digit Transition Mesh and five chronological 60-digit windows built only from markets with complete 300-digit history. It needs at least 15 observations from the current digit in every window, agreement in 3/5 windows and the destination-share / lead gates. AUTO still requires score 75 or higher.'},
+  trading:{title:'Trading & Risk controls'}
+};
+function currentPageRoute(){
+  const candidate=(location.hash||'#overview').slice(1).split(/[?&]/)[0];
+  return Object.prototype.hasOwnProperty.call(PAGE_INFO,candidate)?candidate:'overview';
+}
+function applyPageRoute(){
+  const route=currentPageRoute(),info=PAGE_INFO[route];
+  if(info.filter)$('familyFilter').value=info.filter;
+  document.body.dataset.page=route;
+  document.querySelectorAll('[data-page-view]').forEach(el=>{
+    const pages=(el.getAttribute('data-page-view')||'').split(',').map(x=>x.trim());
+    el.classList.toggle('hidden',!pages.includes('all')&&!pages.includes(route));
+  });
+  document.querySelectorAll('[data-route]').forEach(el=>el.classList.toggle('active',el.getAttribute('data-route')===route));
+  $('topLayout').style.gridTemplateColumns=route==='trading'?'1fr':'';
+  $('marketMeshLayout').style.gridTemplateColumns=(route==='overview'||route==='MT')?'':'1fr';
+  if(info.filter){
+    $('predHeading').textContent=info.title;
+    $('signalsPanelHeading').textContent=info.signals;
+    $('marketPanelHeading').textContent=route==='overview'?'Live Volatility market scan':familyName(info.filter)+' · live market scan';
+  }
+  if(info.familyTitle){
+    $('familyPageTitle').textContent=info.familyTitle;
+    $('familyPageDescription').textContent=info.description;
+  }
+  renderAll();
+}
+window.addEventListener('hashchange',applyPageRoute);
+restoreTradeRiskSettings();applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V3.0 FAMILY GATE DIAGNOSTICS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V3.1 MULTI-PAGE FAMILY SCANNERS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
