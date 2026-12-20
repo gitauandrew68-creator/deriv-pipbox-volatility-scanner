@@ -24,7 +24,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V2.5 FAST AUTO / LOSS GOVERNOR</span></p></div>
+    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V2.7 COMPOUNDING + 1.2 MARTINGALE</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -66,15 +66,22 @@
     <div class="tradegrid">
       <label class="tradefield" for="tradeMode">Account type<select id="tradeMode" class="select"><option value="demo" selected>DEMO · virtual funds</option><option value="real">REAL · real funds</option></select><small>Switch deliberately; account type is verified against Deriv.</small></label>
       <label class="tradefield" for="tradeAccount">Authorized account<select id="tradeAccount" class="select"><option value="">Connect Deriv first</option></select><small>Only accounts returned by your OAuth session appear here.</small></label>
-      <label class="tradefield" for="tradeStake">Stake per order<input id="tradeStake" type="number" min="0.35" max="1000" step="0.01" value="1.00"><small>Uses the selected account currency.</small></label>
-      <label class="tradefield" for="tradeStakeCap">Maximum stake/order<input id="tradeStakeCap" type="number" min="0.35" max="1000" step="0.01" value="1.00"><small>Orders above this cap are blocked.</small></label>
+      <label class="tradefield" for="tradeStake">Fixed/base stake<input id="tradeStake" type="number" min="0.35" max="1000" step="0.01" value="1.00"><small id="tradeStakeHelp">Used when compounding is OFF; compounding uses account balance percentage.</small></label>
+      <label class="tradefield" for="tradeStakeCap">Maximum stake/order<input id="tradeStakeCap" type="number" min="0.35" max="1000" step="0.01" value="5.00"><small>Hard per-order cap. The scanner blocks an amount above this limit.</small></label>
+      <label class="tradefield" for="tradeCompounding">Profit compounding<select id="tradeCompounding" class="select"><option value="on" selected>ON · % of current balance</option><option value="off">OFF · fixed base stake</option></select><small>ON recalculates the base stake from the latest Deriv balance after each settlement.</small></label>
+      <label class="tradefield" for="tradeCompoundPct">Balance risk / compounding rate (%)<input id="tradeCompoundPct" type="number" min="0.1" max="10" step="0.1" value="1.0"><small>Default 1% of current account balance; adjustable from 0.1% to 10%.</small></label>
+      <label class="tradefield" for="tradeMartingale">Martingale<select id="tradeMartingale" class="select"><option value="on" selected>ON · multiply after a loss</option><option value="off">OFF · no loss progression</option></select><small>Progression updates only from a confirmed Deriv settlement.</small></label>
+      <label class="tradefield" for="tradeMartingaleMult">Martingale multiplier<input id="tradeMartingaleMult" type="number" min="1.01" max="2.00" step="0.01" value="1.20"><small>After a loss, next stake = previous accepted stake × 1.20.</small></label>
+      <label class="tradefield" for="tradeMartingaleMaxSteps">Maximum Martingale increases<input id="tradeMartingaleMaxSteps" type="number" min="1" max="5" step="1" value="3"><small>After the allowed increases are exhausted, execution stops on the next loss.</small></label>
       <label class="tradefield" for="tradeMaxOrders">Max accepted orders this session<input id="tradeMaxOrders" type="number" min="1" max="100" step="1" value="5"><small>Hard stop: once Deriv confirms this many buys, AUTO stops. This is not a target and does not force extra orders.</small></label>
       <label class="tradefield" for="tradeMaxOpen">Max concurrent open contracts<input id="tradeMaxOpen" type="number" min="1" max="3" step="1" value="1"><small>AUTO waits for settlement when all open slots are occupied.</small></label>
-      <label class="tradefield" for="tradeLossLimit">Session loss stop<input id="tradeLossLimit" type="number" min="1" max="10000" step="0.01" value="2.00"><small>Stops new orders at this realized loss.</small></label>
-      <label class="tradefield" for="tradeLossStreak">Stop after consecutive losses<input id="tradeLossStreak" type="number" min="1" max="10" step="1" value="2"><small>Counts settled live contracts in this page session.</small></label>
+      <label class="tradefield" for="tradeLossLimit">Session loss stop<input id="tradeLossLimit" type="number" min="1" max="10000" step="0.01" value="5.00"><small>Hard session stop based on actual Deriv-settled P/L.</small></label>
+      <label class="tradefield" for="tradeLossStreak">Stop after consecutive losses<input id="tradeLossStreak" type="number" min="1" max="10" step="1" value="4"><small>Counts actual settled Deriv losses; independent of the Martingale step cap.</small></label>
       <label class="tradefield" for="executionStyle">Execution style<select id="executionStyle" class="select"><option value="manual" selected>Manual · click Trade Signal</option><option value="auto">AUTO · execute qualified signals</option></select><small>Auto is not active until you arm it.</small></label>
       <label class="tradefield hidden" id="realPhraseWrap" for="realPhrase">Real trading confirmation<input id="realPhrase" type="text" autocomplete="off" placeholder="Type TRADE REAL"><small>Required whenever REAL is selected.</small></label>
     </div>
+    <div id="stakePlanStatus" class="tradeStatus">Stake plan: connect a Deriv account to calculate the next stake.</div>
+    <div class="smallmuted">Compounding/Martingale require one open contract at a time so the next stake is based on a settled result. Progression resets on a fresh page session; no real-account execution is armed automatically.</div>
     <div class="controls" style="margin-top:12px">
       <button id="armTradeBtn" class="btn good">Connect account &amp; arm execution</button>
       <button id="manualTradeBtn" class="btn primary" disabled>Trade current signal</button>
@@ -127,6 +134,7 @@ let renderTimer=null;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
 let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
+let martingaleStep=0, lastTradeStake=0, nextMartingaleStake=0, progressionAccountKey='';
 let liveMatchedPaperSession=false;
 let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
 let ouArmExpiry=new Map(), ouLastQueuedTick=new Map();
@@ -730,6 +738,69 @@ function updateTradeButtons(){
   if(stop)stop.disabled=!tradeArmed;
   if(manual)manual.disabled=!(tradeArmed&&currentSignal&&currentSignal.eligible&&!tradeBusy&&$('executionStyle').value==='manual');
 }
+const TRADE_RISK_SETTINGS_KEY='pipbox.tradeRiskSettings.v1';
+function compoundingEnabled(){return $('tradeCompounding')?.value==='on';}
+function martingaleEnabled(){return $('tradeMartingale')?.value==='on';}
+function roundStake(value){return Math.floor((Number(value)+1e-9)*100)/100;}
+function accountProgressionKey(account=selectedTradeAccount()){return account?tradeMode()+':'+account.account_id:'';}
+function resetStakeProgression(reason='Stake progression reset.'){
+  martingaleStep=0;lastTradeStake=0;nextMartingaleStake=0;
+  progressionAccountKey=accountProgressionKey();
+  if(reason)log(reason);
+  renderStakePlan();
+}
+function calculateStakePlan(){
+  const account=selectedTradeAccount();
+  const cap=Number($('tradeStakeCap').value);
+  if(!account)throw new Error('Select an authorized Deriv account before calculating a balance-based stake.');
+  if(!Number.isFinite(cap)||cap<0.35)throw new Error('Maximum stake/order cap must be at least 0.35.');
+  let baseStake,balance=null;
+  if(compoundingEnabled()){
+    balance=Number(account.balance);
+    const percent=Number($('tradeCompoundPct').value);
+    if(!Number.isFinite(balance)||balance<=0)throw new Error('Current Deriv balance is unavailable. Refresh account balance before trading.');
+    if(!Number.isFinite(percent)||percent<0.1||percent>10)throw new Error('Compounding rate must be between 0.1% and 10%.');
+    baseStake=roundStake(balance*percent/100);
+  }else{
+    baseStake=Number($('tradeStake').value);
+  }
+  const stake=(martingaleEnabled()&&martingaleStep>0)?nextMartingaleStake:baseStake;
+  if(!Number.isFinite(baseStake)||baseStake<0.35)throw new Error('Calculated base stake is below Deriv minimum 0.35. No order will be sent.');
+  if(!Number.isFinite(stake)||stake<0.35)throw new Error('Calculated next stake is below Deriv minimum 0.35. No order will be sent.');
+  if(stake>cap+1e-8)throw new Error('Calculated next stake '+stake.toFixed(2)+' exceeds maximum stake/order cap '+cap.toFixed(2)+'. Increase the cap deliberately or reduce the compounding/Martingale settings.');
+  return {stake:roundStake(stake),baseStake:roundStake(baseStake),cap,balance,step:martingaleStep};
+}
+function renderStakePlan(){
+  const el=$('stakePlanStatus');if(!el)return;
+  try{
+    const plan=calculateStakePlan(),account=selectedTradeAccount(),currency=String(account?.currency||'USD').toUpperCase();
+    const mode=martingaleEnabled()&&martingaleStep>0?('Martingale step '+martingaleStep+'/'+(Number($('tradeMartingaleMaxSteps').value)||3)):'Base stake';
+    el.textContent='Next planned stake: '+plan.stake.toFixed(2)+' '+currency+' · '+mode+' · compounded base '+plan.baseStake.toFixed(2)+' · cap '+plan.cap.toFixed(2)+(plan.balance!==null?' · current balance '+plan.balance.toFixed(2):'');
+    el.className='tradeStatus green';
+  }catch(err){
+    el.textContent='Stake plan paused: '+err.message;
+    el.className='tradeStatus yellow';
+  }
+}
+function restoreTradeRiskSettings(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(TRADE_RISK_SETTINGS_KEY)||'{}');
+    const ids=['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundPct','tradeMartingale','tradeMartingaleMult','tradeMartingaleMaxSteps','tradeMaxOrders','tradeMaxOpen','tradeLossLimit','tradeLossStreak'];
+    for(const id of ids)if(saved[id]!==undefined&&$(id))$(id).value=String(saved[id]);
+  }catch(err){log('Risk settings restore skipped: '+err.message);}
+}
+function persistTradeRiskSettings(){
+  try{
+    const ids=['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundPct','tradeMartingale','tradeMartingaleMult','tradeMartingaleMaxSteps','tradeMaxOrders','tradeMaxOpen','tradeLossLimit','tradeLossStreak'];
+    const saved={};for(const id of ids)if($(id))saved[id]=$(id).value;
+    localStorage.setItem(TRADE_RISK_SETTINGS_KEY,JSON.stringify(saved));
+  }catch(err){log('Risk settings could not be saved in this browser: '+err.message);}
+}
+function syncRiskControls(){
+  $('tradeStake').disabled=compoundingEnabled();
+  $('tradeStakeHelp').textContent=compoundingEnabled()?'Disabled while compounding is ON; base stake is current Deriv balance × compounding rate.':'Used as the fixed base stake while compounding is OFF.';
+  renderStakePlan();
+}
 function updateTradeMetrics(){
   $('tradeOrdersCount').textContent=String(tradeOrdersCount);
   $('tradeSessionPnL').textContent=tradeSessionPnL.toFixed(2);
@@ -740,6 +811,7 @@ function updateTradeMetrics(){
   $('armTradeBtn').disabled=tradeBusy;
   $('stopTradeBtn').disabled=!tradeArmed;
   $('manualTradeBtn').disabled=!(tradeArmed&&currentSignal&&currentSignal.eligible&&!tradeBusy&&$('executionStyle').value==='manual');
+  renderStakePlan();
 }
 function disarmTrading(reason='Execution disarmed.'){
   tradeArmed=false;$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
@@ -802,16 +874,67 @@ function handleContractUpdate(c){
   updateLivePaperFromContract(c);
   if(Number(c.is_sold)!==1)return;
   const id=String(c.contract_id||'');if(!id||closedContractIds.has(id))return;
-  closedContractIds.add(id);activeContracts.delete(id);
-  const profit=Number(c.profit);if(Number.isFinite(profit))tradeSessionPnL+=profit;
-  if(Number.isFinite(profit)&&profit<0)tradeLossStreakCount++;else if(Number.isFinite(profit)&&profit>0)tradeLossStreakCount=0;
-  const currency=selectedTradeAccount()?.currency||'account currency';
-  log(`Contract ${id} settled: ${Number.isFinite(profit)?profit.toFixed(2):'P/L unavailable'} ${currency}. Session P/L ${tradeSessionPnL.toFixed(2)}.`);
+  closedContractIds.add(id);
+  const contractRecord=activeContracts.get(id)||null;
+  activeContracts.delete(id);
+  const profit=Number(c.profit),status=String(c.status||'').toLowerCase();
+  const profitKnown=Number.isFinite(profit);
+  if(profitKnown)tradeSessionPnL+=profit;
+  const isLoss=status==='lost'||(profitKnown&&profit<0);
+  const isWin=status==='won'||(profitKnown&&profit>0);
+  const sameAccount=!contractRecord||!progressionAccountKey||(contractRecord.mode+':'+contractRecord.accountId)===progressionAccountKey;
+  let progressionStopReason='';
+  if(!profitKnown){
+    progressionStopReason='Deriv settlement did not include a usable profit value; stake progression is paused until reviewed.';
+  }else if(sameAccount&&isLoss){
+    tradeLossStreakCount++;
+    if(martingaleEnabled()){
+      const maxSteps=Math.max(1,Math.min(5,Math.round(Number($('tradeMartingaleMaxSteps').value)||3)));
+      if(martingaleStep>=maxSteps){
+        progressionStopReason='Martingale limit reached after '+maxSteps+' stake increases; execution stopped to prevent an unlimited loss ladder.';
+      }else{
+        const multiplier=Number($('tradeMartingaleMult').value);
+        if(!Number.isFinite(multiplier)||multiplier<1.01||multiplier>2){
+          progressionStopReason='Martingale multiplier is invalid; execution stopped.';
+        }else if(!Number.isFinite(lastTradeStake)||lastTradeStake<=0){
+          progressionStopReason='Previous accepted stake is unavailable; Martingale progression cannot continue safely.';
+        }else{
+          martingaleStep++;
+          nextMartingaleStake=roundStake(lastTradeStake*multiplier);
+          log('MARTINGALE · confirmed Deriv loss · next stake '+nextMartingaleStake.toFixed(2)+' ('+multiplier.toFixed(2)+'×) · step '+martingaleStep+'/'+maxSteps+'.');
+        }
+      }
+    }else{
+      martingaleStep=0;nextMartingaleStake=0;lastTradeStake=0;
+    }
+  }else if(sameAccount&&isWin){
+    tradeLossStreakCount=0;martingaleStep=0;nextMartingaleStake=0;lastTradeStake=0;
+    log('COMPOUNDING · confirmed Deriv win · Martingale reset; next base stake will use the refreshed account balance.');
+  }
+  const currency=contractRecord&&contractRecord.mode===tradeMode()&&contractRecord.accountId===selectedTradeAccount()?.account_id
+    ?(selectedTradeAccount()?.currency||'account currency'):'account currency';
+  log('Contract '+id+' settled: '+(profitKnown?profit.toFixed(2):'P/L unavailable')+' '+currency+'. Session P/L '+tradeSessionPnL.toFixed(2)+'.');
+  const maxLoss=Number($('tradeLossLimit').value),maxStreak=Math.max(1,Math.min(10,Number($('tradeLossStreak').value)||4));
+  let stopReason=progressionStopReason;
+  if(!stopReason&&tradeSessionPnL<=-Math.abs(maxLoss))stopReason='Session loss stop reached; new orders stopped.';
+  if(!stopReason&&tradeLossStreakCount>=maxStreak)stopReason='Consecutive-loss stop reached; new orders stopped.';
   updateTradeMetrics();
-  if(tradeArmed&&$('executionStyle').value==='auto')drainAutoOrderQueue();
-  refreshAuth().catch(err=>log(`Balance refresh after settlement failed: ${err.message}`));
-  const maxLoss=Number($('tradeLossLimit').value),maxStreak=Math.max(1,Math.min(10,Number($('tradeLossStreak').value)||3));
-  if(tradeSessionPnL<=-Math.abs(maxLoss)||tradeLossStreakCount>=maxStreak){$('executionStyle').value='manual';disarmTrading(tradeSessionPnL<=-Math.abs(maxLoss)?'Session loss limit reached; new orders stopped.':'Consecutive-loss stop reached; new orders stopped.');showTradeError('Risk limit reached. Review results before arming execution again.');}
+  if(stopReason){
+    $('executionStyle').value='manual';disarmTrading(stopReason);showTradeError(stopReason);
+  }
+  refreshAuth().then(()=>{
+    syncRiskControls();
+    if(compoundingEnabled()&&!selectedTradeAccount()?.balance){
+      if(tradeArmed)disarmTrading('Current Deriv balance could not be refreshed; compounding is paused.');
+      showTradeError('Current Deriv balance could not be refreshed. No next order was sent.');
+      return;
+    }
+    if(!stopReason&&tradeArmed&&$('executionStyle').value==='auto')drainAutoOrderQueue();
+  }).catch(err=>{
+    log('Balance refresh after settlement failed: '+err.message);
+    if(tradeArmed)disarmTrading('Balance refresh failed after settlement; execution paused.');
+    showTradeError('Balance refresh failed after settlement. No next order was sent.');
+  });
 }
 function contractFromSignal(signal){
   const pick=String(signal.pick||'').toUpperCase();let contract_type='',barrier;
@@ -825,17 +948,20 @@ function contractFromSignal(signal){
 }
 function maxOpenContracts(){const n=Number($('tradeMaxOpen')?.value||2);return Number.isInteger(n)?Math.max(1,Math.min(3,n)):2;}
 function validateTradeRisk(){
-  const stake=Number($('tradeStake').value),cap=Number($('tradeStakeCap').value),maxOrders=Number($('tradeMaxOrders').value),lossLimit=Number($('tradeLossLimit').value),openCap=Number($('tradeMaxOpen').value);
-  if(!Number.isFinite(stake)||stake<=0||!Number.isFinite(cap)||cap<=0||stake>cap)throw new Error('Stake must be positive and no greater than the maximum stake/order cap.');
+  const plan=calculateStakePlan();
+  const stake=plan.stake,cap=plan.cap,maxOrders=Number($('tradeMaxOrders').value),lossLimit=Number($('tradeLossLimit').value),openCap=Number($('tradeMaxOpen').value);
   if(!Number.isInteger(maxOrders)||maxOrders<1||maxOrders>100)throw new Error('Max orders/session must be an integer from 1 to 100.');
   if(!Number.isFinite(lossLimit)||lossLimit<=0)throw new Error('Session loss stop must be positive.');
   if(!Number.isInteger(openCap)||openCap<1||openCap>3)throw new Error('Concurrent open contracts must be 1–3.');
-  if(activeContracts.size>=openCap)throw new Error(`Open-contract cap reached (${openCap}); wait for settlement.`);
-  if(tradeOrdersCount>=maxOrders)throw new Error(`Session order cap reached (${maxOrders}).`);
+  if((compoundingEnabled()||martingaleEnabled())&&openCap!==1)throw new Error('Compounding/Martingale require max concurrent open contracts = 1 so each stake follows the correct settled result.');
+  if(activeContracts.size>=openCap)throw new Error('Open-contract cap reached ('+openCap+'); wait for settlement.');
+  if(tradeOrdersCount>=maxOrders)throw new Error('Session order cap reached ('+maxOrders+').');
   if(tradeSessionPnL<=-Math.abs(lossLimit))throw new Error('Session loss stop has already been reached.');
-  const maxStreak=Math.max(1,Math.min(10,Number($('tradeLossStreak').value)||3));
-  if(tradeLossStreakCount>=maxStreak)throw new Error(`Consecutive-loss stop has already been reached (${maxStreak}).`);
-  return {stake,cap};
+  const maxStreak=Math.max(1,Math.min(10,Number($('tradeLossStreak').value)||4));
+  if(tradeLossStreakCount>=maxStreak)throw new Error('Consecutive-loss stop has already been reached ('+maxStreak+').');
+  const multiplier=Number($('tradeMartingaleMult').value);
+  if(martingaleEnabled()&&(!Number.isFinite(multiplier)||multiplier<1.01||multiplier>2))throw new Error('Martingale multiplier must be between 1.01 and 2.00.');
+  return {stake,cap,baseStake:plan.baseStake};
 }
 async function executeSignal(signal,source='manual'){
   if(!tradeArmed)throw new Error('Execution is disarmed. Press Connect account & arm execution first.');
@@ -905,6 +1031,8 @@ async function executeSignal(signal,source='manual'){
       if(!bought?.contract_id)throw new Error('Deriv did not confirm a contract ID. Check Deriv transactions before retrying; no automatic retry was sent.');
       const id=String(bought.contract_id);
       activeContracts.set(id,{signal,source,stake:risk.stake,accountId:account.account_id,mode});
+      lastTradeStake=risk.stake;
+      if(!progressionAccountKey)progressionAccountKey=mode+':'+account.account_id;
       if(source==='auto'&&signal.family!=='OU'){
         const liveMarket=markets.get(signal.symbol),acceptedTick=liveMarket?liveMarket.prices.length-1:Number(signal._signalTickIndex)||0;
         const cooldownUntil=acceptedTick+Math.max(10,Number(signal.horizon)||1)+6;
@@ -943,7 +1071,7 @@ async function executeSignal(signal,source='manual'){
     const bResponse=await tradeCall({buy:String(proposal.id),price:askPrice});
     const bought=bResponse.buy||bResponse.data?.buy;
     if(!bought?.contract_id)throw new Error('Deriv did not confirm a contract ID. Check Deriv transactions before retrying.');
-    const id=String(bought.contract_id);activeContracts.set(id,{signal,source,stake:askPrice,accountId:account.account_id,mode});tradeOrdersCount++;updateTradeMetrics();
+    const id=String(bought.contract_id);activeContracts.set(id,{signal,source,stake:askPrice,accountId:account.account_id,mode});lastTradeStake=askPrice;if(!progressionAccountKey)progressionAccountKey=mode+':'+account.account_id;tradeOrdersCount++;updateTradeMetrics();
     log(`BUY ACCEPTED · ${mode.toUpperCase()} · ${signal.market} · ${signal.pick} · stake ${askPrice} ${account.currency||'USD'} · contract ${id}`);
     setTradeStatus(`Order accepted by Deriv. Contract ${id} · ${signal.pick} · ${askPrice} ${account.currency||'USD'}.`);
     scheduleMatchedLivePaper(signal,id,bought,source,mode,askPrice);
@@ -972,6 +1100,9 @@ async function armTrading(){
     if(!window.confirm(`ARM REAL TRADING for ${account.loginid||account.account_id}?\n\nOrders can spend real funds. Stake ${$('tradeStake').value}, cap ${$('tradeStakeCap').value} per order, max ${$('tradeMaxOrders').value} orders, session loss stop ${$('tradeLossLimit').value} ${account.currency||'account currency'}.\n\nAuto mode will place orders for qualifying signals without asking again each time. Continue?`))return;
   }else if(!window.confirm(`Arm ${$('executionStyle').value==='auto'?'AUTO':'MANUAL'} DEMO execution for ${account.loginid||account.account_id}? No real funds are used on a DEMO account.`))return;
   try{
+    const nextProgressionKey=mode+':'+account.account_id;
+    if(progressionAccountKey&&progressionAccountKey!==nextProgressionKey)resetStakeProgression('Account changed; Martingale progression reset for the newly selected account.');
+    progressionAccountKey=nextProgressionKey;
     setTradeStatus(`Requesting a secured ${mode.toUpperCase()} trading channel from Deriv…`);
     await ensureTradeSocket();tradeArmed=true;
     $('modeBadge').textContent=`${mode.toUpperCase()} EXECUTION ARMED`;$('modeBadge').className='badge '+(mode==='real'?'bad':'good');
@@ -1157,14 +1288,23 @@ async function beginOAuth(){
   }
 }
 $('startBtn').addEventListener('click',startScan);$('stopBtn').addEventListener('click',stopScan);$('connectBtn').addEventListener('click',beginOAuth);$('logoutBtn').addEventListener('click',()=>{disarmTrading('Disconnected from Deriv.');if(location.protocol!=='file:')window.location.assign(new URL('/logout',location.origin).href);});$('familyFilter').addEventListener('change',()=>{renderAll();log(`Signal view changed to ${$('familyFilter').selectedOptions[0].textContent}.`);});
-$('tradeMode').addEventListener('change',()=>{disarmTrading('Account type changed; arm again to continue.');$('realPhraseWrap').classList.toggle('hidden',$('tradeMode').value!=='real');if($('tradeMode').value!=='real')$('realPhrase').value='';renderTradeAccounts();});
-$('executionStyle').addEventListener('change',()=>{if(tradeArmed){setTradeStatus($('executionStyle').value==='auto'?'Auto mode selected. Qualified signals may execute within the configured limits.':'Manual mode selected. Use Trade current signal for each order.');}});
-$('tradeAccount').addEventListener('change',()=>{disarmTrading('Account changed; arm again to continue.');});
+$('tradeMode').addEventListener('change',()=>{disarmTrading('Account type changed; arm again to continue.');$('realPhraseWrap').classList.toggle('hidden',$('tradeMode').value!=='real');if($('tradeMode').value!=='real')$('realPhrase').value='';renderTradeAccounts();resetStakeProgression('Account type changed; Martingale progression reset.');});
+$('executionStyle').addEventListener('change',()=>{if(tradeArmed)disarmTrading('Execution style changed; review and arm again.');persistTradeRiskSettings();});
+$('tradeAccount').addEventListener('change',()=>{disarmTrading('Account changed; arm again to continue.');resetStakeProgression('Account changed; Martingale progression reset.');});
+for(const id of ['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundPct','tradeMartingale','tradeMartingaleMult','tradeMartingaleMaxSteps','tradeMaxOrders','tradeMaxOpen','tradeLossLimit','tradeLossStreak']){
+  const el=$(id);
+  el.addEventListener('change',()=>{
+    if(tradeArmed)disarmTrading('Risk settings changed; review them and arm execution again.');
+    if(id==='tradeMartingale'&&el.value==='off')resetStakeProgression('Martingale disabled; loss progression reset.');
+    persistTradeRiskSettings();syncRiskControls();updateTradeMetrics();
+  });
+  el.addEventListener('input',()=>{if(id!=='tradeMartingale')renderStakePlan();});
+}
 $('armTradeBtn').addEventListener('click',armTrading);$('manualTradeBtn').addEventListener('click',manualTrade);$('stopTradeBtn').addEventListener('click',()=>disarmTrading('Stopped by user. No new orders will be sent; any open contracts remain with Deriv.'));
 const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);return q.has('oauth_callback')||q.has('auth_error');})();
-renderAll();refreshAuth();renderTradeAccounts();updateTradeMetrics();
+restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V2.6-OVERUNDER-3TICK-ARMED loaded: V2.5 loss governor plus a pre-opened account socket requirement and exact tick identity check; AUTO skips rather than reconnecting after a signal, then submits one direct capped BUY; execution stays disarmed until explicitly armed.');
+log('Build V2.7 COMPOUNDING + 1.2 MARTINGALE loaded: 1% balance-based default stake, configurable compounding, Deriv-settlement-only 1.20 loss progression, one open contract, hard stake/session caps, and disarmed execution by default.');
 </script>
 </body></html>
