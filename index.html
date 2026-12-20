@@ -199,6 +199,11 @@
   <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
     <div class="page-titlebar"><h2>Quant Lab · Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
     <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
+    <div class="panel section" style="margin-top:12px">
+      <div class="rowhead"><h2>Scanner data diagnostics</h2><span class="route-badge">LIVE HEALTH</span></div>
+      <div id="quantRuntimeStatus" class="smallmuted">Checking scanner connection and market history…</div>
+      <div id="quantMarketDiagnostics" class="tablewrap" style="margin-top:10px"></div>
+    </div>
     <div class="rowhead" style="margin-top:12px"><h2>3D Quant Surface · live</h2><span class="smallmuted">Rows = current digit · columns = next digit</span></div>
     <div id="quantSurface" class="quant-surface-wrap"></div>
     <div class="quant-surface-key"><span>Height = observed transition count</span><span>Hover a cell for count and conditional share</span></div>
@@ -260,7 +265,7 @@
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,scanner,ai"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section id="familyCalculationsPanel" class="panel section" data-page-view="RF,EO,OU,MT"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,threads,bots"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
-  <section class="panel section" data-page-view="home,scanner,threads,bots"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
+  <section class="panel section" data-page-view="home,scanner,threads,bots,quant-lab"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
   <div class="footer">BUILD V4.0-PIPBOX-STYLE-WORKSPACE · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
@@ -939,7 +944,25 @@ function renderAIPage(){
 }
 function renderQuantLab(){
   const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
-  const complete=[...markets.values()].filter(m=>m.digits.filter(Number.isInteger).length>=MESH_LOOKBACK).length;
+  const marketRows=[...markets.values()];
+  const complete=marketRows.filter(m=>m.digits.filter(Number.isInteger).length>=MESH_LOOKBACK).length;
+  const historyReady=marketRows.filter(m=>m.historyLoaded&&m.prices.length>=MIN_TICKS).length;
+  const liveSeen=marketRows.filter(m=>m.liveTickSeen).length;
+  const validDigits=marketRows.reduce((sum,m)=>sum+m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length,0);
+  const publicOpen=Boolean(ws&&ws.readyState===WebSocket.OPEN);
+  $('quantRuntimeStatus').textContent=
+    'Scanner: '+(running?'RUNNING':'STOPPED')+' · Public WS: '+(publicOpen?'CONNECTED':'OFFLINE')+
+    ' · Active symbols: '+discovered.length+'/'+MAX_MARKETS+' · Usable histories: '+historyReady+'/'+marketRows.length+
+    ' · Live tick streams seen: '+liveSeen+'/'+marketRows.length+' · Valid digit ticks: '+validDigits+
+    ' · History requests pending: '+historyReqs.size+'.';
+  $('quantMarketDiagnostics').innerHTML=marketRows.length?
+    '<table><thead><tr><th>Market</th><th>History rows</th><th>Prices</th><th>Valid digits</th><th>Live tick</th><th>Status / error</th></tr></thead><tbody>'+
+    marketRows.map(m=>{
+      const digitCount=m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length;
+      const status=m.error?'ERROR':m.historyLoaded?'HISTORY READY':m.liveTickSeen?'LIVE · HISTORY WAITING':'WAITING';
+      const reason=m.errorMessage||(!m.historyLoaded?'Waiting for ticks_history response':!m.liveTickSeen?'Waiting for first live tick':'OK');
+      return '<tr><td><b>'+esc(m.symbol)+'</b></td><td>'+((m.historyRows||[]).length)+'</td><td>'+m.prices.length+'</td><td>'+digitCount+'</td><td>'+(m.liveTickSeen?'YES':'NO')+'</td><td>'+esc(status+' · '+reason)+'</td></tr>';
+    }).join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No market objects have been received from Deriv yet.</div>';
   $('quantSummary').textContent=mesh.total+' pooled transitions across '+markets.size+' markets · '+complete+' markets with complete '+MESH_LOOKBACK+'-digit history for five windows.';
   $('quantEdges').textContent=String(Object.keys(mesh.edges).length);
   const top=Object.entries(mesh.edges).sort((a,b)=>b[1]-a[1])[0];$('quantTop').textContent=top?top[0]:'—';$('quantSample').textContent=String(mesh.total);
@@ -1080,7 +1103,27 @@ function resolvePending(m){
 }
 function publicErrorMessage(d){return d?.error?.message||d?.errors?.[0]?.message||d?.message||'Unknown Deriv API error';}
 function requestTickStream(symbol){if(!ws||ws.readyState!==WebSocket.OPEN||tickStreamSymbols.has(symbol))return;const id=reqId++;tickStreamSymbols.add(symbol);ws.send(JSON.stringify({ticks:symbol,subscribe:1,req_id:id}));log(`Live tick subscription sent: ${symbol} · request ${id}.`);}
-function requestHistory(symbol,attempt=0){if(!ws||ws.readyState!==WebSocket.OPEN)return;const id=reqId++;historyReqs.set(id,{symbol,attempt});ws.send(JSON.stringify({ticks_history:symbol,count:HISTORY_COUNT,end:'latest',style:'ticks',req_id:id}));log(`History request sent: ${symbol} · ${HISTORY_COUNT} ticks · request ${id}.`);}
+function requestHistory(symbol,attempt=0){
+  if(!ws||ws.readyState!==WebSocket.OPEN)return;
+  const id=reqId++,count=attempt>0?360:HISTORY_COUNT;
+  historyReqs.set(id,{symbol,attempt,count});
+  ws.send(JSON.stringify({ticks_history:symbol,count,end:'latest',style:'ticks',req_id:id}));
+  log(`History request sent: ${symbol} · ${count} ticks · request ${id} · attempt ${attempt+1}.`);
+  setTimeout(()=>{
+    const pendingRequest=historyReqs.get(id);
+    if(!pendingRequest)return;
+    historyReqs.delete(id);
+    const market=markets.get(symbol);
+    if(market){market.error=true;market.errorMessage=`No history response within 12 seconds (requested ${count} ticks).`;}
+    if(running&&attempt<1){
+      log(`History timeout for ${symbol}; retrying with 360 ticks.`);
+      requestHistory(symbol,attempt+1);
+    }else{
+      log(`History timed out for ${symbol} after retry. Check public WebSocket access.`);
+      renderAll();
+    }
+  },12000);
+}
 function isVolatilityMarket(item){
   const symbol=String(item.underlying_symbol||item.symbol||'').trim();
   const name=String(item.display_name||item.underlying_symbol_name||item.name||symbol).trim();
@@ -1136,7 +1179,7 @@ function onHistory(d,request){
   const prices=history?.prices||[];const times=history?.times||[];
   const rows=Array.isArray(prices)?prices.map((value,index)=>({price:Number(value),text:String(value),time:times[index]??null})).filter(row=>Number.isFinite(row.price)):[];
   if(rows.length<MIN_TICKS){
-    m.historyLoaded=false;m.error=true;m.connected=Boolean(m.liveTickSeen);
+    m.historyLoaded=false;m.error=true;m.errorMessage=`Only ${rows.length} numeric ticks returned; minimum required is ${MIN_TICKS}.`;m.connected=Boolean(m.liveTickSeen);
     log(`History incomplete for ${symbol}: ${rows.length} numeric ticks; need at least ${MIN_TICKS}. Response type: ${d.msg_type||d.type||'unknown'}.`);
     if(request&&request.attempt<1&&running){log(`Retrying incomplete history for ${symbol}.`);setTimeout(()=>requestHistory(symbol,request.attempt+1),1000);}
     const historyReady=[...markets.values()].filter(x=>x.historyRows?.length>=MIN_TICKS).length;
@@ -1147,6 +1190,7 @@ function onHistory(d,request){
   // Keep the complete historical snapshot and merge any live ticks that arrived
   // before the history response. This avoids losing early subscription data.
   m.historyRows=rows;m.dataRevision=(m.dataRevision||0)+1;
+  if(Number.isInteger(d.pip_size)&&d.pip_size>=0&&d.pip_size<=10)m.meta={...m.meta,pip_size:d.pip_size};
   const lastHistory=rows.at(-1);
   const lastHistoryTime=lastHistory?.time===null||lastHistory?.time===undefined?NaN:Number(lastHistory.time);
   const carry=(m.liveRows||[]).filter(row=>{
@@ -1161,6 +1205,7 @@ function onHistory(d,request){
   const combined=[...rows,...carry].slice(-MAX_TICK_BUFFER);
   m.prices=combined.map(row=>row.price);
   m.quoteTexts=combined.map(row=>row.text);
+  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));
   m.digits=m.prices.map((price,index)=>lastDigit(m,m.quoteTexts[index]));
   m.raw=combined.map(row=>({t:row.time,p:row.price}));
   m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.historyLoaded=true;meshRevision++;
@@ -1221,7 +1266,7 @@ function connectPublic(){
     const historyEchoSymbol=d.echo_req?.ticks_history||null;
     const matchedHistoryId=historyReqs.has(d.req_id)?d.req_id:(historyEchoSymbol?[...historyReqs.entries()].find(([,v])=>v.symbol===historyEchoSymbol)?.[0]:undefined);
     const matchedHistoryRequest=matchedHistoryId!==undefined?historyReqs.get(matchedHistoryId):null;
-    if(d.error||d.errors?.length){const err=publicErrorMessage(d),req=matchedHistoryRequest;if(req){historyReqs.delete(matchedHistoryId);const m=markets.get(req.symbol);if(req.attempt<1&&running){log(`History request retry for ${req.symbol}: ${err}`);setTimeout(()=>requestHistory(req.symbol,req.attempt+1),900);}else{if(m){m.error=true;m.connected=false;}log(`History error ${req.symbol}: ${err}`);}renderAll();}else{log(`Deriv API error: ${err}`);if(/validation|invalid request/i.test(err))setStatus(`Deriv rejected a public request: ${err}. This is an API schema issue, not an authentication result.`);}return;}
+    if(d.error||d.errors?.length){const err=publicErrorMessage(d),req=matchedHistoryRequest;if(req){historyReqs.delete(matchedHistoryId);const m=markets.get(req.symbol);if(req.attempt<1&&running){log(`History request retry for ${req.symbol}: ${err}`);setTimeout(()=>requestHistory(req.symbol,req.attempt+1),900);}else{if(m){m.error=true;m.connected=false;m.errorMessage=err;}log(`History error ${req.symbol}: ${err}`);}renderAll();}else{log(`Deriv API error: ${err}`);if(/validation|invalid request/i.test(err))setStatus(`Deriv rejected a public request: ${err}. This is an API schema issue, not an authentication result.`);}return;}
     if(msgType==='active_symbols'||d.active_symbols){acceptActiveSymbols(d.active_symbols||d.data?.active_symbols||[]);return;}
     if(msgType==='history'||d.history||d.data?.history||matchedHistoryRequest){if(matchedHistoryId!==undefined)historyReqs.delete(matchedHistoryId);onHistory(d,matchedHistoryRequest);return;}
     if(msgType==='tick'||d.tick||d.data?.tick){onTick(d);return;}
