@@ -727,7 +727,52 @@ function renderFamilyCalculations(){
     return '<tr><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b><br><span class="smallmuted">'+esc(candidate.horizon)+'-tick horizon</span></td><td><b>'+candidate.score+'/100</b></td><td>'+edge+' pp<br><span class="smallmuted">n='+esc(candidate.n||0)+'</span></td><td class="'+(autoOK?'green':candidate.eligible?'yellow':'red')+'"><b>'+(autoOK?'AUTO SCORE PASS':candidate.eligible?'FAMILY GATES PASS · SCORE LOW':'WATCH / BLOCKED')+'</b></td><td><details class="calc-details"><summary>Open calculations</summary><table><tbody>'+entries+'</tbody></table><b>Engine reasons</b><ul>'+reasons+'</ul><p class="smallmuted">AUTO additionally requires score ≥75, a fresh matching tick, an armed authorized account, open-contract capacity and all session risk guards.</p></details></td></tr>';
   }).join('')+'</tbody></table>';
 }
-function renderAll(){renderMarkets();renderPrediction();renderMesh();renderSignals();renderPaper();renderFamilyCalculations();}
+function renderTouchPage(){
+  const rows=[...markets.values()].map(m=>{
+    const prices=m.prices.slice(-20),last=prices.at(-1);
+    if(prices.length<2)return {m,last,high:null,low:null,avgMove:null,highMoves:null,lowMoves:null,state:'BUILDING'};
+    const high=Math.max(...prices),low=Math.min(...prices),moves=prices.slice(1).map((v,i)=>Math.abs(v-prices[i])),avgMove=mean(moves);
+    const highMoves=avgMove>0?(high-last)/avgMove:0,lowMoves=avgMove>0?(last-low)/avgMove:0;
+    return {m,last,high,low,avgMove,highMoves,lowMoves,state:highMoves<=1?'NEAR RECENT HIGH':lowMoves<=1?'NEAR RECENT LOW':'MID-RANGE'};
+  });
+  $('touchSummary').textContent=rows.length+' markets · last 20 ticks · distance is shown in average tick moves; no TOUCH hit probability is claimed.';
+  $('touchTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Last price</th><th>20-tick high</th><th>20-tick low</th><th>Avg move</th><th>Moves to high</th><th>Moves to low</th><th>Position</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r.m.name)+'</b><br><span class="mini">'+esc(r.m.symbol)+'</span></td><td>'+esc(r.last??'—')+'</td><td>'+esc(r.high??'—')+'</td><td>'+esc(r.low??'—')+'</td><td>'+esc(r.avgMove?.toFixed(6)??'—')+'</td><td>'+esc(r.highMoves?.toFixed(2)??'—')+'</td><td>'+esc(r.lowMoves?.toFixed(2)??'—')+'</td><td>'+esc(r.state)+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">Waiting for live market history.</div>';
+}
+function renderThreadsPage(){
+  const records=[...paper].slice(-100).reverse();
+  const pendingRows=pending.filter(p=>p.liveMirror||p.result!=='CANCELLED').map(p=>({...p,result:p.result||'OPEN',time:new Date(p.created).toLocaleTimeString()}));
+  const rows=[...pendingRows,...records];
+  $('threadsSummary').textContent=rows.length+' signal/trade records · '+pendingRows.length+' pending/open · '+records.length+' historical/resolved.';
+  $('threadsTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Entry</th><th>Exit</th><th>Outcome</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+esc(familyName(x.family))+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+esc(x.score??'—')+'</td><td>'+esc(x.entryPriceText||(x.entryPrice??'—'))+'</td><td>'+esc(x.exitPriceText||(x.exitPrice??'—'))+'</td><td>'+esc(x.result||'OPEN')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">Threads appear when paper checks or Deriv-linked contracts are recorded.</div>';
+}
+function renderAIPage(){
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).slice(0,40),qualified=rows.filter(x=>x.s.eligible).length,best=rows[0];
+  $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
+  $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
+  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Strategy</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+}
+function renderQuantLab(){
+  const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
+  const complete=[...markets.values()].filter(m=>m.digits.filter(Number.isInteger).length>=MESH_LOOKBACK).length;
+  $('quantSummary').textContent=mesh.total+' pooled transitions across '+markets.size+' markets · '+complete+' markets with complete '+MESH_LOOKBACK+'-digit history for five windows.';
+  $('quantEdges').textContent=String(Object.keys(mesh.edges).length);
+  const top=Object.entries(mesh.edges).sort((a,b)=>b[1]-a[1])[0];$('quantTop').textContent=top?top[0]:'—';$('quantSample').textContent=String(mesh.total);
+  $('quantCoverage').textContent=windows.filter(w=>w.total>0).length+'/'+MESH_WINDOW_COUNT;
+  const head='<thead><tr><th>From / To</th>'+Array.from({length:10},(_,d)=>'<th>'+d+'</th>').join('')+'<th>Total</th></tr></thead>';
+  const body=Array.from({length:10},(_,from)=>{
+    const n=mesh.fromCount[from]||0;
+    return '<tr><th>'+from+'</th>'+Array.from({length:10},(_,to)=>{
+      const count=mesh.cond[from][to],pct=n?count/n*100:0,opacity=count?(.12+.78*count/max):.035;
+      return '<td><span class="quant-cell" title="'+count+' observed transitions · '+pct.toFixed(2)+'%" style="background:rgba(62,143,220,'+opacity.toFixed(3)+')">'+(n?pct.toFixed(1)+'%':'—')+'</span></td>';
+    }).join('')+'<td>'+n+'</td></tr>';
+  }).join('');
+  $('quantMatrix').innerHTML='<table class="quant-matrix">'+head+'<tbody>'+body+'</tbody></table>';
+}
+function renderTopBalance(){
+  const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
+  if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
+}
+function renderAll(){renderMarkets();renderPrediction();renderMesh();renderSignals();renderPaper();renderFamilyCalculations();renderTouchPage();renderThreadsPage();renderAIPage();renderQuantLab();renderTopBalance();}
 function maybeSchedulePaper(m,s){
   if(!running)return;
   // Once AUTO is armed, do not create a parallel stream of pretend paper orders.
@@ -1564,37 +1609,37 @@ for(const id of ['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundP
 $('armTradeBtn').addEventListener('click',armTrading);$('manualTradeBtn').addEventListener('click',manualTrade);$('stopTradeBtn').addEventListener('click',()=>disarmTrading('Stopped by user. No new orders will be sent; any open contracts remain with Deriv.'));
 const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);return q.has('oauth_callback')||q.has('auth_error');})();
 const PAGE_INFO={
-  overview:{filter:'ALL',title:'Best setup across all four families',signals:'Latest ranked signals · all four families'},
-  RF:{filter:'RF',title:'Rise / Fall · best current setup',signals:'Rise / Fall ranked setups',familyTitle:'Rise / Fall scanner',description:'Directional contracts ranked from live price momentum, regime, RSI, micro support/resistance, confirmed fractals and Bollinger context. Signals still require the existing evidence gates and AUTO score floor.'},
-  EO:{filter:'EO',title:'Even / Odd · best current setup',signals:'Even / Odd ranked setups',familyTitle:'Even / Odd scanner',description:'Parity contracts ranked from the shared current-digit transition sample and smoothed next-digit parity estimate. View the sample count and parity share per market before treating a WATCH signal as qualified.'},
-  OU:{filter:'OU',title:'Over / Under · best current setup',signals:'Over / Under ranked setups',familyTitle:'Over / Under scanner',description:'Only UNDER 6 descending and OVER 4 ascending are active. Both MOST and LEAST frequency leaders must appear on the candidate winning side within 300 digits, with the exact latest three ticks forming the no-skip cascade. A valid setup arms for 10 seconds and is rechecked on every fresh tick.'},
-  MT:{filter:'MT',title:'Matches · best current setup',signals:'Matches ranked setups',familyTitle:'Matches scanner',description:'Matches uses the shared Digit Transition Mesh and five chronological 60-digit windows built only from markets with complete 300-digit history. It needs at least 15 observations from the current digit in every window, agreement in 3/5 windows and the destination-share / lead gates. AUTO still requires score 75 or higher.'},
-  trading:{title:'Trading & Risk controls'}
+  home:{filter:'ALL',title:'Multi Scanner · Home',signals:'Live market signals across all enabled families'},
+  RF:{filter:'RF',title:'Rise/Fall · Multi Scanner',signals:'Rise/Fall ranked setups',familyTitle:'Rise/Fall scanner',description:'Five-tick directional analysis combining normalized momentum, price regime, RSI, micro support/resistance, confirmed fractals and Bollinger context.'},
+  EO:{filter:'EO',title:'Even/Odd · Digit Analysis',signals:'Even/Odd ranked setups',familyTitle:'Even/Odd scanner',description:'Parity probabilities from the current digit transition row, smoothed toward the pooled digit distribution. Every market exposes raw and adjusted probabilities plus gate results.'},
+  OU:{filter:'OU',title:'Over/Under · Digit Analysis',signals:'Over/Under ranked setups',familyTitle:'Over/Under scanner',description:'Only UNDER 6 descending and OVER 4 ascending are active. Both MOST and LEAST frequency leaders must occur on the candidate side within 300 digits, with the exact latest three ticks forming a no-skip cascade. The setup arms for 10 seconds and is rechecked on fresh ticks.'},
+  MT:{filter:'MT',title:'Matches · Digit Transition Mesh',signals:'Matches ranked setups',familyTitle:'Matches scanner',description:'Five chronological 60-digit windows, built from complete 300-digit market histories, with at least 15 current-digit observations per window and agreement in at least 3/5 windows. AUTO still requires score 75 or higher.'},
+  touch:{title:'Touch / No Touch Research'},threads:{title:'Threads · Signal and Trade History'},
+  scanner:{filter:'ALL',title:'Multi Scanner · Live Volatility markets',signals:'Latest ranked signals across selected family'},
+  bots:{title:'Bots · Auto Trader and Risk Controls'},ai:{filter:'ALL',title:'AI · Market Intelligence',signals:'AI research ranking'},
+  'quant-lab':{filter:'ALL',title:'Quant Lab · Live Transition Surface',signals:'Quantitative analysis'}
 };
 function currentPageRoute(){
-  const candidate=(location.hash||'#overview').slice(1).split(/[?&]/)[0];
-  return Object.prototype.hasOwnProperty.call(PAGE_INFO,candidate)?candidate:'overview';
+  const candidate=(location.hash||'#home').slice(1).split(/[?&]/)[0];
+  return Object.prototype.hasOwnProperty.call(PAGE_INFO,candidate)?candidate:'home';
 }
 function applyPageRoute(){
   const route=currentPageRoute(),info=PAGE_INFO[route];
-  if(info.filter)$('familyFilter').value=info.filter;
+  $('familyFilter').value=info.filter||'ALL';
   document.body.dataset.page=route;
   document.querySelectorAll('[data-page-view]').forEach(el=>{
     const pages=(el.getAttribute('data-page-view')||'').split(',').map(x=>x.trim());
     el.classList.toggle('hidden',!pages.includes('all')&&!pages.includes(route));
   });
   document.querySelectorAll('[data-route]').forEach(el=>el.classList.toggle('active',el.getAttribute('data-route')===route));
-  $('topLayout').style.gridTemplateColumns=route==='trading'?'1fr':'';
-  $('marketMeshLayout').style.gridTemplateColumns=(route==='overview'||route==='MT')?'':'1fr';
-  if(info.filter){
-    $('predHeading').textContent=info.title;
-    $('signalsPanelHeading').textContent=info.signals;
-    $('marketPanelHeading').textContent=route==='overview'?'Live Volatility market scan':familyName(info.filter)+' · live market scan';
-  }
-  if(info.familyTitle){
-    $('familyPageTitle').textContent=info.familyTitle;
-    $('familyPageDescription').textContent=info.description;
-  }
+  $('topLayout').style.gridTemplateColumns=route==='bots'?'1fr':'';
+  $('marketMeshLayout').style.gridTemplateColumns=(route==='home'||route==='MT'||route==='quant-lab')?'':'1fr';
+  $('predHeading').textContent=info.title;
+  $('signalsPanelHeading').textContent=info.signals||'Latest ranked signals';
+  $('marketPanelHeading').textContent=route==='home'||route==='scanner'?'Multi Scanner · Live Volatility markets':familyName(info.filter||'ALL')+' · live market scan';
+  if(info.familyTitle){$('familyPageTitle').textContent=info.familyTitle;$('familyPageDescription').textContent=info.description;}
+  if($('pipTradeType'))$('pipTradeType').value=info.filter||'ALL';
+  if($('autoScanToggle'))$('autoScanToggle').checked=running;
   renderAll();
 }
 window.addEventListener('hashchange',applyPageRoute);
