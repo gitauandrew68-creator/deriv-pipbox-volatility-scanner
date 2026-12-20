@@ -30,7 +30,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.1 MULTI-PAGE FAMILY SCANNERS</span></p></div>
+    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.2 FULL FAMILY CALCULATIONS</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -122,9 +122,10 @@
   </div>
 
   <section class="panel section" data-page-view="overview,RF,EO,OU,MT"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
+  <section id="familyCalculationsPanel" class="panel section" data-page-view="RF,EO,OU,MT"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="overview,trading"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="trading"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V3.1-MULTI-PAGE-FAMILY-SCANNERS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V3.2-FULL-FAMILY-CALCULATIONS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -338,7 +339,8 @@ function overUnderCandidates(m){
         `Frequency window: ${frequencyDigits.length}/${OU_FREQUENCY_LOOKBACK} digits`,
         `Ten-second arm window; check the latest three ticks again before every AUTO buy`
       ],
-      eligible
+      eligible,
+      calculation:{'Frequency window':String(frequencyDigits.length)+' / '+OU_FREQUENCY_LOOKBACK,'Digit frequencies 0–9':frequencyCounts.join(' · '),'MOST frequency leaders':mostDigits.join(', ')||'not ready','LEAST frequency leaders':leastDigits.join(', ')||'not ready','Candidate winning-side digits':side.join(', '),'MOST leaders on candidate side':mostInsideDigits.join(', ')||'none','LEAST leaders on candidate side':leastInsideDigits.join(', ')||'none','Latest three digits':sequence,'Cascade direction':direction,'Cascade check':cascadeValid?'PASS':'FAIL','MOST check':mostInside?'PASS':'FAIL','LEAST check':leastInside?'PASS':'FAIL','MOST margin':mostMargin.toFixed(4),'LEAST margin':leastMargin.toFixed(4),'Margin points':marginPoints,'Score formula':'50 + (MOST on side ? 8 : 0) + (LEAST on side ? 8 : 0) + (cascade valid ? 12 : 0) + margin points, clamped 35–88','Final score':score,'Qualification':eligible?'PASS':'FAIL','AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; 10-second arm, fresh tick and risk guards also required'}
     };
   };
   return [
@@ -395,12 +397,12 @@ function signalForFamily(m,family){
   if(bb.location==='BELOW LOWER'&&z<0)fall+=2;
   rise=Math.round(clamp(rise,30,85));fall=Math.round(clamp(fall,30,85));
   const cand=[];
-  cand.push({pick:'RISE',family:'RF',score:rise,horizon:5,edge:(rise-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:rise>=62&&rise-fall>=7});
-  cand.push({pick:'FALL',family:'RF',score:fall,horizon:5,edge:(fall-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:fall>=62&&fall-rise>=7});
+  cand.push({pick:'RISE',family:'RF',score:rise,horizon:5,edge:(rise-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:rise>=62&&rise-fall>=7,calculation:{'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base RISE score':Math.round(clamp(50+z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final RISE score':rise,'Opposite FALL score':fall,'Score difference':rise-fall,'Qualification':'score ≥62: '+(rise>=62?'PASS':'FAIL')+'; lead over FALL ≥7: '+(rise-fall>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(rise>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'FALL',family:'RF',score:fall,horizon:5,edge:(fall-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:fall>=62&&fall-rise>=7,calculation:{'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base FALL score':Math.round(clamp(50-z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final FALL score':fall,'Opposite RISE score':rise,'Score difference':fall-rise,'Qualification':'score ≥62: '+(fall>=62?'PASS':'FAIL')+'; lead over RISE ≥7: '+(fall-rise>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(fall>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   const pEven=probs.reduce((s,p,d)=>s+(d%2===0?p:0),0),relParity=n/(n+8),pEvenAdj=.5+(pEven-.5)*relParity;
   const evenScore=Math.round(clamp(50+(pEvenAdj-.5)*150,35,85)),oddScore=Math.round(clamp(50+(.5-pEvenAdj)*150,35,85));
-  cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56});
-  cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44});
+  cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56,calculation:{'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','EVEN score formula':'clamp(50 + (adjusted EVEN probability − 50%) × 150, 35, 85)','Final EVEN score':evenScore,'Qualification':'score ≥62: '+(evenScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; EVEN probability ≥56%: '+(pEvenAdj>=.56?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(evenScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44,calculation:{'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','ODD score formula':'clamp(50 + (adjusted ODD probability − 50%) × 150, 35, 85)','Final ODD score':oddScore,'Qualification':'score ≥62: '+(oddScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; ODD probability ≥56%: '+(pEvenAdj<=.44?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(oddScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   cand.push(...overUnderCandidates(m));
   // MATCHES prediction comes directly from the shared Digit Transition Mesh.
   // It aggregates the same current-digit row across all five chronological windows
@@ -440,7 +442,7 @@ function signalForFamily(m,family){
       `Destination count: ${item.count} vs baseline ${directExpected.toFixed(1)} · count gate ${countGate?'PASS':'FAIL'}`,
       `Destination share ${(p*100).toFixed(1)}% vs 10% baseline · minimum 13%; lead over runner-up ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
       `Mesh sample: ${meshN} transitions from current digit · research score ${score}/100 (eligibility floor 60; AUTO floor stays 75)`
-    ],eligible};
+    ],eligible,calculation:{'Current digit':current,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':score,'Qualification gates':'sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; score ≥60: '+(score>=60?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}};
     if(!matches||c.score>matches.score)matches=c;
   }
   if(matches)cand.push(matches);
@@ -549,7 +551,34 @@ function renderPaper(){
   const rows=[...openLive.reverse(),...visiblePaper.slice(-100).reverse()];
   $('paperTable').innerHTML=rows.length?`<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Execution</th><th>Entry tick / spot</th><th>Exit tick / spot</th><th>Result</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.market)}</td><td>${familyName(x.family)}</td><td><b>${esc(x.pick)}</b></td><td>${Number.isFinite(x.score)?x.score:'—'}</td><td>${x.liveMirror?(String(x.mode||'').toUpperCase()+' '+String(x.executionSource||'').toUpperCase()+' · Deriv'):'Paper only'}</td><td>${esc(x.entryPriceText||'—')}</td><td>${esc(x.exitPriceText||'—')}</td><td class="${x.result==='WIN'?'green':x.result==='LOSS'?'red':'yellow'}"><b>${esc(x.result)}</b></td></tr>`).join('')}</tbody></table>`:'<div class="smallmuted" style="padding:10px">Paper-only rows use simulated ticks. After a Demo/Real order is accepted, the verification table mirrors that contract ID and uses Deriv entry/exit tick or spot values and final result.</div>';
 }
-function renderAll(){renderMarkets();renderPrediction();renderMesh();renderSignals();renderPaper();}
+function renderFamilyCalculations(){
+  const route=currentPageRoute(),family=PAGE_INFO[route]?.filter;
+  if(!family||family==='ALL')return;
+  const ranked=rankedFamilySignals({eligibleOnly:false,minScore:0});
+  const rows=[];
+  for(const {m,s} of ranked){
+    for(const candidate of (s.candidates||[]).filter(c=>c.family===family)){
+      rows.push({market:m.name,symbol:m.symbol,ticks:m.digits.length,candidate});
+    }
+  }
+  const building=[...markets.values()].filter(m=>m.digits.length<MIN_TICKS);
+  $('familyCalcHeading').textContent=familyName(family)+' · every market calculation';
+  $('familyCalcSummary').textContent=rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO needs score ≥75 plus live execution checks.';
+  if(!rows.length){
+    $('familyCalcTable').innerHTML='<div class="smallmuted" style="padding:12px">No calculation rows yet. The scanner is still collecting enough tick history. This is not proof of a valid setup.</div>';
+    return;
+  }
+  rows.sort((a,b)=>Number(b.candidate.eligible)-Number(a.candidate.eligible)||b.candidate.score-a.candidate.score||a.symbol.localeCompare(b.symbol));
+  const valueText=value=>Array.isArray(value)?value.join(' · '):(value&&typeof value==='object'?JSON.stringify(value):String(value??'—'));
+  $('familyCalcTable').innerHTML='<table><thead><tr><th>Market</th><th>Contract</th><th>Score</th><th>Edge / sample</th><th>Gate result</th><th>All calculations</th></tr></thead><tbody>'+rows.map(({market,symbol,ticks,candidate})=>{
+    const entries=Object.entries(candidate.calculation||{}).map(([key,value])=>'<tr><td><b>'+esc(key)+'</b></td><td>'+esc(valueText(value))+'</td></tr>').join('');
+    const reasons=(candidate.reasons||[]).map(reason=>'<li>'+esc(reason)+'</li>').join('');
+    const autoOK=candidate.eligible&&candidate.score>=75;
+    const edge=(Number(candidate.edge||0)*100).toFixed(2);
+    return '<tr><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b><br><span class="smallmuted">'+esc(candidate.horizon)+'-tick horizon</span></td><td><b>'+candidate.score+'/100</b></td><td>'+edge+' pp<br><span class="smallmuted">n='+esc(candidate.n||0)+'</span></td><td class="'+(autoOK?'green':candidate.eligible?'yellow':'red')+'"><b>'+(autoOK?'AUTO SCORE PASS':candidate.eligible?'FAMILY GATES PASS · SCORE LOW':'WATCH / BLOCKED')+'</b></td><td><details class="calc-details"><summary>Open calculations</summary><table><tbody>'+entries+'</tbody></table><b>Engine reasons</b><ul>'+reasons+'</ul><p class="smallmuted">AUTO additionally requires score ≥75, a fresh matching tick, an armed authorized account, open-contract capacity and all session risk guards.</p></details></td></tr>';
+  }).join('')+'</tbody></table>';
+}
+function renderAll(){renderMarkets();renderPrediction();renderMesh();renderSignals();renderPaper();renderFamilyCalculations();}
 function maybeSchedulePaper(m,s){
   if(!running)return;
   // Once AUTO is armed, do not create a parallel stream of pretend paper orders.
@@ -1423,6 +1452,6 @@ window.addEventListener('hashchange',applyPageRoute);
 restoreTradeRiskSettings();applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V3.1 MULTI-PAGE FAMILY SCANNERS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V3.2 FULL FAMILY CALCULATIONS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
