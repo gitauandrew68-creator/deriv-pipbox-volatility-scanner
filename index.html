@@ -24,7 +24,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V2.9 ULTRA-FAST AUTO + FAMILY EDGE DIAGNOSTICS</span></p></div>
+    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.0 FAMILY GATE DIAGNOSTICS</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -104,7 +104,7 @@
   <section class="panel section"><div class="rowhead"><h2>Latest ranked signals</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section class="panel section"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V2.9-ULTRA-FAST-AUTO · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V3.0-EDGE-DIAGNOSTICS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -284,12 +284,16 @@ function overUnderCandidates(m){
   // A tie no longer blocks a family merely because another tied digit is outside.
   const latestTiedDigit=tied=>tied.length?tied.reduce((best,d)=>frequencyDigits.lastIndexOf(d)>frequencyDigits.lastIndexOf(best)?d:best,tied[0]):null;
   const mostDigit=latestTiedDigit(mostTied),leastDigit=latestTiedDigit(leastTied);
-  const mostDigits=Number.isInteger(mostDigit)?[mostDigit]:[];
-  const leastDigits=Number.isInteger(leastDigit)?[leastDigit]:[];
+  const mostDigits=mostTied;
+  const leastDigits=leastTied;
   const build=(pick,barrier,side,direction)=>{
     const inside=new Set(side);
-    const mostInside=frequencyReady&&Number.isInteger(mostDigit)&&inside.has(mostDigit);
-    const leastInside=frequencyReady&&Number.isInteger(leastDigit)&&inside.has(leastDigit);
+    // Ties are valid: the side must contain at least one tied maximum digit
+    // and at least one tied minimum digit; no arbitrary last-seen tie-break.
+    const mostInsideDigits=mostDigits.filter(d=>inside.has(d));
+    const leastInsideDigits=leastDigits.filter(d=>inside.has(d));
+    const mostInside=frequencyReady&&mostInsideDigits.length>0;
+    const leastInside=frequencyReady&&leastInsideDigits.length>0;
     const cascadeValid=sequenceReady&&(direction==='DESC'
       ? lastThree[0]>=2&&lastThree[0]<=5&&lastThree[1]===lastThree[0]-1&&lastThree[2]===lastThree[1]-1
       : lastThree[0]>=5&&lastThree[0]<=7&&lastThree[1]===lastThree[0]+1&&lastThree[2]===lastThree[1]+1);
@@ -308,8 +312,8 @@ function overUnderCandidates(m){
       n:frequencyDigits.length,transition:sequence,
       reasons:[
         `Only ${pick} is enabled; winning-side digits: ${sideText}`,
-        `MOST appearing digit (latest tie-break): ${mostDigits.length?mostDigits[0]:'waiting'} · ${mostInside?'inside':'outside'} winning side`,
-        `LEAST appearing digit (latest tie-break): ${leastDigits.length?leastDigits[0]:'waiting'} · ${leastInside?'inside':'outside'} winning side`,
+        `MOST frequency leader(s): ${frequencyReady?mostDigits.join(', '):'waiting'} · on winning side: ${mostInsideDigits.length?mostInsideDigits.join(', '):'none'}`,
+        `LEAST frequency leader(s): ${frequencyReady?leastDigits.join(', '):'waiting'} · on winning side: ${leastInsideDigits.length?leastInsideDigits.join(', '):'none'}`,
         `Latest three actual ticks: ${sequence} · exact ${direction==='DESC'?'descending':'ascending'} no-skip cascade ${cascadeValid?'CONFIRMED':'not confirmed'}`,
         `Frequency window: ${frequencyDigits.length}/${OU_FREQUENCY_LOOKBACK} digits`,
         `Ten-second arm window; check the latest three ticks again before every AUTO buy`
@@ -394,15 +398,26 @@ function signalForFamily(m,family){
   const meshProbs=meshCounts.map((count,d)=>(count+2*(pooledMesh.base[d]||.1))/(meshN+2));
   const rankedDigits=meshProbs.map((p,d)=>({d,p,count:meshCounts[d]||0})).sort((a,b)=>b.p-a.p);
   const meshSecond=rankedDigits[1];
-  const validWindows=windowRows.filter(row=>row.n>=25);
+  const validWindows=windowRows.filter(row=>row.n>=15);
+  const meshReadyMarkets=[...markets.values()].filter(item=>item.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length>=MESH_LOOKBACK).length;
   let matches=null;
   for(const item of rankedDigits){
     const p=item.p,rel=meshN/(meshN+25),gap=p-(meshSecond?.p||.1);
-    const score=Math.round(clamp(50+(p-.1)*240*rel,30,88));
+    const score=Math.round(clamp(50+(p-.1)*280*rel,30,88));
     const directExpected=meshN*.1;
     const agreement=validWindows.filter(row=>row.top===item.d).length;
-    const eligible=meshN>=25&&validWindows.length===MESH_WINDOW_COUNT&&agreement>=3&&item.count>=Math.ceil(directExpected)+2&&p>=.135&&gap>=.01&&score>=62;
-    const c={pick:`MATCHES ${item.d}`,family:'MT',score,horizon:1,edge:p-.1,n:meshN,transition:`${current}→${item.d}`,reasons:[`Shared mesh prediction: ${current}→${item.d}`,`Five 60-digit windows: ${agreement}/5 agree on this destination (minimum 3/5)`,`Pooled destination share ${(p*100).toFixed(1)}% vs 10% baseline; lead over runner-up ${(gap*100).toFixed(1)} percentage points`],eligible};
+    const countGate=item.count>=Math.ceil(directExpected)+1;
+    const eligible=meshN>=25&&validWindows.length===MESH_WINDOW_COUNT&&agreement>=3&&countGate&&p>=.13&&gap>=.005&&score>=60;
+    const windowSamples=windowRows.map(row=>row.n).join('/');
+    const c={pick:`MATCHES ${item.d}`,family:'MT',score,horizon:1,edge:p-.1,n:meshN,transition:`${current}→${item.d}`,reasons:[
+      `Shared mesh prediction: ${current}→${item.d}`,
+      `Complete-history markets: ${meshReadyMarkets} · need 300 digits per market for all five windows`,
+      `Current digit ${current} sample by 60-digit window: ${windowSamples} · minimum 15/window; valid windows ${validWindows.length}/5`,
+      `Five-window agreement: ${agreement}/5 · minimum 3/5`,
+      `Destination count: ${item.count} vs baseline ${directExpected.toFixed(1)} · count gate ${countGate?'PASS':'FAIL'}`,
+      `Destination share ${(p*100).toFixed(1)}% vs 10% baseline · minimum 13%; lead over runner-up ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
+      `Mesh sample: ${meshN} transitions from current digit · research score ${score}/100 (eligibility floor 60; AUTO floor stays 75)`
+    ],eligible};
     if(!matches||c.score>matches.score)matches=c;
   }
   if(matches)cand.push(matches);
@@ -1350,6 +1365,6 @@ const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);re
 restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V2.9 ULTRA-FAST AUTO loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V3.0 FAMILY GATE DIAGNOSTICS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
