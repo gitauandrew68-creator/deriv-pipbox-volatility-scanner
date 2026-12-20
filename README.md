@@ -1,4 +1,4 @@
-# Deriv AI + PipBox-Style Volatility Scanner — V3.0 Family Gate Diagnostics
+# PipBox-Style Deriv Multi Scanner — V4.0 Workspace
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -88,3 +88,15 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - AUTO still requires the existing score of at least 75, a fresh matching market tick, an armed authorized account, one in-flight buy, and the existing session/open-contract/risk safeguards. The lower Matches research eligibility floor does not lower the AUTO floor.
 - Family diagnostics now show complete-history market count, per-window current-digit samples, 3/5 agreement, destination count versus baseline, probability share, and lead over runner-up so data shortage can be distinguished from weak edge.
 - These changes increase candidate visibility and loosen only the Matches per-window minimum modestly; they do not guarantee more trades or improve future outcomes. Validate in paper/DEMO before any REAL use.
+
+## V4.0 — PipBox-style multi-page workspace (20 December 2026)
+
+- Reorganized the browser app into PipBox-style workspace navigation: Home, Rise/Fall, Touch, Threads, Scanner, Bots, AI, and Quant Lab. Separate Even/Odd, Over/Under, and Matches views remain available as Scanner family tabs.
+- Home/Scanner market cards show each live market's quote, last digit, family signal state, score, tick sample, and KAMA/ALMA cloud state.
+- Added Scanner Settings for Trade Type, Lot Size/Base Stake, Duration (Auto by strategy, 1 tick, or 5 ticks), and Ticks unit. Lot Size syncs with the existing base stake. Duration selection is applied to the order request; Auto preserves the strategy's family horizon.
+- Added KAMA (Period 10, Fast 7, Slow 21) and ALMA (Period 9, Sigma 6, Offset 0.85) calculations. Current values, settings and cloud-cross state appear on market cards and family calculation breakdowns. Indicator settings persist in the browser.
+- Optional Trade on cloud change is an additional Rise/Fall KAMA/ALMA crossover gate when enabled. It does not bypass family evidence rules, fresh-tick validation, the 75-point AUTO floor, or existing risk controls.
+- Touch is currently a price-distance research page only; Touch/No Touch order routing is not enabled. Threads displays paper and Deriv-linked trade records. AI reports deterministic research scores and is not represented as an external language-model agent. Quant Lab renders the live 10×10 digit-transition probability matrix and five-window coverage.
+- Bots contains the existing Deriv OAuth accounts, DEMO/REAL selector, balance display, compounding, Martingale 1.20 controls, session risk limits, disarmed-by-default execution, P/L and trade verification.
+- The live market-data WebSocket and authenticated execution channel remain shared across pages. Navigation does not create additional market subscriptions or reset the current scanner session.
+- The backend /health build marker has been updated to V4.0. Confirm the newest Render deployment is live and /health returns V4.0-PIPBOX-STYLE-WORKSPACE before using the public site as the new workspace.
