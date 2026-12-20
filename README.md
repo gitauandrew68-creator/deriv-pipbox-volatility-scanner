@@ -1,4 +1,4 @@
-# Deriv AI + PipBox-Style Volatility Scanner — V2.8 Ultra-Fast AUTO Public Build
+# Deriv AI + PipBox-Style Volatility Scanner — V2.9 Ultra-Fast AUTO Public Build
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -62,3 +62,11 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - When balance compounding is enabled, a single account-status request refreshes the selected Deriv balance after settlement before the next order. With compounding disabled, the display refresh is non-blocking and does not hold AUTO dispatch.
 - DEMO remains the default, REAL still requires deliberate confirmation, and score/evidence gates, stale-tick checks, direct-buy price cap, concurrent-contract limits, session order/loss stops, Martingale limits, and no-blind-retry behavior remain in place.
 
+
+
+## V2.9 — Family edge visibility and Over/Under tie handling (20 December 2026)
+
+- Over/Under resolves equal-frequency MOST/LEAST digits deterministically by the most recent occurrence in the 300-digit window. The selected MOST and LEAST digits must still both be on the proposed winning side, and the exact three-tick no-skip cascade remains mandatory.
+- Selecting Over/Under or Matches displays the best family candidate and its evidence reasons even when it is not AUTO-qualified. The interface distinguishes WATCH, evidence-qualified-below-floor, and AUTO-eligible states instead of showing a generic NO EDGE for every candidate below the execution floor.
+- The 75/100 AUTO execution floor, family evidence gates, fresh-tick revalidation, 10-second Over/Under arm, direct capped BUY path, single-flight order lock, DEMO default, and explicit REAL confirmation remain unchanged. Showing a WATCH candidate does not authorize an order.
+- Matches retains its shared five-window transition mesh and agreement/evidence requirements; no edge threshold was removed just to manufacture trades.
