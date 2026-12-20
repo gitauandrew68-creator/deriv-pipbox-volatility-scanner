@@ -566,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V2.9-ULTRA-FAST-AUTO", "backend_version": "2.4.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V3.0-EDGE-DIAGNOSTICS", "backend_version": "2.4.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
@@ -697,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V2.9-ULTRA-FAST-AUTO-20261220")
+    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V3.0-EDGE-DIAGNOSTICS-20261220")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None
