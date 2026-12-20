@@ -1,4 +1,4 @@
-# Deriv AI + PipBox-Style Volatility Scanner — V2.7 Public Build
+# Deriv AI + PipBox-Style Volatility Scanner — V2.8 Ultra-Fast AUTO Public Build
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -50,3 +50,15 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Compounding/Martingale require one concurrent open contract so each next stake follows the correct settled contract. If Deriv cannot refresh the account balance after settlement, the next order is paused.
 - Stake progression is held in page memory and resets on a fresh page session; it is not resumed automatically after a reload because an open contract may still be unsettled. Execution remains DISARMED on load, DEMO remains the default account type, and REAL still requires explicit confirmation.
 - These sizing systems do not guarantee recovery or profit. Martingale can grow losses quickly; use DEMO to validate sizing, balance refreshes, settlement ordering, and the hard stops before considering any real account.
+
+
+## V2.8 — Ultra-fast AUTO dispatch (20 December 2026)
+
+- AUTO continues to use one capped direct Deriv `buy` request with contract parameters; it does not wait for a proposal response before buying. Manual mode retains proposal review and confirmation.
+- Removed the long post-buy market cooldown: non-Over/Under families now retain only a one-contract-horizon tick cooldown to prevent same-tick re-entry.
+- AUTO now uses a single-flight gate. It does not stack signals while a buy request, queue drain, or required balance refresh is in progress; the next live tick is evaluated afresh instead of replaying an old queued signal.
+- The order path keeps the open authenticated trading WebSocket ready before a signal, rechecks the latest tick and top-ranked eligible setup immediately before dispatch, and does not automatically retry an uncertain buy response.
+- Added signal-age and Deriv BUY acknowledgement timing to the activity log so dispatch delay can be measured from live use. These timings include network and Deriv processing and cannot be guaranteed by browser code.
+- When balance compounding is enabled, a single account-status request refreshes the selected Deriv balance after settlement before the next order. With compounding disabled, the display refresh is non-blocking and does not hold AUTO dispatch.
+- DEMO remains the default, REAL still requires deliberate confirmation, and score/evidence gates, stale-tick checks, direct-buy price cap, concurrent-contract limits, session order/loss stops, Martingale limits, and no-blind-retry behavior remain in place.
+
