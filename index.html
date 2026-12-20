@@ -69,7 +69,7 @@
       <label class="tradefield" for="tradeStake">Fixed/base stake<input id="tradeStake" type="number" min="0.35" max="1000" step="0.01" value="1.00"><small id="tradeStakeHelp">Used when compounding is OFF; compounding uses account balance percentage.</small></label>
       <label class="tradefield" for="tradeStakeCap">Maximum stake/order<input id="tradeStakeCap" type="number" min="0.35" max="1000" step="0.01" value="5.00"><small>Hard per-order cap. The scanner blocks an amount above this limit.</small></label>
       <label class="tradefield" for="tradeCompounding">Profit compounding<select id="tradeCompounding" class="select"><option value="on" selected>ON · % of current balance</option><option value="off">OFF · fixed base stake</option></select><small>ON recalculates the base stake from the latest Deriv balance after each settlement.</small></label>
-      <label class="tradefield" for="tradeCompoundPct">Balance risk / compounding rate (%)<input id="tradeCompoundPct" type="number" min="0.1" max="10" step="0.1" value="1.0"><small>Default 1% of current account balance; adjustable from 0.1% to 10%.</small></label>
+      <label class="tradefield" for="tradeCompoundPct">Balance risk / compounding rate (%)<input id="tradeCompoundPct" type="number" min="0.01" max="10" step="0.01" value="0.01"><small>Default 0.01% of current account balance; adjustable from 0.01% to 10%.</small></label>
       <label class="tradefield" for="tradeMartingale">Martingale<select id="tradeMartingale" class="select"><option value="on" selected>ON · multiply after a loss</option><option value="off">OFF · no loss progression</option></select><small>Progression updates only from a confirmed Deriv settlement.</small></label>
       <label class="tradefield" for="tradeMartingaleMult">Martingale multiplier<input id="tradeMartingaleMult" type="number" min="1.01" max="2.00" step="0.01" value="1.20"><small>After a loss, next stake = previous accepted stake × 1.20.</small></label>
       <label class="tradefield" for="tradeMartingaleMaxSteps">Maximum Martingale increases<input id="tradeMartingaleMaxSteps" type="number" min="1" max="5" step="1" value="3"><small>After the allowed increases are exhausted, execution stops on the next loss.</small></label>
@@ -759,7 +759,7 @@ function calculateStakePlan(){
     balance=Number(account.balance);
     const percent=Number($('tradeCompoundPct').value);
     if(!Number.isFinite(balance)||balance<=0)throw new Error('Current Deriv balance is unavailable. Refresh account balance before trading.');
-    if(!Number.isFinite(percent)||percent<0.1||percent>10)throw new Error('Compounding rate must be between 0.1% and 10%.');
+    if(!Number.isFinite(percent)||percent<0.01||percent>10)throw new Error('Compounding rate must be between 0.01% and 10%.');
     baseStake=roundStake(balance*percent/100);
   }else{
     baseStake=Number($('tradeStake').value);
@@ -1305,6 +1305,6 @@ const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);re
 restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V2.7 COMPOUNDING + 1.2 MARTINGALE loaded: 1% balance-based default stake, configurable compounding, Deriv-settlement-only 1.20 loss progression, one open contract, hard stake/session caps, and disarmed execution by default.');
+log('Build V2.7 COMPOUNDING + 1.2 MARTINGALE loaded: 0.01% balance-based default stake, configurable compounding, Deriv-settlement-only 1.20 loss progression, one open contract, hard stake/session caps, and disarmed execution by default.');
 </script>
 </body></html>
