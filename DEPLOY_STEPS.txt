@@ -27,3 +27,12 @@ D. Repository layout / 404 prevention
 1. Keep server.py, index.html, render.yaml, requirements.txt, and .gitignore at the repository root.
 2. Do not upload an enclosing ZIP folder as a nested directory. If your files are in one project subfolder, keep server.py and index.html together; the backend can detect one immediate child project folder.
 3. After a GitHub push, confirm Render has deployed the same commit, then test /health and the home page.
+
+
+E. V2.8 Ultra-Fast AUTO verification
+1. Confirm the page footer shows BUILD V2.8-ULTRA-FAST-AUTO after the Render deploy is LIVE.
+2. Use DEMO only for the first execution test. Start Scan, connect the account, select AUTO, then explicitly arm DEMO.
+3. Confirm the activity log shows AUTO DIRECT BUY DISPATCH followed by AUTO DERIV BUY ACK, including signal age and API round-trip milliseconds.
+4. Confirm a confirmed contract appears in Deriv and in the matched verification table. A network timeout must be checked in Deriv transactions before any manual retry; the scanner intentionally does not blindly retry an uncertain buy.
+5. With compounding enabled, confirm the scanner reports BALANCE READY before it submits the next fresh-tick order.
+6. Do not treat a faster acknowledgement as a profit guarantee. Verify several DEMO settlements and the session risk stops before considering any real account.
