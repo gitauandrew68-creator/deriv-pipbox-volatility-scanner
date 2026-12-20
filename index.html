@@ -285,7 +285,7 @@ const OU_FREQUENCY_LOOKBACK = 300;
 const OU_ARM_WINDOW_MS = 10_000;
 let ws = null, running = false, reqId = 1, pingTimer = null, reconnectTimer = null, reconnectAttempts = 0;
 let discovered = [], markets = new Map(), historyReqs = new Map(), tickStreamSymbols = new Set(), pending = [], paper = [], signalLocks = new Map();
-let activeSymbolsReceived = false;
+let activeSymbolsReceived = false, initialScanReady=false;
 let meshRevision=0, cachedMeshRevision=-1, cachedMeshStats=null;
 let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
 let matchesZoneCache=new Map();
@@ -1098,7 +1098,11 @@ function acceptActiveSymbols(items){
     if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],historyRows:[],liveRows:[],dataRevision:0,connected:false,error:false,historyLoaded:false,liveTickSeen:false};
     if(!Number.isFinite(m.dataRevision))m.dataRevision=0;
     if(!Array.isArray(m.historyRows))m.historyRows=[];if(!Array.isArray(m.liveRows))m.liveRows=[];
-    m.name=item.name;m.meta=item.meta;m.decimals=decimalsFor(item.meta,m.quoteTexts.at(-1)||'');markets.set(item.symbol,m);
+    m.name=item.name;m.meta=item.meta;m.decimals=decimalsFor(item.meta,'');
+    // A new Start Scan is a fresh data run; never count an earlier run's ticks as current.
+    m.prices=[];m.digits=[];m.quoteTexts=[];m.raw=[];m.historyRows=[];m.liveRows=[];
+    m.connected=false;m.error=false;m.historyLoaded=false;m.liveTickSeen=false;m.dataRevision=(m.dataRevision||0)+1;
+    matchesZoneCache.delete(item.symbol);markets.set(item.symbol,m);
   });
   activeSymbolsReceived=true;meshRevision++;
   setStatus(`Discovered ${discovered.length} active Volatility markets. Loading recent tick history, then subscribing to live ticks…`);
@@ -1106,6 +1110,23 @@ function acceptActiveSymbols(items){
   discovered.forEach(item=>requestTickStream(item.symbol));
   discovered.forEach((item,i)=>setTimeout(()=>requestHistory(item.symbol),i*300));
   renderAll();
+}
+function updateInitialScanReadiness(){
+  if(!running||!discovered.length)return;
+  const historyReady=[...markets.values()].filter(m=>m.historyLoaded&&m.historyRows?.length>=MIN_TICKS).length;
+  const liveStreams=[...markets.values()].filter(m=>m.liveTickSeen).length;
+  const ready=historyReady===discovered.length&&liveStreams===discovered.length;
+  if(ready){
+    if(!initialScanReady){
+      initialScanReady=true;
+      if($('scanStateBadge'))$('scanStateBadge').textContent='LIVE SCAN ACTIVE';
+      log(`INITIAL SCAN READY · ${historyReady}/${discovered.length} usable histories and ${liveStreams}/${discovered.length} live streams. Continuous monitoring is now active.`);
+    }
+    setStatus(`INITIAL LOAD COMPLETE · ${historyReady}/${discovered.length} histories · ${liveStreams}/${discovered.length} live streams. LIVE SCAN continues updating on every new tick; it does not stop automatically.`);
+  }else{
+    if($('scanStateBadge'))$('scanStateBadge').textContent='SCANNING';
+    setStatus(`${historyReady}/${discovered.length} usable histories · ${liveStreams}/${discovered.length} live tick streams active.`);
+  }
 }
 function onHistory(d,request){
   const symbol=d.echo_req?.ticks_history||request?.symbol||d.echo_req?.ticks||'';
@@ -1120,7 +1141,7 @@ function onHistory(d,request){
     if(request&&request.attempt<1&&running){log(`Retrying incomplete history for ${symbol}.`);setTimeout(()=>requestHistory(symbol,request.attempt+1),1000);}
     const historyReady=[...markets.values()].filter(x=>x.historyRows?.length>=MIN_TICKS).length;
     const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
-    setStatus(`${historyReady}/${discovered.length} usable histories (≥${MIN_TICKS} ticks) · ${liveStreams}/${discovered.length} live tick streams active.`);
+    updateInitialScanReadiness();
     renderAll();return;
   }
   // Keep the complete historical snapshot and merge any live ticks that arrived
@@ -1146,7 +1167,7 @@ function onHistory(d,request){
   log(`History reconciled: ${symbol} · ${rows.length} historical + ${carry.length} newer live = ${m.prices.length} usable ticks · KAMA/ALMA ready.`);
   const historyReady=[...markets.values()].filter(x=>x.historyRows?.length>=MIN_TICKS).length;
   const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
-  setStatus(`${historyReady}/${discovered.length} usable histories (≥${MIN_TICKS} ticks) · ${liveStreams}/${discovered.length} live tick streams active.`);
+  updateInitialScanReadiness();
   scheduleRenderAll();
 }
 function onTick(d){
@@ -1178,6 +1199,7 @@ function onTick(d){
     m.dataRevision=(m.dataRevision||0)+1;
   }
   if(firstLiveTick)log(`First live tick received: ${symbol} · ${quoteText}.`);
+  if(!initialScanReady)updateInitialScanReadiness();
   while(m.prices.length>MAX_TICK_BUFFER){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
   m.connected=true;m.error=false;meshRevision++;
   updateOverUnderArm(m);
@@ -1219,7 +1241,7 @@ function connectPublic(){
   };
 }
 function startScan(){
-  if(running)return;if($('autoScanToggle'))$('autoScanToggle').checked=true;if($('scanStateBadge'))$('scanStateBadge').textContent='SCANNING';reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
+  if(running)return;initialScanReady=false;if($('autoScanToggle'))$('autoScanToggle').checked=true;if($('scanStateBadge'))$('scanStateBadge').textContent='SCANNING';reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
 }
 function stopScan(){
   running=false;if($('autoScanToggle'))$('autoScanToggle').checked=false;if($('scanStateBadge'))$('scanStateBadge').textContent='IDLE';$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);historyReqs.clear();
