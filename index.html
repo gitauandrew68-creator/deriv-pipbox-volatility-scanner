@@ -646,9 +646,9 @@ function scheduleRenderAll(){
 }
 function renderMarkets(){
   const total=markets.size;
-  const historyReady=[...markets.values()].filter(m=>m.historyLoaded&&m.prices.length>0).length;
+  const historyReady=[...markets.values()].filter(m=>m.historyRows?.length>=MIN_TICKS).length;
   const liveStreams=[...markets.values()].filter(m=>m.liveTickSeen).length;
-  $('marketsKpi').textContent=String(total);$('marketCountLabel').textContent=`${historyReady}/${total} histories · ${liveStreams}/${total} live tick streams`;
+  $('marketsKpi').textContent=String(total);$('marketCountLabel').textContent=`${historyReady}/${total} usable histories · ${liveStreams}/${total} live tick streams`;
   if(!total){$('marketGrid').innerHTML='<div class="smallmuted">No markets discovered yet. Start Scan and wait for the active-symbol response.</div>';return;}
   $('marketGrid').innerHTML=[...markets.values()].map(m=>{
     const s=signalForMarket(m),state=m.error?'DATA ERROR':m.liveTickSeen?'LIVE':m.historyLoaded?'HISTORY READY · WAITING FOR LIVE TICK':'LOADING HISTORY',ind=calculateScannerIndicators(m.prices);
@@ -905,7 +905,8 @@ function acceptActiveSymbols(items){
   if(!discovered.length){setStatus('Deriv responded, but no matching Volatility active symbols were recognized. Check Activity log/API schema.');log('Active-symbol response had no recognized Volatility markets.');return;}
   discovered.forEach(item=>{
     let m=markets.get(item.symbol);
-    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],connected:false,error:false,historyLoaded:false,liveTickSeen:false};
+    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],historyRows:[],liveRows:[],connected:false,error:false,historyLoaded:false,liveTickSeen:false};
+    if(!Array.isArray(m.historyRows))m.historyRows=[];if(!Array.isArray(m.liveRows))m.liveRows=[];
     m.name=item.name;m.meta=item.meta;m.decimals=decimalsFor(item.meta,m.quoteTexts.at(-1)||'');markets.set(item.symbol,m);
   });
   activeSymbolsReceived=true;meshRevision++;
@@ -921,25 +922,40 @@ function onHistory(d,request){
   if(!m){log(`History response could not be matched to a discovered market: ${symbol||'unknown symbol'}.`);return;}
   const history=d.history||d.data?.history;
   const prices=history?.prices||[];const times=history?.times||[];
-  const rows=Array.isArray(prices)?prices.map((value,index)=>({price:Number(value),text:String(value),time:times[index]||null})).filter(row=>Number.isFinite(row.price)):[];
-  if(!rows.length){
+  const rows=Array.isArray(prices)?prices.map((value,index)=>({price:Number(value),text:String(value),time:times[index]??null})).filter(row=>Number.isFinite(row.price)):[];
+  if(rows.length<MIN_TICKS){
     m.historyLoaded=false;m.error=true;m.connected=Boolean(m.liveTickSeen);
-    log(`History returned no numeric prices for ${symbol}. Response type: ${d.msg_type||d.type||'unknown'}; keys: ${Object.keys(d||{}).join(', ')}.`);
-    if(request&&request.attempt<1&&running){log(`Retrying empty history response for ${symbol}.`);setTimeout(()=>requestHistory(symbol,request.attempt+1),1000);}
-    const historyReady=[...markets.values()].filter(x=>x.historyLoaded&&x.prices.length>0).length;
+    log(`History incomplete for ${symbol}: ${rows.length} numeric ticks; need at least ${MIN_TICKS}. Response type: ${d.msg_type||d.type||'unknown'}.`);
+    if(request&&request.attempt<1&&running){log(`Retrying incomplete history for ${symbol}.`);setTimeout(()=>requestHistory(symbol,request.attempt+1),1000);}
+    const historyReady=[...markets.values()].filter(x=>x.historyRows?.length>=MIN_TICKS).length;
     const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
-    setStatus(`${historyReady}/${discovered.length} histories loaded · ${liveStreams}/${discovered.length} live tick streams active.`);
+    setStatus(`${historyReady}/${discovered.length} usable histories (≥${MIN_TICKS} ticks) · ${liveStreams}/${discovered.length} live tick streams active.`);
     renderAll();return;
   }
-  m.prices=rows.map(row=>row.price);
-  m.quoteTexts=rows.map(row=>row.text);
+  // Keep the complete historical snapshot and merge any live ticks that arrived
+  // before the history response. This avoids losing early subscription data.
+  m.historyRows=rows;
+  const lastHistory=rows.at(-1);
+  const lastHistoryTime=lastHistory?.time===null||lastHistory?.time===undefined?NaN:Number(lastHistory.time);
+  const carry=(m.liveRows||[]).filter(row=>{
+    const tickTime=row.time===null||row.time===undefined?NaN:Number(row.time);
+    if(Number.isFinite(lastHistoryTime)&&Number.isFinite(tickTime)){
+      if(tickTime<lastHistoryTime)return false;
+      if(tickTime===lastHistoryTime&&row.price===lastHistory.price&&row.text===lastHistory.text)return false;
+      return true;
+    }
+    return !(row.price===lastHistory.price&&row.text===lastHistory.text);
+  });
+  const combined=[...rows,...carry].slice(-500);
+  m.prices=combined.map(row=>row.price);
+  m.quoteTexts=combined.map(row=>row.text);
   m.digits=m.prices.map((price,index)=>lastDigit(m,m.quoteTexts[index]));
-  m.raw=rows.map(row=>({t:row.time,p:row.price}));
+  m.raw=combined.map(row=>({t:row.time,p:row.price}));
   m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.historyLoaded=true;meshRevision++;
-  log(`History loaded: ${symbol} · ${m.prices.length} numeric prices · last quote ${m.quoteTexts.at(-1)} · KAMA/ALMA ${m.prices.length>=11?'ready':'building'}.`);
-  const historyReady=[...markets.values()].filter(x=>x.historyLoaded&&x.prices.length>0).length;
+  log(`History reconciled: ${symbol} · ${rows.length} historical + ${carry.length} newer live = ${m.prices.length} usable ticks · KAMA/ALMA ready.`);
+  const historyReady=[...markets.values()].filter(x=>x.historyRows?.length>=MIN_TICKS).length;
   const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
-  setStatus(`${historyReady}/${discovered.length} histories loaded · ${liveStreams}/${discovered.length} live tick streams active.`);
+  setStatus(`${historyReady}/${discovered.length} usable histories (≥${MIN_TICKS} ticks) · ${liveStreams}/${discovered.length} live tick streams active.`);
   scheduleRenderAll();
 }
 function onTick(d){
@@ -949,7 +965,26 @@ function onTick(d){
   const m=markets.get(symbol);if(!m)return;
   const price=Number(raw);if(!Number.isFinite(price))return;
   const firstLiveTick=!m.liveTickSeen;m.liveTickSeen=true;
-  const quoteText=String(raw);m.decimals=decimalsFor(m.meta,quoteText);m.prices.push(price);m.quoteTexts.push(quoteText);m.digits.push(lastDigit(m,quoteText));m.raw.push({t:q.epoch||null,p:price});
+  const quoteText=String(raw),tickRow={price,text:quoteText,time:q.epoch??null};
+  if(!Array.isArray(m.liveRows))m.liveRows=[];
+  const previousLive=m.liveRows.at(-1);
+  const duplicateLive=previousLive&&String(previousLive.time)===String(tickRow.time)&&previousLive.price===price&&previousLive.text===quoteText;
+  if(!duplicateLive)m.liveRows.push(tickRow);
+  while(m.liveRows.length>1000)m.liveRows.shift();
+  m.decimals=decimalsFor(m.meta,quoteText);
+  let appendLive=true;
+  if(m.historyLoaded&&m.historyRows?.length){
+    const lastHistory=m.historyRows.at(-1);
+    const historyTime=lastHistory?.time===null||lastHistory?.time===undefined?NaN:Number(lastHistory.time);
+    const tickTime=tickRow.time===null||tickRow.time===undefined?NaN:Number(tickRow.time);
+    if(Number.isFinite(historyTime)&&Number.isFinite(tickTime)){
+      if(tickTime<historyTime)appendLive=false;
+      if(tickTime===historyTime&&price===lastHistory.price&&quoteText===lastHistory.text)appendLive=false;
+    }else if(price===lastHistory.price&&quoteText===lastHistory.text){appendLive=false;}
+  }
+  if(appendLive&&!duplicateLive){
+    m.prices.push(price);m.quoteTexts.push(quoteText);m.digits.push(lastDigit(m,quoteText));m.raw.push({t:tickRow.time,p:price});
+  }
   if(firstLiveTick)log(`First live tick received: ${symbol} · ${quoteText}.`);
   while(m.prices.length>500){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
   m.connected=true;m.error=false;meshRevision++;
