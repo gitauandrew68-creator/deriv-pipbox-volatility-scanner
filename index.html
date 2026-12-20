@@ -587,8 +587,8 @@ function matchesZoneAnalysis(m){
   const groups=[];
   for(const pivot of sorted){
     const group=groups.at(-1);
-    if(group&&pivot.price-group.members.at(-1).price<=tolerance*2.5)group.members.push(pivot);
-    else groups.push({members:[pivot]});
+    if(group&&pivot.price-group.anchor<=tolerance*2.5)group.members.push(pivot);
+    else groups.push({anchor:pivot.price,members:[pivot]});
   }
   const zones=groups.filter(g=>g.members.length>=2).map((g,index)=>{
     const members=g.members,levels=members.map(x=>x.price).sort((a,b)=>a-b);
@@ -603,12 +603,13 @@ function matchesZoneAnalysis(m){
     return {id:index+1,center,lower,upper,hits,supportCount,resistanceCount,confluence,age,distance,
       distanceSteps:distance/tolerance,type:confluence?'MIXED':supportCount>0?'SUPPORT':'RESISTANCE',
       strength:hits+(confluence?2:0)};
-  }).sort((a,b)=>b.strength-a.strength||a.distance-b.distance||a.age-b.age).slice(0,8);
+  }).sort((a,b)=>b.strength-a.strength||a.distance-b.distance||a.age-b.age);
   const nearest=zones.slice().sort((a,b)=>a.distance-b.distance||b.strength-a.strength)[0]||null;
+  const visibleZones=zones.slice(0,8);
   const touched=Boolean(nearest&&nearest.distance===0&&nearest.hits>=2);
   const approaching=Boolean(nearest&&!touched&&nearest.distanceSteps<=2.5);
   const state=!nearest?'NO CONFIRMED ZONE':touched?'ZONE TOUCHED':approaching?'APPROACHING ZONE':'WAITING FOR ZONE';
-  return {ready:true,current,zones,nearest,touched,approaching,state,tolerance,medianStep,pivotCount:pivots.length,
+  return {ready:true,current,zones:visibleZones,zoneCount:zones.length,nearest,touched,approaching,state,tolerance,medianStep,pivotCount:pivots.length,
     supportPivots:pivots.filter(x=>x.type==='SUPPORT').length,
     resistancePivots:pivots.filter(x=>x.type==='RESISTANCE').length,
     lookback:prices.length};
@@ -638,7 +639,8 @@ function renderMatchesZone(){
   const y=v=>254-((v-lo)/range)*218;
   const points=values.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
   const grid=[.25,.5,.75].map(q=>{const yy=(254-q*218).toFixed(1);return '<line class="zone-grid" x1="36" y1="'+yy+'" x2="956" y2="'+yy+'"/>';}).join('');
-  const zoneShapes=z.zones.filter(zone=>zone.upper>=lo&&zone.lower<=hi).map(zone=>{
+  const shownZones=[...new Map([...z.zones,...(z.nearest?[z.nearest]:[])].map(zone=>[zone.id,zone])).values()];
+  const zoneShapes=shownZones.filter(zone=>zone.upper>=lo&&zone.lower<=hi).map(zone=>{
     const top=Math.max(18,y(Math.min(hi,zone.upper))),bottom=Math.min(254,y(Math.max(lo,zone.lower)));
     const height=Math.max(2,bottom-top),klass=zone.type==='MIXED'?'zone-mixed':zone.type==='SUPPORT'?'zone-support':'zone-resistance';
     const label=zone.type+' · '+zone.hits+' pivots';
@@ -657,7 +659,7 @@ function renderMatchesZone(){
     ' · distance '+nearest.distance.toFixed(m.decimals)+'. '+(z.touched?'Zone-touch gate PASS; the Matches digit-mesh gates must still pass.':z.approaching?'Price is approaching; no Matches entry until a live tick touches the zone.':'Waiting for price to enter a marked zone.')
     :'No repeated pivot clusters have formed yet; the Matches zone gate remains closed.';
   $('matchesZoneTable').innerHTML=z.zones.length?'<table><thead><tr><th>Zone</th><th>Price band</th><th>Pivot touches</th><th>Confluence</th><th>Distance</th><th>Status</th></tr></thead><tbody>'+
-    z.zones.map(zone=>'<tr><td><b>'+zone.type+'</b></td><td>'+zone.lower.toFixed(m.decimals)+' – '+zone.upper.toFixed(m.decimals)+'</td><td>'+zone.hits+' ('+zone.supportCount+' support / '+zone.resistanceCount+' resistance)</td><td>'+(zone.confluence?'MIXED':'SINGLE SIDE')+'</td><td>'+zone.distance.toFixed(m.decimals)+'</td><td>'+(zone.distance===0?'TOUCHED':zone.distanceSteps<=2.5?'NEAR':'WAIT')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No repeated swing-price clusters yet. The engine needs at least two confirmed pivots near the same price.</div>';
+    shownZones.map(zone=>'<tr><td><b>'+zone.type+'</b></td><td>'+zone.lower.toFixed(m.decimals)+' – '+zone.upper.toFixed(m.decimals)+'</td><td>'+zone.hits+' ('+zone.supportCount+' support / '+zone.resistanceCount+' resistance)</td><td>'+(zone.confluence?'MIXED':'SINGLE SIDE')+'</td><td>'+zone.distance.toFixed(m.decimals)+'</td><td>'+(zone.distance===0?'TOUCHED':zone.distanceSteps<=2.5?'NEAR':'WAIT')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No repeated swing-price clusters yet. The engine needs at least two confirmed pivots near the same price.</div>';
 }
 function signalForFamily(m,family){
   const a=m.prices, ds=m.digits.filter(Number.isInteger);
@@ -742,7 +744,7 @@ function signalForFamily(m,family){
       `Destination count: ${item.count} vs baseline ${directExpected.toFixed(1)} · count gate ${countGate?'PASS':'FAIL'}`,
       `Destination share ${(p*100).toFixed(1)}% vs 10% baseline · minimum 13%; lead over runner-up ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
       `Mesh score ${meshScore}/100 + zone-touch/confluence bonus ${zoneBonus} = ${score}/100; AUTO floor stays 75`
-    ],eligible,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'MATCHES price lookback':String(matchZone?.lookback||0)+' ticks','Zone detection':'Confirmed five-point swing highs/lows, clustered by median tick movement','Detected zones':String(matchZone?.zones?.length||0),'Nearest zone state':zoneState,'Nearest zone band':nearestZone?nearestZone.lower.toFixed(m.decimals)+' – '+nearestZone.upper.toFixed(m.decimals):'—','Nearest zone type':nearestZone?.type||'—','Pivot observations in nearest zone':nearestZone?.hits||0,'Support pivots / resistance pivots':nearestZone?nearestZone.supportCount+' / '+nearestZone.resistanceCount:'—','Zone confluence':nearestZone?.confluence?'YES':'NO','Distance to nearest zone':nearestZone?nearestZone.distance.toFixed(m.decimals):'—','Live price inside marked zone':zoneTouched?'YES':'NO','Zone score bonus':zoneBonus,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Mesh score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':'Mesh '+meshScore+' + zone bonus '+zoneBonus+' = '+score,'Qualification gates':'mesh sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; mesh score ≥60: '+(meshScore>=60?'PASS':'FAIL')+'; live zone touch: '+(zoneTouched?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick, live zone touch and risk guards also required'}};
+    ],eligible,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'MATCHES price lookback':String(matchZone?.lookback||0)+' ticks','Zone detection':'Confirmed five-point swing highs/lows, clustered by median tick movement','Detected zones':String(matchZone?.zoneCount||matchZone?.zones?.length||0),'Nearest zone state':zoneState,'Nearest zone band':nearestZone?nearestZone.lower.toFixed(m.decimals)+' – '+nearestZone.upper.toFixed(m.decimals):'—','Nearest zone type':nearestZone?.type||'—','Pivot observations in nearest zone':nearestZone?.hits||0,'Support pivots / resistance pivots':nearestZone?nearestZone.supportCount+' / '+nearestZone.resistanceCount:'—','Zone confluence':nearestZone?.confluence?'YES':'NO','Distance to nearest zone':nearestZone?nearestZone.distance.toFixed(m.decimals):'—','Live price inside marked zone':zoneTouched?'YES':'NO','Zone score bonus':zoneBonus,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Mesh score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':'Mesh '+meshScore+' + zone bonus '+zoneBonus+' = '+score,'Qualification gates':'mesh sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; mesh score ≥60: '+(meshScore>=60?'PASS':'FAIL')+'; live zone touch: '+(zoneTouched?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick, live zone touch and risk guards also required'}};
     if(!matches||c.score>matches.score)matches=c;
   }
   if(matches)cand.push(matches);
