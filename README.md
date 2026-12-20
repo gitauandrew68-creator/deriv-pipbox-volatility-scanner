@@ -42,7 +42,7 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 
 ## V2.7 — Profit compounding + Martingale 1.20
 
-- Profit compounding is ON by default. The next base stake is calculated from the refreshed Deriv account balance; the default rate is 1.0% and can be adjusted from 0.1% to 10%.
+- Profit compounding is ON by default. The next base stake is calculated from the refreshed Deriv account balance; the default rate is 0.01% (about 1.00 on a 10,000 balance) and can be adjusted from 0.01% to 10%.
 - Martingale is ON by default with a 1.20 multiplier. After a confirmed Deriv loss, the next stake is the previous accepted stake multiplied by 1.20. A confirmed win resets the Martingale step and returns to the balance-based base stake.
 - AUTO and Manual use the same stake calculator. The sequence is updated only from a closed Deriv contract result, never from a simulated paper result.
 - The default maximum is three Martingale increases. The fourth consecutive loss after those increases stops execution; the separate default consecutive-loss stop is four and the session loss stop is 5.00 account-currency units.
