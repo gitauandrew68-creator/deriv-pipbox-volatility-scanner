@@ -437,7 +437,7 @@ function overUnderCandidates(m){
         `Ten-second arm window; check the latest three ticks again before every AUTO buy`
       ],
       eligible,
-      calculation:{'Frequency window':String(frequencyDigits.length)+' / '+OU_FREQUENCY_LOOKBACK,'Digit frequencies 0–9':frequencyCounts.join(' · '),'MOST frequency leaders':mostDigits.join(', ')||'not ready','LEAST frequency leaders':leastDigits.join(', ')||'not ready','Candidate winning-side digits':side.join(', '),'MOST leaders on candidate side':mostInsideDigits.join(', ')||'none','LEAST leaders on candidate side':leastInsideDigits.join(', ')||'none','Latest three digits':sequence,'Cascade direction':direction,'Cascade check':cascadeValid?'PASS':'FAIL','MOST check':mostInside?'PASS':'FAIL','LEAST check':leastInside?'PASS':'FAIL','MOST margin':mostMargin.toFixed(4),'LEAST margin':leastMargin.toFixed(4),'Margin points':marginPoints,'Score formula':'50 + (MOST on side ? 8 : 0) + (LEAST on side ? 8 : 0) + (cascade valid ? 12 : 0) + margin points, clamped 35–88','Final score':score,'Qualification':eligible?'PASS':'FAIL','AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; 10-second arm, fresh tick and risk guards also required'}
+      calculation:{...pipboxIndicatorRows(indicators),'Frequency window':String(frequencyDigits.length)+' / '+OU_FREQUENCY_LOOKBACK,'Digit frequencies 0–9':frequencyCounts.join(' · '),'MOST frequency leaders':mostDigits.join(', ')||'not ready','LEAST frequency leaders':leastDigits.join(', ')||'not ready','Candidate winning-side digits':side.join(', '),'MOST leaders on candidate side':mostInsideDigits.join(', ')||'none','LEAST leaders on candidate side':leastInsideDigits.join(', ')||'none','Latest three digits':sequence,'Cascade direction':direction,'Cascade check':cascadeValid?'PASS':'FAIL','MOST check':mostInside?'PASS':'FAIL','LEAST check':leastInside?'PASS':'FAIL','MOST margin':mostMargin.toFixed(4),'LEAST margin':leastMargin.toFixed(4),'Margin points':marginPoints,'Score formula':'50 + (MOST on side ? 8 : 0) + (LEAST on side ? 8 : 0) + (cascade valid ? 12 : 0) + margin points, clamped 35–88','Final score':score,'Qualification':eligible?'PASS':'FAIL','AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; 10-second arm, fresh tick and risk guards also required'}
     };
   };
   return [
@@ -473,10 +473,59 @@ function updateOverUnderArm(m){
   }
   return setup;
 }
+
+const SCANNER_SETTINGS_KEY='pipbox.cloneScannerSettings.v1';
+function scannerSettingValues(){
+  const read=(id,fallback,min,max)=>{const raw=Number($(id)?.value);return Number.isFinite(raw)?clamp(raw,min,max):fallback;};
+  return {kamaPeriod:Math.round(read('kamaPeriod',10,2,100)),kamaFast:Math.round(read('kamaFast',7,2,50)),kamaSlow:Math.round(read('kamaSlow',21,3,100)),almaPeriod:Math.round(read('almaPeriod',9,2,100)),almaSigma:read('almaSigma',6,1,20),almaOffset:read('almaOffset',.85,0,1)};
+}
+function kamaSeries(values,period,fast,slow){
+  const out=Array(values.length).fill(null);if(values.length<period+1)return out;
+  const fastSC=2/(fast+1),slowSC=2/(slow+1);let previous=mean(values.slice(0,period));out[period-1]=previous;
+  for(let i=period;i<values.length;i++){
+    const change=Math.abs(values[i]-values[i-period]);let volatility=0;
+    for(let j=i-period+1;j<=i;j++)volatility+=Math.abs(values[j]-values[j-1]);
+    const efficiency=volatility>0?change/volatility:0,smoothing=(efficiency*(fastSC-slowSC)+slowSC)**2;
+    previous=previous+smoothing*(values[i]-previous);out[i]=previous;
+  }
+  return out;
+}
+function almaSeries(values,period,sigma,offset){
+  const out=Array(values.length).fill(null),m=offset*(period-1),sd=period/sigma;
+  if(values.length<period)return out;
+  const weights=Array.from({length:period},(_,i)=>Math.exp(-((i-m)**2)/(2*sd*sd))),weightTotal=weights.reduce((a,b)=>a+b,0)||1;
+  for(let i=period-1;i<values.length;i++){let sum=0;for(let j=0;j<period;j++)sum+=values[i-period+1+j]*weights[j];out[i]=sum/weightTotal;}
+  return out;
+}
+function calculateScannerIndicators(prices){
+  const cfg=scannerSettingValues(),kama=kamaSeries(prices,cfg.kamaPeriod,cfg.kamaFast,cfg.kamaSlow),alma=almaSeries(prices,cfg.almaPeriod,cfg.almaSigma,cfg.almaOffset);
+  const k=kama.at(-1),a=alma.at(-1),pk=kama.at(-2),pa=alma.at(-2);
+  const cloudState=Number.isFinite(k)&&Number.isFinite(a)?(k>=a?'BULLISH':'BEARISH'):'BUILDING';
+  const previousCloud=Number.isFinite(pk)&&Number.isFinite(pa)?(pk>=pa?'BULLISH':'BEARISH'):'BUILDING';
+  const cloudChanged=cloudState!=='BUILDING'&&previousCloud!=='BUILDING'&&cloudState!==previousCloud;
+  return {...cfg,kama:k,alma:a,previousKama:pk,previousAlma:pa,cloudState,previousCloud,cloudChanged,cloudDirection:cloudChanged?cloudState:'NONE'};
+}
+function persistScannerSettings(){
+  try{const cfg=scannerSettingValues();localStorage.setItem(SCANNER_SETTINGS_KEY,JSON.stringify({...cfg,tradeCloudChange:Boolean($('tradeCloudChange')?.checked)}));$('indicatorSettingStatus').textContent='Settings saved in this browser. KAMA / ALMA calculations refresh on each market update.';}
+  catch(err){log('Scanner settings could not be saved: '+err.message);}
+}
+function restoreScannerSettings(){
+  try{const saved=JSON.parse(localStorage.getItem(SCANNER_SETTINGS_KEY)||'{}');for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])if(saved[id]!==undefined&&$(id))$(id).value=String(saved[id]);if($('tradeCloudChange'))$('tradeCloudChange').checked=Boolean(saved.tradeCloudChange);}
+  catch(err){log('Saved scanner settings could not be restored: '+err.message);}
+}
+function pipboxIndicatorRows(indicators){
+  return {'KAMA value':Number.isFinite(indicators.kama)?indicators.kama.toFixed(8):'BUILDING','KAMA settings':indicators.kamaPeriod+' / fast '+indicators.kamaFast+' / slow '+indicators.kamaSlow,'ALMA value':Number.isFinite(indicators.alma)?indicators.alma.toFixed(8):'BUILDING','ALMA settings':indicators.almaPeriod+' / sigma '+indicators.almaSigma+' / offset '+indicators.almaOffset,'KAMA/ALMA cloud':indicators.cloudState,'Cloud crossover':indicators.cloudChanged?'YES · '+indicators.cloudDirection:'NO'};
+}
+function configuredDuration(signal){
+  const choice=$('pipDuration')?.value||'auto';
+  if(choice==='1'||choice==='5')return Number(choice);
+  return Math.max(1,Math.min(1000,Math.round(Number(signal?.horizon)||1)));
+}
 function signalForFamily(m,family){
   const a=m.prices, ds=m.digits.filter(Number.isInteger);
   if(a.length<MIN_TICKS||ds.length<MIN_TICKS)return {pick:'NO EDGE',family,score:0,quality:'BUILDING',horizon:0,reasons:['Collecting sufficient tick history.'],eligible:false};
   const {stats,probs,n,current}=estimateNextProbabilities(ds);
+  const indicators=calculateScannerIndicators(a);
   const rsi=calcRSI(a),reg=priceRegime(a),sr=microSR(a),fract=fractalStructure(a),bb=bollingerContext(a),tr=Object.entries(stats.edges).sort((x,y)=>y[1]-x[1]);
   const tail=a.slice(-13),diffs=tail.slice(1).map((v,i)=>v-tail[i]);
   const vol=stddev(diffs)||1e-12;
@@ -494,12 +543,12 @@ function signalForFamily(m,family){
   if(bb.location==='BELOW LOWER'&&z<0)fall+=2;
   rise=Math.round(clamp(rise,30,85));fall=Math.round(clamp(fall,30,85));
   const cand=[];
-  cand.push({pick:'RISE',family:'RF',score:rise,horizon:5,edge:(rise-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:rise>=62&&rise-fall>=7,calculation:{'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base RISE score':Math.round(clamp(50+z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final RISE score':rise,'Opposite FALL score':fall,'Score difference':rise-fall,'Qualification':'score ≥62: '+(rise>=62?'PASS':'FAIL')+'; lead over FALL ≥7: '+(rise-fall>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(rise>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
-  cand.push({pick:'FALL',family:'RF',score:fall,horizon:5,edge:(fall-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:fall>=62&&fall-rise>=7,calculation:{'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base FALL score':Math.round(clamp(50-z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final FALL score':fall,'Opposite RISE score':rise,'Score difference':fall-rise,'Qualification':'score ≥62: '+(fall>=62?'PASS':'FAIL')+'; lead over RISE ≥7: '+(fall-rise>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(fall>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'RISE',family:'RF',score:rise,horizon:5,edge:(rise-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:rise>=62&&rise-fall>=7,calculation:{...pipboxIndicatorRows(indicators),'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base RISE score':Math.round(clamp(50+z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final RISE score':rise,'Opposite FALL score':fall,'Score difference':rise-fall,'Qualification':'score ≥62: '+(rise>=62?'PASS':'FAIL')+'; lead over FALL ≥7: '+(rise-fall>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(rise>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'FALL',family:'RF',score:fall,horizon:5,edge:(fall-50)/100,n,transition:tr[0]?.[0]||'—',reasons:[`${reg} price regime`,`5-tick normalized momentum ${z.toFixed(2)}`,`RSI ${rsi.toFixed(1)}`,sr,`Fractals: ${fract.state}`,`Bollinger: ${bb.location}`],eligible:fall>=62&&fall-rise>=7,calculation:{...pipboxIndicatorRows(indicators),'Raw momentum Z':z.toFixed(3),'Momentum formula':'sum(last 5 price changes) ÷ (recent change standard deviation × √5)','Base FALL score':Math.round(clamp(50-z*10,32,80)),'Price regime':reg,'Micro support/resistance':sr,'RSI 14':rsi.toFixed(2),'Fractal structure':fract.state,'Fractal bias':fract.bias,'Bollinger location':bb.location,'Final FALL score':fall,'Opposite RISE score':rise,'Score difference':fall-rise,'Qualification':'score ≥62: '+(fall>=62?'PASS':'FAIL')+'; lead over RISE ≥7: '+(fall-rise>=7?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(fall>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   const pEven=probs.reduce((s,p,d)=>s+(d%2===0?p:0),0),relParity=n/(n+8),pEvenAdj=.5+(pEven-.5)*relParity;
   const evenScore=Math.round(clamp(50+(pEvenAdj-.5)*150,35,85)),oddScore=Math.round(clamp(50+(.5-pEvenAdj)*150,35,85));
-  cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56,calculation:{'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','EVEN score formula':'clamp(50 + (adjusted EVEN probability − 50%) × 150, 35, 85)','Final EVEN score':evenScore,'Qualification':'score ≥62: '+(evenScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; EVEN probability ≥56%: '+(pEvenAdj>=.56?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(evenScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
-  cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44,calculation:{'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','ODD score formula':'clamp(50 + (adjusted ODD probability − 50%) × 150, 35, 85)','Final ODD score':oddScore,'Qualification':'score ≥62: '+(oddScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; ODD probability ≥56%: '+(pEvenAdj<=.44?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(oddScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','EVEN score formula':'clamp(50 + (adjusted EVEN probability − 50%) × 150, 35, 85)','Final EVEN score':evenScore,'Qualification':'score ≥62: '+(evenScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; EVEN probability ≥56%: '+(pEvenAdj>=.56?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(evenScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
+  cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','ODD score formula':'clamp(50 + (adjusted ODD probability − 50%) × 150, 35, 85)','Final ODD score':oddScore,'Qualification':'score ≥62: '+(oddScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; ODD probability ≥56%: '+(pEvenAdj<=.44?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(oddScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   cand.push(...overUnderCandidates(m));
   // MATCHES prediction comes directly from the shared Digit Transition Mesh.
   // It aggregates the same current-digit row across all five chronological windows
@@ -539,7 +588,7 @@ function signalForFamily(m,family){
       `Destination count: ${item.count} vs baseline ${directExpected.toFixed(1)} · count gate ${countGate?'PASS':'FAIL'}`,
       `Destination share ${(p*100).toFixed(1)}% vs 10% baseline · minimum 13%; lead over runner-up ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
       `Mesh sample: ${meshN} transitions from current digit · research score ${score}/100 (eligibility floor 60; AUTO floor stays 75)`
-    ],eligible,calculation:{'Current digit':current,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':score,'Qualification gates':'sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; score ≥60: '+(score>=60?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}};
+    ],eligible,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':score,'Qualification gates':'sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; score ≥60: '+(score>=60?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}};
     if(!matches||c.score>matches.score)matches=c;
   }
   if(matches)cand.push(matches);
@@ -591,9 +640,12 @@ function renderMarkets(){
   $('marketsKpi').textContent=String(total);$('marketCountLabel').textContent=`${live}/${total} markets live`;
   if(!total){$('marketGrid').innerHTML='<div class="smallmuted">No markets discovered yet. Start Scan and wait for the active-symbol response.</div>';return;}
   $('marketGrid').innerHTML=[...markets.values()].map(m=>{
-    const s=signalForMarket(m),state=m.error?'DATA ERROR':m.connected?'LIVE':'LOADING';
-    const cls=s.eligible?'good':'watch';const label=s.quality==='BUILDING'?'BUILDING':s.eligible?s.pick:`${s.pick==='NO EDGE'?'NO EDGE':'WATCH · '+s.pick}`;
-    return `<div class="mcard"><span class="scoretag">${Number.isFinite(s.score)?s.score:'—'}</span><div class="name">${esc(m.name)}</div><div class="meta">${esc(m.symbol)} · ${m.prices.length} ticks · ${state}</div><div class="signal ${cls}">${esc(label)}</div><div class="meta">${esc(s.quality)} · ${s.horizon||'—'} tick${s.horizon===1?'':'s'}</div></div>`;
+    const s=signalForMarket(m),state=m.error?'DATA ERROR':m.connected?'LIVE':'LOADING',ind=calculateScannerIndicators(m.prices);
+    const label=s.quality==='BUILDING'?'BUILDING':s.eligible?s.pick:`${s.pick==='NO EDGE'?'NO EDGE':'WATCH · '+s.pick}`;
+    const quote=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
+    const price=Number.isFinite(Number(quote))?Number(quote).toLocaleString(undefined,{maximumFractionDigits:8}):quote;
+    const cloud=ind.cloudState==='BUILDING'?'INDICATORS BUILDING':`KAMA/ALMA · ${ind.cloudState}${ind.cloudChanged?' · CROSS':''}`;
+    return `<div class="mcard"><span class="scoretag">${Number.isFinite(s.score)?s.score:'—'}</span><div class="name">${esc(m.name)}</div><div class="meta">${esc(m.symbol)} · ${m.prices.length} ticks · ${state}</div><div class="market-price">${esc(price)}</div><div class="market-signal"><b class="${s.eligible?'green':s.quality==='BUILDING'?'yellow':''}">${esc(label)}</b><span class="mini">Digit ${Number.isInteger(m.digits.at(-1))?m.digits.at(-1):'—'}</span></div><div class="indicator-line">${esc(cloud)}</div><div class="meta">${esc(s.quality)} · ${s.horizon||'—'} tick${s.horizon===1?'':'s'} · score /100</div></div>`;
   }).join('');
 }
 function renderPrediction(){
