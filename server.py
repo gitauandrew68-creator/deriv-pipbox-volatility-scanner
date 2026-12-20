@@ -364,7 +364,7 @@ SETUP_HTML = r"""<!doctype html>
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DerivPipBoxScanner/2.2.1"
+    server_version = "DerivPipBoxScanner/2.3.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Log only the path, never query values such as OAuth authorization codes.
