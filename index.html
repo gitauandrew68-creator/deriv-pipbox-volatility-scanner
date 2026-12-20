@@ -229,7 +229,7 @@
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,scanner,ai"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section id="familyCalculationsPanel" class="panel section" data-page-view="RF,EO,OU,MT"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,threads,bots"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
-  <section class="panel section" data-page-view="threads,bots"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
+  <section class="panel section" data-page-view="home,scanner,threads,bots"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
   <div class="footer">BUILD V4.0-PIPBOX-STYLE-WORKSPACE · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
@@ -252,7 +252,7 @@ const MESH_LOOKBACK = MESH_WINDOW_SIZE * MESH_WINDOW_COUNT;
 const OU_FREQUENCY_LOOKBACK = 300;
 const OU_ARM_WINDOW_MS = 10_000;
 let ws = null, running = false, reqId = 1, pingTimer = null, reconnectTimer = null, reconnectAttempts = 0;
-let discovered = [], markets = new Map(), historyReqs = new Map(), pending = [], paper = [], signalLocks = new Map();
+let discovered = [], markets = new Map(), historyReqs = new Map(), tickStreamSymbols = new Set(), pending = [], paper = [], signalLocks = new Map();
 let activeSymbolsReceived = false;
 let meshRevision=0, cachedMeshRevision=-1, cachedMeshStats=null;
 let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
@@ -645,11 +645,13 @@ function scheduleRenderAll(){
   renderTimer=setTimeout(()=>{renderTimer=null;renderAll();},120);
 }
 function renderMarkets(){
-  const total=markets.size,live=[...markets.values()].filter(m=>m.connected).length;
-  $('marketsKpi').textContent=String(total);$('marketCountLabel').textContent=`${live}/${total} markets live`;
+  const total=markets.size;
+  const historyReady=[...markets.values()].filter(m=>m.historyLoaded&&m.prices.length>0).length;
+  const liveStreams=[...markets.values()].filter(m=>m.liveTickSeen).length;
+  $('marketsKpi').textContent=String(total);$('marketCountLabel').textContent=`${historyReady}/${total} histories · ${liveStreams}/${total} live tick streams`;
   if(!total){$('marketGrid').innerHTML='<div class="smallmuted">No markets discovered yet. Start Scan and wait for the active-symbol response.</div>';return;}
   $('marketGrid').innerHTML=[...markets.values()].map(m=>{
-    const s=signalForMarket(m),state=m.error?'DATA ERROR':m.connected?'LIVE':'LOADING',ind=calculateScannerIndicators(m.prices);
+    const s=signalForMarket(m),state=m.error?'DATA ERROR':m.liveTickSeen?'LIVE':m.historyLoaded?'HISTORY READY · WAITING FOR LIVE TICK':'LOADING HISTORY',ind=calculateScannerIndicators(m.prices);
     const label=s.quality==='BUILDING'?'BUILDING':s.eligible?s.pick:`${s.pick==='NO EDGE'?'NO EDGE':'WATCH · '+s.pick}`;
     const quote=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
     const price=Number.isFinite(Number(quote))?Number(quote).toLocaleString(undefined,{maximumFractionDigits:8}):quote;
@@ -887,6 +889,7 @@ function resolvePending(m){
   pending=still;if(paper.length>500)paper=paper.slice(-500);renderPaper();
 }
 function publicErrorMessage(d){return d?.error?.message||d?.errors?.[0]?.message||d?.message||'Unknown Deriv API error';}
+function requestTickStream(symbol){if(!ws||ws.readyState!==WebSocket.OPEN||tickStreamSymbols.has(symbol))return;const id=reqId++;tickStreamSymbols.add(symbol);ws.send(JSON.stringify({ticks:symbol,subscribe:1,req_id:id}));log(`Live tick subscription sent: ${symbol} · request ${id}.`);}
 function requestHistory(symbol,attempt=0){if(!ws||ws.readyState!==WebSocket.OPEN)return;const id=reqId++;historyReqs.set(id,{symbol,attempt});ws.send(JSON.stringify({ticks_history:symbol,count:HISTORY_COUNT,end:'latest',style:'ticks',req_id:id}));log(`History request sent: ${symbol} · ${HISTORY_COUNT} ticks · request ${id}.`);}
 function isVolatilityMarket(item){
   const symbol=String(item.underlying_symbol||item.symbol||'').trim();
@@ -902,12 +905,13 @@ function acceptActiveSymbols(items){
   if(!discovered.length){setStatus('Deriv responded, but no matching Volatility active symbols were recognized. Check Activity log/API schema.');log('Active-symbol response had no recognized Volatility markets.');return;}
   discovered.forEach(item=>{
     let m=markets.get(item.symbol);
-    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],connected:false,error:false};
+    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],connected:false,error:false,historyLoaded:false,liveTickSeen:false};
     m.name=item.name;m.meta=item.meta;m.decimals=decimalsFor(item.meta,m.quoteTexts.at(-1)||'');markets.set(item.symbol,m);
   });
   activeSymbolsReceived=true;meshRevision++;
   setStatus(`Discovered ${discovered.length} active Volatility markets. Loading recent tick history, then subscribing to live ticks…`);
   log(`Deriv active_symbols returned ${discovered.length} eligible Volatility markets.`);
+  discovered.forEach(item=>requestTickStream(item.symbol));
   discovered.forEach((item,i)=>setTimeout(()=>requestHistory(item.symbol),i*300));
   renderAll();
 }
@@ -922,11 +926,9 @@ function onHistory(d,request){
   m.quoteTexts=prices.map(v=>String(v));
   m.digits=m.prices.map((p,i)=>lastDigit(m,m.quoteTexts[i]));
   m.raw=m.prices.map((p,i)=>({t:times[i]||null,p}));
-  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.liveTickSeen=false;meshRevision++;
+  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.historyLoaded=m.prices.length>0;meshRevision++;
   log(`History loaded: ${symbol} · ${m.prices.length} prices · KAMA/ALMA ${m.prices.length>=11?'ready':'building'}.`);
   setStatus(`Tick history loaded for ${[...markets.values()].filter(x=>x.connected).length}/${discovered.length} markets; subscribing to live ticks…`);
-  // Subscribe to the live stream only after history is loaded.
-  ws?.send(JSON.stringify({ticks:symbol,subscribe:1,req_id:reqId++}));
   scheduleRenderAll();
 }
 function onTick(d){
@@ -950,7 +952,7 @@ function onTick(d){
 }
 function connectPublic(){
   if(ws&&(ws.readyState===WebSocket.OPEN||ws.readyState===WebSocket.CONNECTING))return;
-  activeSymbolsReceived=false;setConnection(false);log('Opening Deriv public market-data WebSocket…');
+  activeSymbolsReceived=false;tickStreamSymbols.clear();setConnection(false);log('Opening Deriv public market-data WebSocket…');
   try{ws=new WebSocket(marketWsUrl());}catch(err){setStatus(`Could not create WebSocket: ${err.message}`);log(`WebSocket setup failed: ${err.message}`);return;}
   ws.onopen=()=>{reconnectAttempts=0;setConnection(true);log(`Connected to ${MARKET_WS_BASES[marketWsIndex].label}${MARKET_WS_BASES[marketWsIndex].legacy?` (App ID ${PUBLIC_APP_ID})`:''}.`);setStatus('Connected. Requesting the current active-symbol list…');const activeReq={active_symbols:'brief',req_id:reqId++};ws.send(JSON.stringify(activeReq));clearInterval(pingTimer);pingTimer=setInterval(()=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({ping:1,req_id:reqId++}));},25000);};
   ws.onmessage=event=>{
@@ -967,7 +969,7 @@ function connectPublic(){
   };
   ws.onerror=()=>{log(`Market-data WebSocket handshake failed on ${MARKET_WS_BASES[0].label}. The browser hides handshake details. No alternate legacy host will be tried automatically.`);};
   ws.onclose=()=>{
-    setConnection(false);clearInterval(pingTimer);historyReqs.clear();log('Public WebSocket closed.');
+    setConnection(false);clearInterval(pingTimer);historyReqs.clear();tickStreamSymbols.clear();log('Public WebSocket closed.');
     if(running){
       reconnectAttempts++;
       running=false;$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);
