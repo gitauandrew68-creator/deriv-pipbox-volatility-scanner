@@ -887,7 +887,7 @@ function resolvePending(m){
   pending=still;if(paper.length>500)paper=paper.slice(-500);renderPaper();
 }
 function publicErrorMessage(d){return d?.error?.message||d?.errors?.[0]?.message||d?.message||'Unknown Deriv API error';}
-function requestHistory(symbol,attempt=0){if(!ws||ws.readyState!==WebSocket.OPEN)return;const id=reqId++;historyReqs.set(id,{symbol,attempt});ws.send(JSON.stringify({ticks_history:symbol,count:HISTORY_COUNT,end:'latest',style:'ticks',req_id:id}));}
+function requestHistory(symbol,attempt=0){if(!ws||ws.readyState!==WebSocket.OPEN)return;const id=reqId++;historyReqs.set(id,{symbol,attempt});ws.send(JSON.stringify({ticks_history:symbol,count:HISTORY_COUNT,end:'latest',style:'ticks',req_id:id}));log(`History request sent: ${symbol} · ${HISTORY_COUNT} ticks · request ${id}.`);}
 function isVolatilityMarket(item){
   const symbol=String(item.underlying_symbol||item.symbol||'').trim();
   const name=String(item.display_name||item.underlying_symbol_name||item.name||symbol).trim();
@@ -913,15 +913,18 @@ function acceptActiveSymbols(items){
 }
 function onHistory(d,request){
   const symbol=d.echo_req?.ticks_history||d.echo_req?.ticks||request?.symbol;
-  const m=markets.get(symbol);if(!m)return;
+  const m=markets.get(symbol);
+  if(!m){log(`History response could not be matched to a discovered market: ${symbol||'unknown symbol'}.`);return;}
   const history=d.history||d.data?.history;
   const prices=history?.prices||[];const times=history?.times||[];
-  if(!Array.isArray(prices)||prices.length===0){m.error=true;m.connected=false;log(`No tick history returned for ${symbol}.`);renderMarkets();return;}
+  if(!Array.isArray(prices)||prices.length===0){m.error=true;m.connected=false;log(`History response was empty for ${symbol}; response type ${d.msg_type||d.type||'unknown'}.`);renderMarkets();return;}
   m.prices=prices.map(Number).filter(Number.isFinite);
   m.quoteTexts=prices.map(v=>String(v));
   m.digits=m.prices.map((p,i)=>lastDigit(m,m.quoteTexts[i]));
   m.raw=m.prices.map((p,i)=>({t:times[i]||null,p}));
-  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;meshRevision++;
+  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.liveTickSeen=false;meshRevision++;
+  log(`History loaded: ${symbol} · ${m.prices.length} prices · KAMA/ALMA ${m.prices.length>=11?'ready':'building'}.`);
+  setStatus(`Tick history loaded for ${[...markets.values()].filter(x=>x.connected).length}/${discovered.length} markets; subscribing to live ticks…`);
   // Subscribe to the live stream only after history is loaded.
   ws?.send(JSON.stringify({ticks:symbol,subscribe:1,req_id:reqId++}));
   scheduleRenderAll();
@@ -932,7 +935,9 @@ function onTick(d){
   if(!symbol||raw===undefined||raw===null)return;
   const m=markets.get(symbol);if(!m)return;
   const price=Number(raw);if(!Number.isFinite(price))return;
+  const firstLiveTick=!m.liveTickSeen;m.liveTickSeen=true;
   const quoteText=String(raw);m.decimals=decimalsFor(m.meta,quoteText);m.prices.push(price);m.quoteTexts.push(quoteText);m.digits.push(lastDigit(m,quoteText));m.raw.push({t:q.epoch||null,p:price});
+  if(firstLiveTick)log(`First live tick received: ${symbol} · ${quoteText}.`);
   while(m.prices.length>500){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
   m.connected=true;m.error=false;meshRevision++;
   updateOverUnderArm(m);
@@ -951,9 +956,12 @@ function connectPublic(){
   ws.onmessage=event=>{
     let d;try{d=JSON.parse(event.data);}catch{log('Received a non-JSON WebSocket frame.');return;}
     const msgType=d.msg_type||d.type||d.data?.msg_type;
-    if(d.error||d.errors?.length){const err=publicErrorMessage(d),req=historyReqs.get(d.req_id);if(req){historyReqs.delete(d.req_id);const m=markets.get(req.symbol);if(req.attempt<1&&running){log(`History request retry for ${req.symbol}: ${err}`);setTimeout(()=>requestHistory(req.symbol,req.attempt+1),900);}else{if(m){m.error=true;m.connected=false;}log(`History error ${req.symbol}: ${err}`);}renderAll();}else{log(`Deriv API error: ${err}`);if(/validation|invalid request/i.test(err))setStatus(`Deriv rejected a public request: ${err}. This is an API schema issue, not an authentication result.`);}return;}
+    const historyEchoSymbol=d.echo_req?.ticks_history||null;
+    const matchedHistoryId=historyReqs.has(d.req_id)?d.req_id:(historyEchoSymbol?[...historyReqs.entries()].find(([,v])=>v.symbol===historyEchoSymbol)?.[0]:undefined);
+    const matchedHistoryRequest=matchedHistoryId!==undefined?historyReqs.get(matchedHistoryId):null;
+    if(d.error||d.errors?.length){const err=publicErrorMessage(d),req=matchedHistoryRequest;if(req){historyReqs.delete(matchedHistoryId);const m=markets.get(req.symbol);if(req.attempt<1&&running){log(`History request retry for ${req.symbol}: ${err}`);setTimeout(()=>requestHistory(req.symbol,req.attempt+1),900);}else{if(m){m.error=true;m.connected=false;}log(`History error ${req.symbol}: ${err}`);}renderAll();}else{log(`Deriv API error: ${err}`);if(/validation|invalid request/i.test(err))setStatus(`Deriv rejected a public request: ${err}. This is an API schema issue, not an authentication result.`);}return;}
     if(msgType==='active_symbols'||d.active_symbols){acceptActiveSymbols(d.active_symbols||d.data?.active_symbols||[]);return;}
-    if(msgType==='history'||d.history){const req=historyReqs.get(d.req_id);historyReqs.delete(d.req_id);onHistory(d,req);return;}
+    if(msgType==='history'||d.history||d.data?.history||matchedHistoryRequest){if(matchedHistoryId!==undefined)historyReqs.delete(matchedHistoryId);onHistory(d,matchedHistoryRequest);return;}
     if(msgType==='tick'||d.tick){onTick(d);return;}
     if(msgType==='ping')return;
   };
