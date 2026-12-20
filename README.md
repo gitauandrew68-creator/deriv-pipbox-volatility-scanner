@@ -70,3 +70,10 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Selecting Over/Under or Matches displays the best family candidate and its evidence reasons even when it is not AUTO-qualified. The interface distinguishes WATCH, evidence-qualified-below-floor, and AUTO-eligible states instead of showing a generic NO EDGE for every candidate below the execution floor.
 - The 75/100 AUTO execution floor, family evidence gates, fresh-tick revalidation, 10-second Over/Under arm, direct capped BUY path, single-flight order lock, DEMO default, and explicit REAL confirmation remain unchanged. Showing a WATCH candidate does not authorize an order.
 - Matches retains its shared five-window transition mesh and agreement/evidence requirements; no edge threshold was removed just to manufacture trades.
+
+
+## Release verification notes — V2.9
+
+- Release identifier is consistent across the browser UI and the backend `/health` response: `V2.9-ULTRA-FAST-AUTO`.
+- Render is configured for automatic deploys from the `main` branch and uses `/health` as the health-check path.
+- After the V2.9 commits, verify the newest Render deploy is live and `/health` returns the V2.9 build string before treating the public site as upgraded. A successful GitHub commit alone is not proof of a live deployment.
