@@ -26,6 +26,29 @@
 .family-intro{margin:0 0 15px}.family-intro h2{margin:0 0 7px;font-size:18px}.family-intro p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 .route-badge{font-size:10px;color:#9fc5f2;border:1px solid #2c4363;padding:5px 8px;border-radius:999px}
 #familyFilter{display:none!important}
+.pipnav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:8px;background:#081525;border:1px solid #263b5a;border-radius:12px;position:sticky;top:6px;z-index:30;box-shadow:0 8px 22px #0005}
+.pipnav a,.family-tabs a{color:#b9cde8;text-decoration:none;border:1px solid #263b5a;background:#101f34;border-radius:8px;padding:9px 12px;font-size:12px;font-weight:800;white-space:nowrap}
+.pipnav a.active,.family-tabs a.active{background:#1d5fb8;border-color:#5898f4;color:#fff}
+.pipnav .balance-chip{margin-left:auto;color:#b9d7ff;border:1px solid #2c4a6e;background:#0d1d32;border-radius:9px;padding:8px 11px;font-size:12px;font-weight:800}
+.family-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px}
+.page-titlebar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.page-titlebar h2{font-size:17px;margin:0}
+.pip-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pip-setting-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pip-field{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted)}
+.pip-field input,.pip-field select{width:100%;min-width:0;background:#091525;color:var(--text);border:1px solid #304969;border-radius:8px;padding:9px}
+.pip-toggle{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid #263b5a;border-radius:9px;background:#091525;color:#cbdcf2;font-size:12px}
+.pip-toggle input{accent-color:#4c96ef}
+.quant-matrix{font-size:10px;min-width:760px}
+.quant-matrix th,.quant-matrix td{text-align:center;padding:7px 5px}
+.quant-matrix td:first-child,.quant-matrix th:first-child{text-align:left;position:sticky;left:0;background:#0d1a2d}
+.quant-cell{border-radius:4px;font-variant-numeric:tabular-nums}
+.touch-note{border:1px solid #5e502b;background:#231e11;color:#ecdba8;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.5}
+.market-price{font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;margin-top:7px}
+.market-signal{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:7px;font-size:11px}
+.indicator-line{color:#8fb5e5;font-size:10px;margin-top:5px}
+@media(max-width:900px){.pip-setting-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav .balance-chip{margin-left:0}}
+@media(max-width:520px){.pip-setting-grid,.pip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav a{flex:1 1 auto;text-align:center}.tablewrap{max-width:100%}}
 </style>
 </head>
 <body><div class="wrap">
@@ -34,13 +57,22 @@
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
-  <nav class="mainnav" aria-label="Scanner pages">
-    <a class="navlink" data-route="overview" href="#overview">Overview</a>
-    <a class="navlink" data-route="RF" href="#RF">Rise / Fall</a>
-    <a class="navlink" data-route="EO" href="#EO">Even / Odd</a>
-    <a class="navlink" data-route="OU" href="#OU">Over / Under</a>
-    <a class="navlink" data-route="MT" href="#MT">Matches</a>
-    <a class="navlink" data-route="trading" href="#trading">Trading &amp; Risk</a>
+  <nav class="pipnav" aria-label="PipBox-style workspace pages">
+    <a data-route="home" href="#home">Home</a>
+    <a data-route="RF" href="#RF">Rise/Fall</a>
+    <a data-route="touch" href="#touch">Touch</a>
+    <a data-route="threads" href="#threads">Threads</a>
+    <a data-route="scanner" href="#scanner">Scanner</a>
+    <a data-route="bots" href="#bots">Bots</a>
+    <a data-route="ai" href="#ai">AI</a>
+    <a data-route="quant-lab" href="#quant-lab">Quant Lab</a>
+    <span id="topBalance" class="balance-chip">USD —</span>
+  </nav>
+  <nav class="family-tabs" data-page-view="scanner,RF,EO,OU,MT" aria-label="Contract family pages">
+    <a data-route="RF" href="#RF">Rise/Fall</a>
+    <a data-route="EO" href="#EO">Even/Odd</a>
+    <a data-route="OU" href="#OU">Over/Under</a>
+    <a data-route="MT" href="#MT">Matches</a>
   </nav>
 
   <section id="familyIntro" class="panel family-intro hidden" data-page-view="RF,EO,OU,MT">
@@ -48,7 +80,7 @@
     <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
   </section>
 
-  <div class="layout" id="topLayout">
+  <div class="layout" id="topLayout" data-page-view="home,RF,EO,OU,MT,scanner,ai">
     <section class="panel">
       <h2>Scanner controls</h2>
       <div class="controls">
@@ -75,7 +107,72 @@
     </section>
   </div>
 
-  <section class="panel section" id="tradePanel" data-page-view="trading">
+  <section class="panel section" id="scannerSettingsPanel" data-page-view="scanner">
+    <div class="page-titlebar"><h2>Scanner Settings</h2><span class="route-badge">MULTI SCANNER · CONFIGURATION</span></div>
+    <div class="pip-setting-grid">
+      <label class="pip-field">Trade Type<select id="pipTradeType"><option value="ALL">All enabled families</option><option value="RF">Rise/Fall</option><option value="EO">Even/Odd</option><option value="OU">Over/Under</option><option value="MT">Matches</option></select></label>
+      <label class="pip-field">Lot Size / Base Stake<input id="pipLotSize" type="number" min="0.35" max="1000" step="0.01" value="1.00"></label>
+      <label class="pip-field">Duration<select id="pipDuration"><option value="auto" selected>Auto by strategy</option><option value="1">1 tick</option><option value="5">5 ticks</option></select></label>
+      <label class="pip-field">Unit<select id="pipDurationUnit" disabled><option selected>Ticks</option></select></label>
+    </div>
+    <div class="page-titlebar" style="margin-top:15px"><h2>Indicators</h2><span class="smallmuted">Live calculations; the existing trade gates remain separate.</span></div>
+    <div class="pip-setting-grid">
+      <label class="pip-field">KAMA Period<input id="kamaPeriod" type="number" min="2" max="100" value="10"></label>
+      <label class="pip-field">KAMA Fast<input id="kamaFast" type="number" min="2" max="50" value="7"></label>
+      <label class="pip-field">KAMA Slow<input id="kamaSlow" type="number" min="3" max="100" value="21"></label>
+      <label class="pip-field">ALMA Period<input id="almaPeriod" type="number" min="2" max="100" value="9"></label>
+      <label class="pip-field">ALMA Sigma<input id="almaSigma" type="number" min="1" max="20" step="0.1" value="6"></label>
+      <label class="pip-field">ALMA Offset<input id="almaOffset" type="number" min="0" max="1" step="0.01" value="0.85"></label>
+    </div>
+    <div class="controls" style="margin-top:12px">
+      <label class="pip-toggle"><input type="checkbox" id="autoScanToggle"> Auto Scan</label>
+      <label class="pip-toggle"><input type="checkbox" id="tradeCloudChange"> Trade on cloud change · research confirmation only</label>
+      <button id="applyScannerSettings" class="btn">Apply settings</button>
+    </div>
+    <div id="indicatorSettingStatus" class="smallmuted" style="margin-top:8px">KAMA/ALMA values appear on every market card and family calculation.</div>
+    <div class="touch-note" style="margin-top:12px">Cloud-change currently adds a visible KAMA/ALMA cross check to research diagnostics. It does not independently authorize an order or bypass normal family gates.</div>
+  </section>
+
+  <section class="panel section" id="touchPage" data-page-view="touch">
+    <div class="page-titlebar"><h2>Touch / No Touch Research</h2><span class="route-badge">RESEARCH ONLY</span></div>
+    <div class="touch-note">This page measures distance to recent price extremes. TOUCH/NO TOUCH order routing is not enabled in this scanner, so these rows are not trade signals.</div>
+    <div id="touchSummary" class="smallmuted" style="margin:10px 0">Waiting for live market ticks…</div>
+    <div id="touchTable" class="tablewrap"></div>
+  </section>
+
+  <section class="panel section" id="threadsPage" data-page-view="threads">
+    <div class="page-titlebar"><h2>Threads · Signal and Trade History</h2><span class="route-badge">LIVE / PAPER RECORDS</span></div>
+    <div id="threadsSummary" class="smallmuted">No signal threads yet.</div>
+    <div id="threadsTable" class="tablewrap" style="margin-top:10px"></div>
+    <p class="smallmuted" style="margin-top:10px">Each thread links a market, strategy, score and verification result. Paper records are simulations; live records are matched to Deriv settlement data.</p>
+  </section>
+
+  <section class="panel section" id="aiPage" data-page-view="ai">
+    <div class="page-titlebar"><h2>AI · Market Intelligence</h2><span class="route-badge">RULE-BASED RESEARCH ENGINE</span></div>
+    <div class="pip-kpis">
+      <div class="kpi"><div id="aiMarkets" class="v">0</div><div class="l">Markets evaluated</div></div>
+      <div class="kpi"><div id="aiCandidates" class="v">0</div><div class="l">Strategy candidates</div></div>
+      <div class="kpi"><div id="aiQualified" class="v">0</div><div class="l">Evidence-qualified</div></div>
+      <div class="kpi"><div id="aiTopScore" class="v">—</div><div class="l">Highest research score</div></div>
+    </div>
+    <div id="aiNarrative" class="hero" style="margin-top:12px">Waiting for market data and family analysis.</div>
+    <div id="aiTable" class="tablewrap" style="margin-top:12px"></div>
+    <p class="smallmuted" style="margin-top:10px">This page reports deterministic scoring and evidence gates. It is not a connected language-model agent and does not guarantee outcomes.</p>
+  </section>
+
+  <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
+    <div class="page-titlebar"><h2>Quant Lab · Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
+    <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
+    <div id="quantMatrix" class="tablewrap" style="margin-top:10px"></div>
+    <div class="pip-kpis" style="margin-top:12px">
+      <div class="kpi"><div id="quantEdges" class="v">0</div><div class="l">Distinct transitions</div></div>
+      <div class="kpi"><div id="quantTop" class="v">—</div><div class="l">Most common transition</div></div>
+      <div class="kpi"><div id="quantSample" class="v">0</div><div class="l">Observed transitions</div></div>
+      <div class="kpi"><div id="quantCoverage" class="v">0/5</div><div class="l">Complete history windows</div></div>
+    </div>
+  </section>
+
+  <section class="panel section" id="tradePanel" data-page-view="bots">
     <div class="rowhead"><h2>Deriv account execution</h2><span class="smallmuted">Third-party OAuth · order execution starts disarmed</span></div>
     <div class="notice">Connect Deriv to authorize the app on Deriv's own login page. AUTO uses a pre-opened authenticated WebSocket and one capped direct BUY request (no proposal wait); each entry is rechecked against the latest tick and top-ranked setup. The scanner will not queue stale signals or overlap an in-flight buy. DEMO is recommended for testing. REAL uses real money.</div>
     <div class="balancegrid" aria-live="polite">
@@ -116,15 +213,15 @@
     </div>
   </section>
 
-  <div class="layout section" id="marketMeshLayout" data-page-view="overview,RF,EO,OU,MT">
-    <section class="panel" data-page-view="overview,RF,EO,OU,MT"><div class="rowhead"><h2 id="marketPanelHeading">Live Volatility market scan</h2><span id="marketCountLabel" class="smallmuted">Waiting for active symbols…</span></div><div id="marketGrid" class="marketgrid"></div><div class="smallmuted" style="margin-top:10px">Markets are discovered from Deriv’s active-symbol response. Boom/Crash and non-Volatility index families are excluded.</div></section>
-    <section class="panel" data-page-view="overview,MT"><div class="rowhead"><h2>PipBox-style Digit Transition Mesh</h2><span class="smallmuted">Pooled observations from scanned markets</span></div><div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0"><div class="kpi"><div id="meshEdges" class="v">0</div><div class="l">Distinct edges</div></div><div class="kpi"><div id="meshTop" class="v">—</div><div class="l">Most seen transition</div></div><div class="kpi"><div id="meshConf" class="v">—</div><div class="l">Share of observed edges</div></div></div><div id="meshTable" class="tablewrap" style="margin-top:10px"></div><p class="smallmuted">The mesh measures observed past transitions. It does not reveal Deriv’s internal random-number generator or guarantee the next digit.</p></section>
+  <div class="layout section" id="marketMeshLayout" data-page-view="home,RF,EO,OU,MT,scanner,quant-lab">
+    <section class="panel" data-page-view="home,RF,EO,OU,MT,scanner"><div class="rowhead"><h2 id="marketPanelHeading">Live Volatility market scan</h2><span id="marketCountLabel" class="smallmuted">Waiting for active symbols…</span></div><div id="marketGrid" class="marketgrid"></div><div class="smallmuted" style="margin-top:10px">Markets are discovered from Deriv’s active-symbol response. Boom/Crash and non-Volatility index families are excluded.</div></section>
+    <section class="panel" data-page-view="home,MT,scanner,quant-lab"><div class="rowhead"><h2>PipBox-style Digit Transition Mesh</h2><span class="smallmuted">Pooled observations from scanned markets</span></div><div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0"><div class="kpi"><div id="meshEdges" class="v">0</div><div class="l">Distinct edges</div></div><div class="kpi"><div id="meshTop" class="v">—</div><div class="l">Most seen transition</div></div><div class="kpi"><div id="meshConf" class="v">—</div><div class="l">Share of observed edges</div></div></div><div id="meshTable" class="tablewrap" style="margin-top:10px"></div><p class="smallmuted">The mesh measures observed past transitions. It does not reveal Deriv’s internal random-number generator or guarantee the next digit.</p></section>
   </div>
 
-  <section class="panel section" data-page-view="overview,RF,EO,OU,MT"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
+  <section class="panel section" data-page-view="home,RF,EO,OU,MT,scanner,ai"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section id="familyCalculationsPanel" class="panel section" data-page-view="RF,EO,OU,MT"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
-  <section class="panel section" data-page-view="overview,trading"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
-  <section class="panel section" data-page-view="trading"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
+  <section class="panel section" data-page-view="home,threads,bots"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
+  <section class="panel section" data-page-view="threads,bots"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
   <div class="footer">BUILD V3.2-FULL-FAMILY-CALCULATIONS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
