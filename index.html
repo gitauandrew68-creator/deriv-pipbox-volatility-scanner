@@ -244,7 +244,8 @@ let marketWsIndex = 0;
 function marketWsUrl(){ return MARKET_WS_BASES[0].url; }
 const SCAN_SYMBOLS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
 const MAX_MARKETS = SCAN_SYMBOLS.size;
-const HISTORY_COUNT = 360;
+const HISTORY_COUNT = 1000;
+const MAX_TICK_BUFFER = 1200;
 const MIN_TICKS = 35;
 const MESH_WINDOW_SIZE = 60;
 const MESH_WINDOW_COUNT = 5;
@@ -946,7 +947,7 @@ function onHistory(d,request){
     }
     return !(row.price===lastHistory.price&&row.text===lastHistory.text);
   });
-  const combined=[...rows,...carry].slice(-500);
+  const combined=[...rows,...carry].slice(-MAX_TICK_BUFFER);
   m.prices=combined.map(row=>row.price);
   m.quoteTexts=combined.map(row=>row.text);
   m.digits=m.prices.map((price,index)=>lastDigit(m,m.quoteTexts[index]));
@@ -986,7 +987,7 @@ function onTick(d){
     m.prices.push(price);m.quoteTexts.push(quoteText);m.digits.push(lastDigit(m,quoteText));m.raw.push({t:tickRow.time,p:price});
   }
   if(firstLiveTick)log(`First live tick received: ${symbol} · ${quoteText}.`);
-  while(m.prices.length>500){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
+  while(m.prices.length>MAX_TICK_BUFFER){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
   m.connected=true;m.error=false;meshRevision++;
   updateOverUnderArm(m);
   // Queue/submit AUTO first, before paper bookkeeping and table rendering.
