@@ -364,7 +364,7 @@ SETUP_HTML = r"""<!doctype html>
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DerivPipBoxScanner/2.3.0"
+    server_version = "DerivPipBoxScanner/2.4.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Log only the path, never query values such as OAuth authorization codes.
@@ -697,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V2.2.1-ULTRA-FAST-20261220")
+    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V2.8-ULTRA-FAST-AUTO-20261220")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None
