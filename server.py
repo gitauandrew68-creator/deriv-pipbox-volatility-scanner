@@ -221,7 +221,7 @@ def post_form(url: str, form: dict[str, str]) -> dict[str, Any]:
             "Accept": "application/json",
             # Identify the legitimate server-side OAuth client in upstream logs.
             # Do not spoof a browser or attempt to bypass provider security checks.
-            "User-Agent": "DerivPipBoxScanner/2.1 (server-side OAuth token exchange)",
+            "User-Agent": "DerivPipBoxScanner/2.4.0 (server-side OAuth token exchange)",
         },
         method="POST",
     )
@@ -566,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V2.8-ULTRA-FAST-AUTO", "backend_version": "2.4.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
