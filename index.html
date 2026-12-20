@@ -57,7 +57,7 @@
 
   <section class="panel section" id="tradePanel">
     <div class="rowhead"><h2>Deriv account execution</h2><span class="smallmuted">Third-party OAuth · order execution starts disarmed</span></div>
-    <div class="notice">Connect Deriv to authorize the app on Deriv's own login page. Orders are sent to the selected Deriv Options account through its authenticated API channel; this does not open or click buttons on the Deriv website. DEMO is recommended for testing. REAL uses real money.</div>
+    <div class="notice">Connect Deriv to authorize the app on Deriv's own login page. AUTO uses a pre-opened authenticated WebSocket and one capped direct BUY request (no proposal wait); each entry is rechecked against the latest tick and top-ranked setup. The scanner will not queue stale signals or overlap an in-flight buy. DEMO is recommended for testing. REAL uses real money.</div>
     <div class="balancegrid" aria-live="polite">
       <div class="balancecard"><div class="balancelabel">DEMO OPTIONS BALANCE</div><div id="demoBalance" class="balancevalue">—</div><div id="demoBalanceMeta" class="balancemeta">Connect Deriv to load account balance.</div></div>
       <div class="balancecard real"><div class="balancelabel">REAL OPTIONS BALANCE</div><div id="realBalance" class="balancevalue">—</div><div id="realBalanceMeta" class="balancemeta">Connect Deriv to load account balance.</div></div>
@@ -104,7 +104,7 @@
   <section class="panel section"><div class="rowhead"><h2>Latest ranked signals</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section class="panel section"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V2.6-OVERUNDER-3TICK-ARMED · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V2.8-ULTRA-FAST-AUTO · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -137,10 +137,11 @@ let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
 let martingaleStep=0, lastTradeStake=0, nextMartingaleStake=0, progressionAccountKey='';
 let liveMatchedPaperSession=false;
 let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
+let balanceRefreshPending=false;
 let ouArmExpiry=new Map(), ouLastQueuedTick=new Map();
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
-const AUTO_MIN_GAP_MS=0; // Removed the fixed 15-second wall-clock throttle; tick-based cooldown and order locks remain.
+const AUTO_MIN_GAP_MS=0; // No wall-clock wait between AUTO entries; live-tick and contract safeguards remain.
 const AUTO_BRAKE_MIN_TRADES=6;
 const autoBlockedFamilies=new Set(),autoBlockedMarkets=new Set();
 const $ = id => document.getElementById(id);
@@ -922,19 +923,45 @@ function handleContractUpdate(c){
   if(stopReason){
     $('executionStyle').value='manual';disarmTrading(stopReason);showTradeError(stopReason);
   }
-  refreshAuth().then(()=>{
-    syncRiskControls();
-    if(compoundingEnabled()&&!selectedTradeAccount()?.balance){
-      if(tradeArmed)disarmTrading('Current Deriv balance could not be refreshed; compounding is paused.');
-      showTradeError('Current Deriv balance could not be refreshed. No next order was sent.');
-      return;
-    }
-    if(!stopReason&&tradeArmed&&$('executionStyle').value==='auto')drainAutoOrderQueue();
-  }).catch(err=>{
-    log('Balance refresh after settlement failed: '+err.message);
-    if(tradeArmed)disarmTrading('Balance refresh failed after settlement; execution paused.');
-    showTradeError('Balance refresh failed after settlement. No next order was sent.');
-  });
+  if(compoundingEnabled()){
+    // Compounding must use the settled, refreshed balance before the next order.
+    // This single status request replaces the older config + status round-trip.
+    balanceRefreshPending=true;
+    setTradeStatus('Contract settled. Refreshing Deriv balance before the next AUTO entry…');
+    refreshBalancesFast().then(account=>{
+      balanceRefreshPending=false;
+      syncRiskControls();
+      if(!account||!Number.isFinite(Number(account.balance))||Number(account.balance)<=0){
+        if(tradeArmed)disarmTrading('Current Deriv balance could not be refreshed; compounding is paused.');
+        showTradeError('Current Deriv balance could not be refreshed. No next order was sent.');
+        return;
+      }
+      log('BALANCE READY · '+Number(account.balance).toFixed(2)+' '+String(account.currency||'USD').toUpperCase()+' · waiting for the next fresh qualified tick.');
+      if(!stopReason&&tradeArmed&&$('executionStyle').value==='auto')setTradeStatus('Balance refreshed. AUTO is ready for the next fresh qualified tick.');
+    }).catch(err=>{
+      balanceRefreshPending=false;
+      log('Balance refresh after settlement failed: '+err.message);
+      if(tradeArmed)disarmTrading('Balance refresh failed after settlement; execution paused.');
+      showTradeError('Balance refresh failed after settlement. No next order was sent.');
+    });
+  }else{
+    // Fixed stake / settled Martingale progression do not depend on a balance REST call.
+    // Keep the balance display fresh in the background without delaying AUTO dispatch.
+    if(!stopReason&&tradeArmed&&$('executionStyle').value==='auto')setTradeStatus('Contract settled. AUTO is ready for the next fresh qualified tick.');
+    refreshBalancesFast().catch(err=>log('Non-blocking balance display refresh skipped: '+err.message));
+  }
+}
+async function refreshBalancesFast(){
+  if(location.protocol==='file:')throw new Error('Open the hosted HTTPS scanner to refresh Deriv balances.');
+  const response=await fetch(new URL('/api/auth/status',location.origin),{cache:'no-store',credentials:'same-origin'});
+  const status=await response.json().catch(()=>({error:'Deriv account status returned an unreadable response.'}));
+  if(!response.ok||!status.authenticated)throw new Error(status.error||'Deriv authorization is no longer active. Connect Deriv again.');
+  tradeAccounts=Array.isArray(status.accounts)?status.accounts:[];
+  renderTradeAccounts();
+  const account=selectedTradeAccount();
+  if(!account||account.balance===null||account.balance===undefined||!Number.isFinite(Number(account.balance)))
+    throw new Error('Deriv did not return a usable balance for the selected account.');
+  return account;
 }
 function contractFromSignal(signal){
   const pick=String(signal.pick||'').toUpperCase();let contract_type='',barrier;
@@ -1026,16 +1053,23 @@ async function executeSignal(signal,source='manual'){
       const purchaseParameters={...proposalRequest};
       delete purchaseParameters.proposal;
       setTradeStatus(`Sending fresh AUTO order for ${signal.pick} on ${signal.market} (${mode.toUpperCase()})…`);
+      const queuedAt=Number(signal._autoQueuedAt)||0;
+      const signalAgeMs=queuedAt?Math.max(0,Math.round(performance.now()-queuedAt)):0;
+      const requestStarted=performance.now();
+      log(`AUTO DIRECT BUY DISPATCH · ${signal.market} · ${signal.pick} · signal age ${signalAgeMs} ms.`);
       const bResponse=await tradeCall({buy:'1',parameters:purchaseParameters,price:risk.cap});
+      const buyAckMs=Math.max(0,Math.round(performance.now()-requestStarted));
       const bought=bResponse.buy||bResponse.data?.buy;
       if(!bought?.contract_id)throw new Error('Deriv did not confirm a contract ID. Check Deriv transactions before retrying; no automatic retry was sent.');
       const id=String(bought.contract_id);
+      log(`AUTO DERIV BUY ACK · API round-trip ${buyAckMs} ms · signal age ${signalAgeMs} ms.`);
       activeContracts.set(id,{signal,source,stake:risk.stake,accountId:account.account_id,mode});
       lastTradeStake=risk.stake;
       if(!progressionAccountKey)progressionAccountKey=mode+':'+account.account_id;
       if(source==='auto'&&signal.family!=='OU'){
         const liveMarket=markets.get(signal.symbol),acceptedTick=liveMarket?liveMarket.prices.length-1:Number(signal._signalTickIndex)||0;
-        const cooldownUntil=acceptedTick+Math.max(10,Number(signal.horizon)||1)+6;
+        // One-tick cooldown prevents same-tick re-entry without imposing the old 16+ tick pause.
+        const cooldownUntil=acceptedTick+Math.max(1,Math.round(Number(signal.horizon)||1));
         autoCooldowns.set(`${signal.symbol}|${signal.family}`,cooldownUntil);
         autoCooldowns.set(`${signal.symbol}|ALL`,cooldownUntil);
         lastAutoOrderAt=Date.now();
@@ -1136,7 +1170,9 @@ function autoPerformanceBrake(signal){
   return false;
 }
 function maybeAutoExecute(tickedSymbol){
-  if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol)return;
+  // Never pile up old signals behind an in-flight buy, queue drain, or balance refresh.
+  // A fresh tick after the current operation is the only candidate that may enter.
+  if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol||tradeBusy||autoQueueRunning||autoOrderQueue.length||balanceRefreshPending)return;
   // Enforce session safeguards before ranking/queueing. Once a configured cap
   // is reached, stop once instead of queuing repeated orders that cannot execute.
   const maxOrders=Math.max(1,Math.min(100,Number($('tradeMaxOrders').value)||10));
@@ -1187,7 +1223,7 @@ function maybeAutoExecute(tickedSymbol){
   if(activeContracts.size+autoOrderQueue.length>=openCap)return;
   autoQueuedKeys.add(key);
   if(isOU)ouLastQueuedTick.set(key,tickIndex);
-  autoOrderQueue.push({...signal,_autoKey:key,_signalTickIndex:tickIndex,_signalTickEpoch:m.raw.at(-1)?.t??null});
+  autoOrderQueue.push({...signal,_autoKey:key,_signalTickIndex:tickIndex,_signalTickEpoch:m.raw.at(-1)?.t??null,_autoQueuedAt:performance.now()});
   log(`FRESH-TICK AUTO signal queued: ${signal.market} · ${signal.pick} · ${signal.family} · score ${signal.score}/100 · tick #${tickIndex} · scope ${$('familyFilter').value} · queue ${autoOrderQueue.length}/${openCap} slots.`);
   drainAutoOrderQueue();
 }
@@ -1305,6 +1341,6 @@ const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);re
 restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V2.7 COMPOUNDING + 1.2 MARTINGALE loaded: 0.01% balance-based default stake, configurable compounding, Deriv-settlement-only 1.20 loss progression, one open contract, hard stake/session caps, and disarmed execution by default.');
+log('Build V2.8 ULTRA-FAST AUTO loaded: direct capped BUY, single-flight fresh-tick dispatch, one-tick re-entry cooldown, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
