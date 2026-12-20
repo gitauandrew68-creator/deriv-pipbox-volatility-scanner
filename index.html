@@ -1350,6 +1350,6 @@ const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);re
 restoreTradeRiskSettings();renderAll();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V2.8 ULTRA-FAST AUTO loaded: direct capped BUY, single-flight fresh-tick dispatch, one-tick re-entry cooldown, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V2.9 ULTRA-FAST AUTO loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
