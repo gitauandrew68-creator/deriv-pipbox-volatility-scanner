@@ -385,17 +385,20 @@ function signalForFamily(m,family){
   // MATCHES prediction comes directly from the shared Digit Transition Mesh.
   // It aggregates the same current-digit row across all five chronological windows
   // and requires the winning destination to agree in at least three windows.
-  const pooledMesh=pooledMeshStats(MESH_LOOKBACK);
   const meshWindows=pooledMeshWindowStats();
+  // Keep the pooled prior and all five windows on the exact same complete-history
+  // market set. Partial-history markets must not influence the Matches baseline.
+  const meshWindowTotal=meshWindows.reduce((sum,window)=>sum+window.total,0);
+  const meshBase=Array.from({length:10},(_,d)=>meshWindows.reduce((sum,window)=>sum+window.destinationCount[d],0)/(meshWindowTotal||1));
   const windowRows=meshWindows.map((window,index)=>{
     const n=Number(window.fromCount[current]||0);
-    const probs=window.cond[current].map((count,d)=>(count+2*(pooledMesh.base[d]||.1))/(n+2));
+    const probs=window.cond[current].map((count,d)=>(count+2*(meshBase[d]||.1))/(n+2));
     const top=probs.map((p,d)=>({d,p,count:window.cond[current][d]||0})).sort((a,b)=>b.p-a.p)[0];
     return {index,n,top:top?.d??null,topProbability:top?.p??0};
   });
   const meshN=windowRows.reduce((sum,row)=>sum+row.n,0);
   const meshCounts=Array.from({length:10},(_,d)=>meshWindows.reduce((sum,window)=>sum+(window.cond[current][d]||0),0));
-  const meshProbs=meshCounts.map((count,d)=>(count+2*(pooledMesh.base[d]||.1))/(meshN+2));
+  const meshProbs=meshCounts.map((count,d)=>(count+2*(meshBase[d]||.1))/(meshN+2));
   const rankedDigits=meshProbs.map((p,d)=>({d,p,count:meshCounts[d]||0})).sort((a,b)=>b.p-a.p);
   const meshSecond=rankedDigits[1];
   const validWindows=windowRows.filter(row=>row.n>=15);
