@@ -24,7 +24,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V2.8 ULTRA-FAST AUTO + COMPOUNDING + 1.20 MARTINGALE</span></p></div>
+    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V2.9 ULTRA-FAST AUTO + FAMILY EDGE DIAGNOSTICS</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -104,7 +104,7 @@
   <section class="panel section"><div class="rowhead"><h2>Latest ranked signals</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
   <section class="panel section"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V2.8-ULTRA-FAST-AUTO · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V2.9-ULTRA-FAST-AUTO · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -278,13 +278,18 @@ function overUnderCandidates(m){
   // Use the actual latest three ticks: missing digits cannot be skipped over.
   const lastThree=m.digits.slice(-3);
   const sequenceReady=lastThree.length===3&&lastThree.every(d=>Number.isInteger(d)&&d>=0&&d<=9);
-  const mostDigits=frequencyReady?frequencyCounts.map((count,d)=>count===maxFrequency?d:null).filter(d=>d!==null):[];
-  const leastDigits=frequencyReady?frequencyCounts.map((count,d)=>count===minFrequency?d:null).filter(d=>d!==null):[];
+  const mostTied=frequencyReady?frequencyCounts.map((count,d)=>count===maxFrequency?d:null).filter(d=>d!==null):[];
+  const leastTied=frequencyReady?frequencyCounts.map((count,d)=>count===minFrequency?d:null).filter(d=>d!==null):[];
+  // Resolve equal counts using the latest occurrence in the 300-digit window.
+  // A tie no longer blocks a family merely because another tied digit is outside.
+  const latestTiedDigit=tied=>tied.length?tied.reduce((best,d)=>frequencyDigits.lastIndexOf(d)>frequencyDigits.lastIndexOf(best)?d:best,tied[0]):null;
+  const mostDigit=latestTiedDigit(mostTied),leastDigit=latestTiedDigit(leastTied);
+  const mostDigits=Number.isInteger(mostDigit)?[mostDigit]:[];
+  const leastDigits=Number.isInteger(leastDigit)?[leastDigit]:[];
   const build=(pick,barrier,side,direction)=>{
     const inside=new Set(side);
-    // If there is a tie for MOST or LEAST, every tied digit must remain on the winning side.
-    const mostInside=frequencyReady&&mostDigits.length>0&&mostDigits.every(d=>inside.has(d));
-    const leastInside=frequencyReady&&leastDigits.length>0&&leastDigits.every(d=>inside.has(d));
+    const mostInside=frequencyReady&&Number.isInteger(mostDigit)&&inside.has(mostDigit);
+    const leastInside=frequencyReady&&Number.isInteger(leastDigit)&&inside.has(leastDigit);
     const cascadeValid=sequenceReady&&(direction==='DESC'
       ? lastThree[0]>=2&&lastThree[0]<=5&&lastThree[1]===lastThree[0]-1&&lastThree[2]===lastThree[1]-1
       : lastThree[0]>=5&&lastThree[0]<=7&&lastThree[1]===lastThree[0]+1&&lastThree[2]===lastThree[1]+1);
@@ -303,8 +308,8 @@ function overUnderCandidates(m){
       n:frequencyDigits.length,transition:sequence,
       reasons:[
         `Only ${pick} is enabled; winning-side digits: ${sideText}`,
-        `MOST appearing digit(s): ${mostDigits.length?mostDigits.join(', '):'waiting'} · ${mostInside?'inside':'not fully inside'} winning side`,
-        `LEAST appearing digit(s): ${leastDigits.length?leastDigits.join(', '):'waiting'} · ${leastInside?'inside':'not fully inside'} winning side`,
+        `MOST appearing digit (latest tie-break): ${mostDigits.length?mostDigits[0]:'waiting'} · ${mostInside?'inside':'outside'} winning side`,
+        `LEAST appearing digit (latest tie-break): ${leastDigits.length?leastDigits[0]:'waiting'} · ${leastInside?'inside':'outside'} winning side`,
         `Latest three actual ticks: ${sequence} · exact ${direction==='DESC'?'descending':'ascending'} no-skip cascade ${cascadeValid?'CONFIRMED':'not confirmed'}`,
         `Frequency window: ${frequencyDigits.length}/${OU_FREQUENCY_LOOKBACK} digits`,
         `Ten-second arm window; check the latest three ticks again before every AUTO buy`
@@ -455,9 +460,13 @@ function renderMarkets(){
   }).join('');
 }
 function renderPrediction(){
-  const ranked=rankedFamilySignals({eligibleOnly:true,minScore:75});
-  $('qualKpi').textContent=String(ranked.length);
-  const item=ranked[0];
+  // Show the selected family's best evidence candidate even below the AUTO floor.
+  // WATCH visibility never relaxes the family gates or authorizes an order.
+  const autoRanked=rankedFamilySignals({eligibleOnly:true,minScore:75});
+  const familyQualified=rankedFamilySignals({eligibleOnly:true,minScore:62});
+  const familyWatch=rankedFamilySignals({eligibleOnly:false,minScore:0});
+  $('qualKpi').textContent=String(autoRanked.length);
+  const item=autoRanked[0]||familyQualified[0]||familyWatch[0];
   if(!item){
     currentSignal=null;$('manualTradeBtn').disabled=true;
     const anyMarketData=[...markets.values()].some(m=>m.prices.length>=MIN_TICKS);
@@ -468,7 +477,7 @@ function renderPrediction(){
     $('predScore').textContent='—';$('scoreMeter').style.width='0';$('predQuality').textContent='—';$('predHorizon').textContent='—';$('predRegime').textContent='—';$('predTrans').textContent='—';$('predRsi').textContent='—';$('predSr').textContent='—';
     $('predReason').textContent=!activeSymbolsReceived?'No active-symbol response has arrived. This is a connection/data state, not a signal assessment.':(!anyMarketData?'Market symbols were received, but enough tick history has not arrived to evaluate signals.':'No candidate cleared the current research gate. This is preferable to forcing a signal.');$('predStructure').textContent='—';$('predBB').textContent='—';return;
   }
-  const {m,s}=item;currentSignal={symbol:m.symbol,market:m.name,family:s.family,pick:s.pick,horizon:s.horizon,score:s.score,eligible:Boolean(s.eligible),transition:s.transition||'—',entryPrice:m.prices.at(-1),entryDigit:m.digits.at(-1),tickIndex:m.prices.length-1};$('manualTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);$('predMarket').textContent=m.name;$('predPick').textContent=s.pick;$('predFamily').textContent=`${familyName(s.family)} · ${s.horizon}-tick verification horizon`;$('predScore').textContent=String(s.score);$('scoreMeter').style.width=`${clamp(s.score,0,100)}%`;$('predQuality').textContent=s.quality;$('predHorizon').textContent=s.horizon===5?'5 exact ticks':'1 exact tick';$('predRegime').textContent=s.reg||'—';$('predTrans').textContent=s.transition||'—';$('predRsi').textContent=Number.isFinite(s.rsi)?s.rsi.toFixed(1):'—';$('predSr').textContent=s.sr||'—';$('predStructure').textContent=s.fract?.state||'—';$('predBB').textContent=s.bb?(`${s.bb.location} · %B ${s.bb.percentB.toFixed(2)}`):'—';$('predReason').textContent=s.reasons.join(' · ');
+  const {m,s}=item;const autoEligible=Boolean(s.eligible&&s.score>=75);currentSignal={symbol:m.symbol,market:m.name,family:s.family,pick:s.pick,horizon:s.horizon,score:s.score,eligible:autoEligible,transition:s.transition||'—',entryPrice:m.prices.at(-1),entryDigit:m.digits.at(-1),tickIndex:m.prices.length-1};$('manualTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);$('predMarket').textContent=m.name;$('predPick').textContent=s.pick;$('predFamily').textContent=`${familyName(s.family)} · ${autoEligible?'AUTO-eligible':s.eligible?'evidence passed · below 75 AUTO floor':'WATCH · evidence gate not passed'} · ${s.horizon}-tick verification horizon`;$('predScore').textContent=String(s.score);$('scoreMeter').style.width=`${clamp(s.score,0,100)}%`;$('predQuality').textContent=autoEligible?s.quality:(s.eligible?'QUALIFIED · BELOW AUTO FLOOR':'WATCH · NOT QUALIFIED');$('predHorizon').textContent=s.horizon===5?'5 exact ticks':'1 exact tick';$('predRegime').textContent=s.reg||'—';$('predTrans').textContent=s.transition||'—';$('predRsi').textContent=Number.isFinite(s.rsi)?s.rsi.toFixed(1):'—';$('predSr').textContent=s.sr||'—';$('predStructure').textContent=s.fract?.state||'—';$('predBB').textContent=s.bb?(`${s.bb.location} · %B ${s.bb.percentB.toFixed(2)}`):'—';$('predReason').textContent=[...(s.reasons||[]),...(autoEligible?[]:[s.eligible?'AUTO requires score ≥75; no order is sent below that floor.':'Not eligible for execution yet; the reasons above show which evidence gates are still missing.'])].join(' · ');
 }
 function familyName(f){return ({RF:'Rise / Fall',EO:'Even / Odd',OU:'Over / Under',MT:'Matches'})[f]||f;}
 function renderMesh(){
