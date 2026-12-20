@@ -1,4 +1,4 @@
-# Deriv AI + PipBox-Style Volatility Scanner — V2.9 Ultra-Fast AUTO Public Build
+# Deriv AI + PipBox-Style Volatility Scanner — V3.0 Family Gate Diagnostics
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -77,3 +77,14 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Release identifier is consistent across the browser UI and the backend `/health` response: `V2.9-ULTRA-FAST-AUTO`.
 - Render is configured for automatic deploys from the `main` branch and uses `/health` as the health-check path.
 - After the V2.9 commits, verify the newest Render deploy is live and `/health` returns the V2.9 build string before treating the public site as upgraded. A successful GitHub commit alone is not proof of a live deployment.
+
+
+## V3.0 — Over/Under + Matches family gate diagnostics (20 December 2026)
+
+- Over/Under keeps the 300-digit lookback, MOST + LEAST frequency requirements, exact latest-three-tick no-skip cascade, ten-second arm window, and fresh-tick revalidation before AUTO BUY.
+- Frequency ties are now handled as ties: a candidate winning side qualifies the MOST test when it contains at least one tied maximum digit, and qualifies the LEAST test when it contains at least one tied minimum digit. The scanner reports all tied leaders and which ones are on the candidate side.
+- Matches still uses five chronological 60-digit windows, requires all five windows to have a usable sample, and requires agreement in at least three of the five windows.
+- Matches window minimum sample is now 15 observations per current digit per window (previously 25). Additional gates remain: pooled sample of at least 25, destination count above the 10% baseline, destination share at least 13%, lead over runner-up at least 0.5 percentage points, and research score at least 60.
+- AUTO still requires the existing score of at least 75, a fresh matching market tick, an armed authorized account, one in-flight buy, and the existing session/open-contract/risk safeguards. The lower Matches research eligibility floor does not lower the AUTO floor.
+- Family diagnostics now show complete-history market count, per-window current-digit samples, 3/5 agreement, destination count versus baseline, probability share, and lead over runner-up so data shortage can be distinguished from weak edge.
+- These changes increase candidate visibility and loosen only the Matches per-window minimum modestly; they do not guarantee more trades or improve future outcomes. Validate in paper/DEMO before any REAL use.
