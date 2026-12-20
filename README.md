@@ -1,6 +1,6 @@
-# Deriv AI + PipBox-Style Volatility Scanner — Public Build
+# Deriv AI + PipBox-Style Volatility Scanner — V2.7 Public Build
 
-This project preserves the existing V2.1 Digit Transition Mesh, signal-scoring, contract-family selection, and paper-verification logic. The update only clarifies the public OAuth setup flow so visitors are never asked to type an ID into the scanner page.
+This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
 ## What's in the build
 
@@ -39,3 +39,14 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - A missing UI now returns an actionable server diagnostic rather than the opaque `index.html missing` page.
 - Faster dispatch does not remove network or Deriv processing latency and cannot guarantee that a moving quote remains available.
 
+
+## V2.7 — Profit compounding + Martingale 1.20
+
+- Profit compounding is ON by default. The next base stake is calculated from the refreshed Deriv account balance; the default rate is 1.0% and can be adjusted from 0.1% to 10%.
+- Martingale is ON by default with a 1.20 multiplier. After a confirmed Deriv loss, the next stake is the previous accepted stake multiplied by 1.20. A confirmed win resets the Martingale step and returns to the balance-based base stake.
+- AUTO and Manual use the same stake calculator. The sequence is updated only from a closed Deriv contract result, never from a simulated paper result.
+- The default maximum is three Martingale increases. The fourth consecutive loss after those increases stops execution; the separate default consecutive-loss stop is four and the session loss stop is 5.00 account-currency units.
+- The default maximum stake/order is 5.00. Any calculated stake above the cap is blocked rather than silently reduced. The cap, compounding percentage, multiplier, step limit, and session limits are configurable and saved in the browser.
+- Compounding/Martingale require one concurrent open contract so each next stake follows the correct settled contract. If Deriv cannot refresh the account balance after settlement, the next order is paused.
+- Stake progression is held in page memory and resets on a fresh page session; it is not resumed automatically after a reload because an open contract may still be unsettled. Execution remains DISARMED on load, DEMO remains the default account type, and REAL still requires explicit confirmation.
+- These sizing systems do not guarantee recovery or profit. Martingale can grow losses quickly; use DEMO to validate sizing, balance refreshes, settlement ordering, and the hard stops before considering any real account.
