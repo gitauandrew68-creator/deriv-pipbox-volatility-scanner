@@ -741,7 +741,7 @@ function updateTradeButtons(){
 const TRADE_RISK_SETTINGS_KEY='pipbox.tradeRiskSettings.v1';
 function compoundingEnabled(){return $('tradeCompounding')?.value==='on';}
 function martingaleEnabled(){return $('tradeMartingale')?.value==='on';}
-function roundStake(value){return Math.floor((Number(value)+1e-9)*100)/100;}
+function roundStake(value){return Math.round((Number(value)+Number.EPSILON)*100)/100;}
 function accountProgressionKey(account=selectedTradeAccount()){return account?tradeMode()+':'+account.account_id:'';}
 function resetStakeProgression(reason='Stake progression reset.'){
   martingaleStep=0;lastTradeStake=0;nextMartingaleStake=0;
