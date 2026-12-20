@@ -132,7 +132,7 @@ let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
 let ouArmExpiry=new Map(), ouLastQueuedTick=new Map();
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
-const AUTO_MIN_GAP_MS=15000;
+const AUTO_MIN_GAP_MS=0; // Removed the fixed 15-second wall-clock throttle; tick-based cooldown and order locks remain.
 const AUTO_BRAKE_MIN_TRADES=6;
 const autoBlockedFamilies=new Set(),autoBlockedMarkets=new Set();
 const $ = id => document.getElementById(id);

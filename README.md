@@ -30,3 +30,12 @@ Python 3.10+ is sufficient; the server uses only the Python standard library. Lo
 ## Limits / truthful status
 
 Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deriv WebSocket connectivity, actual OAuth consent, account listing and contract execution must be verified against the live hosted service. A Deriv/Cloudflare “unusual activity” security block can only be resolved with Deriv Support; this project does not bypass it. Scanner output and historical paper results are not guarantees of future profit.
+
+## V2.2.1 — Ultra-fast AUTO and 404 hardening (20 December 2026)
+
+- AUTO uses the existing single-request Deriv direct-buy path; the fixed 15-second global delay between eligible AUTO entries has been removed.
+- Tick-based market/family cooldowns, stale-signal validation, one-order-in-flight locking, account checks, open-contract limits, session risk stops, and the uncertain-buy no-blind-retry safeguard remain in place.
+- The backend now locates `index.html` beside `server.py` or in one extracted project subfolder. Startup logs show the selected project folder and whether the UI file was found.
+- A missing UI now returns an actionable server diagnostic rather than the opaque `index.html missing` page.
+- Faster dispatch does not remove network or Deriv processing latency and cannot guarantee that a moving quote remains available.
+

@@ -23,7 +23,42 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def locate_project_root() -> Path:
+    """Find the scanner UI beside server.py or in one extracted project subfolder."""
+    if (SCRIPT_DIR / "index.html").is_file():
+        return SCRIPT_DIR
+
+    try:
+        candidates = [
+            child for child in SCRIPT_DIR.iterdir()
+            if child.is_dir()
+            and not child.name.startswith((".", "__"))
+            and (child / "index.html").is_file()
+        ]
+    except OSError:
+        candidates = []
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    with_server = [child for child in candidates if (child / "server.py").is_file()]
+    if len(with_server) == 1:
+        return with_server[0]
+
+    preferred = [
+        child for child in candidates
+        if "pipbox" in child.name.lower() or "scanner" in child.name.lower()
+    ]
+    if len(preferred) == 1:
+        return preferred[0]
+
+    return SCRIPT_DIR
+
+
+ROOT = locate_project_root()
 INDEX = ROOT / "index.html"
 CONFIG = ROOT / "config.json"
 PUBLIC_DEPLOY = os.getenv("PUBLIC_DEPLOY", "0").strip() == "1"
@@ -329,7 +364,7 @@ SETUP_HTML = r"""<!doctype html>
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DerivPipBoxScanner/1.0"
+    server_version = "DerivPipBoxScanner/2.2.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Log only the path, never query values such as OAuth authorization codes.
@@ -473,8 +508,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
                 return
             if path == "/":
-                if not INDEX.exists():
-                    self.send_error(404, "index.html missing")
+                if not INDEX.is_file():
+                    try:
+                        visible_files = sorted(
+                            item.name for item in ROOT.iterdir() if item.is_file()
+                        )[:30]
+                    except OSError:
+                        visible_files = []
+                    detail = (
+                        f"Scanner UI missing at {INDEX}. Files in project folder: "
+                        f"{', '.join(visible_files) if visible_files else '(none found)'}. "
+                        "Place server.py and index.html together at the repository root, "
+                        "or keep both together in one project subfolder."
+                    )
+                    self.send_error(500, detail)
                     return
                 # Keep the current scanner session across ordinary page reloads.
                 # Clearing the server-side OAuth session on every GET / left the
@@ -650,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V2.1-STABLE-OAUTH-20261015")
+    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V2.2.1-ULTRA-FAST-20261220")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None
@@ -681,6 +728,8 @@ def main() -> None:
         url = f"http://localhost:{PORT}/"
         print(f"READY — open in Chrome: {url}")
         print(f"OAuth callback: {redirect_uri}")
+    print(f"Scanner project folder: {ROOT}")
+    print(f"Scanner UI file: {INDEX} ({'FOUND' if INDEX.is_file() else 'MISSING'})")
     print("Market data: documented public Options WebSocket only")
     print("OAuth: same-tab redirect to Deriv, then return to this scanner")
     print("Public market scanning: enabled; account trading requires explicit in-page arming")
