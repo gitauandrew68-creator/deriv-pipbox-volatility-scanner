@@ -242,7 +242,8 @@ const MARKET_WS_BASES = [
 ];
 let marketWsIndex = 0;
 function marketWsUrl(){ return MARKET_WS_BASES[0].url; }
-const MAX_MARKETS = 32;
+const SCAN_SYMBOLS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
+const MAX_MARKETS = SCAN_SYMBOLS.size;
 const HISTORY_COUNT = 360;
 const MIN_TICKS = 35;
 const MESH_WINDOW_SIZE = 60;
@@ -895,7 +896,7 @@ function isVolatilityMarket(item){
 }
 function marketSort(a,b){const rank=s=>s.startsWith('R_')?0:s.startsWith('1HZ')?1:2;return rank(a.symbol)-rank(b.symbol)||a.symbol.localeCompare(b.symbol,undefined,{numeric:true});}
 function acceptActiveSymbols(items){
-  const eligible=(items||[]).filter(isVolatilityMarket).map(x=>{const symbol=String(x.underlying_symbol||x.symbol||'').trim(),name=String(x.display_name||x.underlying_symbol_name||x.name||symbol).trim();return {symbol,name,meta:x};}).filter(x=>x.symbol);
+  const eligible=(items||[]).filter(isVolatilityMarket).filter(x=>SCAN_SYMBOLS.has(String(x.underlying_symbol||x.symbol||'').trim())).map(x=>{const symbol=String(x.underlying_symbol||x.symbol||'').trim(),name=String(x.display_name||x.underlying_symbol_name||x.name||symbol).trim();return {symbol,name,meta:x};}).filter(x=>x.symbol);
   const uniq=new Map();for(const item of eligible)if(!uniq.has(item.symbol))uniq.set(item.symbol,item);
   discovered=[...uniq.values()].sort(marketSort).slice(0,MAX_MARKETS);
   if(!discovered.length){setStatus('Deriv responded, but no matching Volatility active symbols were recognized. Check Activity log/API schema.');log('Active-symbol response had no recognized Volatility markets.');return;}
@@ -907,7 +908,7 @@ function acceptActiveSymbols(items){
   activeSymbolsReceived=true;meshRevision++;
   setStatus(`Discovered ${discovered.length} active Volatility markets. Loading recent tick history, then subscribing to live ticks…`);
   log(`Deriv active_symbols returned ${discovered.length} eligible Volatility markets.`);
-  discovered.forEach((item,i)=>setTimeout(()=>requestHistory(item.symbol),i*180));
+  discovered.forEach((item,i)=>setTimeout(()=>requestHistory(item.symbol),i*300));
   renderAll();
 }
 function onHistory(d,request){
@@ -923,7 +924,7 @@ function onHistory(d,request){
   m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;meshRevision++;
   // Subscribe to the live stream only after history is loaded.
   ws?.send(JSON.stringify({ticks:symbol,subscribe:1,req_id:reqId++}));
-  renderAll();
+  scheduleRenderAll();
 }
 function onTick(d){
   const q=d.tick||d.data?.tick;if(!q)return;
