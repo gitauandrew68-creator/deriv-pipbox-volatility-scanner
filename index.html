@@ -975,8 +975,9 @@ function connectPublic(){
     if(d.error||d.errors?.length){const err=publicErrorMessage(d),req=matchedHistoryRequest;if(req){historyReqs.delete(matchedHistoryId);const m=markets.get(req.symbol);if(req.attempt<1&&running){log(`History request retry for ${req.symbol}: ${err}`);setTimeout(()=>requestHistory(req.symbol,req.attempt+1),900);}else{if(m){m.error=true;m.connected=false;}log(`History error ${req.symbol}: ${err}`);}renderAll();}else{log(`Deriv API error: ${err}`);if(/validation|invalid request/i.test(err))setStatus(`Deriv rejected a public request: ${err}. This is an API schema issue, not an authentication result.`);}return;}
     if(msgType==='active_symbols'||d.active_symbols){acceptActiveSymbols(d.active_symbols||d.data?.active_symbols||[]);return;}
     if(msgType==='history'||d.history||d.data?.history||matchedHistoryRequest){if(matchedHistoryId!==undefined)historyReqs.delete(matchedHistoryId);onHistory(d,matchedHistoryRequest);return;}
-    if(msgType==='tick'||d.tick){onTick(d);return;}
+    if(msgType==='tick'||d.tick||d.data?.tick){onTick(d);return;}
     if(msgType==='ping')return;
+    if(d.data&&typeof d.data==='object'&&Object.keys(d.data).length){log(`Unmatched Deriv message: type ${msgType||'unknown'} · data keys ${Object.keys(d.data).join(', ')} · request ${d.req_id??'—'}.`);}
   };
   ws.onerror=()=>{log(`Market-data WebSocket handshake failed on ${MARKET_WS_BASES[0].label}. The browser hides handshake details. No alternate legacy host will be tried automatically.`);};
   ws.onclose=()=>{
