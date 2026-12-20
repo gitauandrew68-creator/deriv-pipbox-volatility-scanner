@@ -43,6 +43,11 @@
 .quant-matrix th,.quant-matrix td{text-align:center;padding:7px 5px}
 .quant-matrix td:first-child,.quant-matrix th:first-child{text-align:left;position:sticky;left:0;background:#0d1a2d}
 .quant-cell{border-radius:4px;font-variant-numeric:tabular-nums}
+.quant-surface-wrap{height:330px;overflow:auto;border:1px solid #1c2e49;border-radius:10px;background:radial-gradient(ellipse at 50% 35%,#142d4a 0,#081525 72%);display:flex;align-items:center;justify-content:center;perspective:900px}
+.quant-surface{display:grid;grid-template-columns:repeat(10,26px);gap:5px;padding:35px;transform:rotateX(53deg) rotateZ(-34deg);transform-style:preserve-3d;min-width:max-content}
+.quant-surface-cell{width:26px;min-height:4px;border-radius:4px 4px 2px 2px;transform-origin:bottom;box-shadow:0 2px 8px #0005;border:1px solid #5087bf66}
+.quant-surface-cell:hover{filter:brightness(1.6)}
+.quant-surface-key{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 12px;font-size:10px;color:var(--muted)}
 .touch-note{border:1px solid #5e502b;background:#231e11;color:#ecdba8;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.5}
 .market-price{font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;margin-top:7px}
 .market-signal{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:7px;font-size:11px}
@@ -163,6 +168,9 @@
   <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
     <div class="page-titlebar"><h2>Quant Lab · Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
     <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
+    <div class="rowhead" style="margin-top:12px"><h2>3D Quant Surface · live</h2><span class="smallmuted">Rows = current digit · columns = next digit</span></div>
+    <div id="quantSurface" class="quant-surface-wrap"></div>
+    <div class="quant-surface-key"><span>Height = observed transition count</span><span>Hover a cell for count and conditional share</span></div>
     <div id="quantMatrix" class="tablewrap" style="margin-top:10px"></div>
     <div class="pip-kpis" style="margin-top:12px">
       <div class="kpi"><div id="quantEdges" class="v">0</div><div class="l">Distinct transitions</div></div>
@@ -758,6 +766,12 @@ function renderQuantLab(){
   $('quantEdges').textContent=String(Object.keys(mesh.edges).length);
   const top=Object.entries(mesh.edges).sort((a,b)=>b[1]-a[1])[0];$('quantTop').textContent=top?top[0]:'—';$('quantSample').textContent=String(mesh.total);
   $('quantCoverage').textContent=windows.filter(w=>w.total>0).length+'/'+MESH_WINDOW_COUNT;
+  const surface=Array.from({length:10},(_,from)=>Array.from({length:10},(_,to)=>{
+    const count=mesh.cond[from][to],share=(mesh.fromCount[from]||0)?count/mesh.fromCount[from]:0;
+    const height=Math.max(4,Math.round(count/max*82)),opacity=count?(.18+.72*count/max):.045;
+    return '<div class="quant-surface-cell" title="'+from+' → '+to+' · '+count+' observations · '+(share*100).toFixed(2)+'% from digit '+from+'" style="height:'+height+'px;background:rgba(70,155,235,'+opacity.toFixed(3)+' )"></div>';
+  }).join('')).join('');
+  $('quantSurface').innerHTML='<div class="quant-surface">'+surface+'</div>';
   const head='<thead><tr><th>From / To</th>'+Array.from({length:10},(_,d)=>'<th>'+d+'</th>').join('')+'<th>Total</th></tr></thead>';
   const body=Array.from({length:10},(_,from)=>{
     const n=mesh.fromCount[from]||0;
