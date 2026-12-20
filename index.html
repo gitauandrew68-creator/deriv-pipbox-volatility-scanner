@@ -54,7 +54,7 @@
 <body><div class="wrap">
   <header class="top">
     <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.0 PIPBOX-STYLE MULTI-PAGE CLONE</span></p></div>
-    <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
+    <div class="badges"><span id="scanStateBadge" class="badge">IDLE</span><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
   <nav class="pipnav" aria-label="PipBox-style workspace pages">
@@ -130,7 +130,7 @@
       <button id="applyScannerSettings" class="btn">Apply settings</button>
     </div>
     <div id="indicatorSettingStatus" class="smallmuted" style="margin-top:8px">KAMA/ALMA values appear on every market card and family calculation.</div>
-    <div class="touch-note" style="margin-top:12px">Cloud-change currently adds a visible KAMA/ALMA cross check to research diagnostics. It does not independently authorize an order or bypass normal family gates.</div>
+    <div class="touch-note" style="margin-top:12px">When enabled, Rise/Fall manual and AUTO orders require a fresh KAMA/ALMA crossover in the same direction. The usual family evidence gates, fresh-tick check and risk limits still apply.</div>
   </section>
 
   <section class="panel section" id="touchPage" data-page-view="touch">
@@ -955,10 +955,10 @@ function connectPublic(){
   };
 }
 function startScan(){
-  if(running)return;if($('autoScanToggle'))$('autoScanToggle').checked=true;reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
+  if(running)return;if($('autoScanToggle'))$('autoScanToggle').checked=true;if($('scanStateBadge'))$('scanStateBadge').textContent='SCANNING';reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
 }
 function stopScan(){
-  running=false;if($('autoScanToggle'))$('autoScanToggle').checked=false;$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);historyReqs.clear();
+  running=false;if($('autoScanToggle'))$('autoScanToggle').checked=false;if($('scanStateBadge'))$('scanStateBadge').textContent='IDLE';$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);historyReqs.clear();
   const livePending=pending.filter(x=>x.liveMirror),dropped=pending.filter(x=>!x.liveMirror).length;
   pending=livePending;
   if(ws){const old=ws;ws=null;try{old.close();}catch{}}
@@ -1070,6 +1070,7 @@ function persistTradeRiskSettings(){
 }
 function syncRiskControls(){
   $('tradeStake').disabled=compoundingEnabled();
+  if($('pipLotSize')){$('pipLotSize').disabled=compoundingEnabled();$('pipLotSize').value=$('tradeStake').value;}
   $('tradeStakeHelp').textContent=compoundingEnabled()?'Disabled while compounding is ON; base stake is current Deriv balance × compounding rate.':'Used as the fixed base stake while compounding is OFF.';
   renderStakePlan();
 }
