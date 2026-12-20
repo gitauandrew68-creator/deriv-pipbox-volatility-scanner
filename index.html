@@ -615,9 +615,11 @@ function matchesZoneAnalysis(m){
     lookback:prices.length};
 }
 function renderMatchesZone(){
+  if(currentPageRoute()!=='MT')return;
   const panel=$('matchesZonePanel');if(!panel)return;
-  const candidates=[...markets.values()].filter(m=>m.prices.length>=35).map(m=>({m,s:signalForFamily(m,'MT')}))
-    .filter(x=>x.s.zoneAnalysis?.ready);
+  const candidates=rankedFamilySignals({eligibleOnly:false,minScore:0})
+    .filter(x=>x.s.zoneAnalysis?.ready)
+    .map(x=>({m:x.m,s:x.s}));
   candidates.sort((a,b)=>Number(b.s.zoneAnalysis.touched)-Number(a.s.zoneAnalysis.touched)||
     Number(b.s.zoneAnalysis.approaching)-Number(a.s.zoneAnalysis.approaching)||
     (a.s.zoneAnalysis.nearest?.distanceSteps??Infinity)-(b.s.zoneAnalysis.nearest?.distanceSteps??Infinity)||
