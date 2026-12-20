@@ -916,19 +916,30 @@ function acceptActiveSymbols(items){
   renderAll();
 }
 function onHistory(d,request){
-  const symbol=d.echo_req?.ticks_history||d.echo_req?.ticks||request?.symbol;
+  const symbol=d.echo_req?.ticks_history||request?.symbol||d.echo_req?.ticks||'';
   const m=markets.get(symbol);
   if(!m){log(`History response could not be matched to a discovered market: ${symbol||'unknown symbol'}.`);return;}
   const history=d.history||d.data?.history;
   const prices=history?.prices||[];const times=history?.times||[];
-  if(!Array.isArray(prices)||prices.length===0){m.error=true;m.connected=false;log(`History response was empty for ${symbol}; response type ${d.msg_type||d.type||'unknown'}.`);renderMarkets();return;}
-  m.prices=prices.map(Number).filter(Number.isFinite);
-  m.quoteTexts=prices.map(v=>String(v));
-  m.digits=m.prices.map((p,i)=>lastDigit(m,m.quoteTexts[i]));
-  m.raw=m.prices.map((p,i)=>({t:times[i]||null,p}));
-  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.historyLoaded=m.prices.length>0;meshRevision++;
-  log(`History loaded: ${symbol} · ${m.prices.length} prices · KAMA/ALMA ${m.prices.length>=11?'ready':'building'}.`);
-  setStatus(`Tick history loaded for ${[...markets.values()].filter(x=>x.connected).length}/${discovered.length} markets; subscribing to live ticks…`);
+  const rows=Array.isArray(prices)?prices.map((value,index)=>({price:Number(value),text:String(value),time:times[index]||null})).filter(row=>Number.isFinite(row.price)):[];
+  if(!rows.length){
+    m.historyLoaded=false;m.error=true;m.connected=Boolean(m.liveTickSeen);
+    log(`History returned no numeric prices for ${symbol}. Response type: ${d.msg_type||d.type||'unknown'}; keys: ${Object.keys(d||{}).join(', ')}.`);
+    if(request&&request.attempt<1&&running){log(`Retrying empty history response for ${symbol}.`);setTimeout(()=>requestHistory(symbol,request.attempt+1),1000);}
+    const historyReady=[...markets.values()].filter(x=>x.historyLoaded&&x.prices.length>0).length;
+    const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
+    setStatus(`${historyReady}/${discovered.length} histories loaded · ${liveStreams}/${discovered.length} live tick streams active.`);
+    renderAll();return;
+  }
+  m.prices=rows.map(row=>row.price);
+  m.quoteTexts=rows.map(row=>row.text);
+  m.digits=m.prices.map((price,index)=>lastDigit(m,m.quoteTexts[index]));
+  m.raw=rows.map(row=>({t:row.time,p:row.price}));
+  m.decimals=decimalsFor(m.meta,m.quoteTexts.at(-1));m.connected=true;m.error=false;m.historyLoaded=true;meshRevision++;
+  log(`History loaded: ${symbol} · ${m.prices.length} numeric prices · last quote ${m.quoteTexts.at(-1)} · KAMA/ALMA ${m.prices.length>=11?'ready':'building'}.`);
+  const historyReady=[...markets.values()].filter(x=>x.historyLoaded&&x.prices.length>0).length;
+  const liveStreams=[...markets.values()].filter(x=>x.liveTickSeen).length;
+  setStatus(`${historyReady}/${discovered.length} histories loaded · ${liveStreams}/${discovered.length} live tick streams active.`);
   scheduleRenderAll();
 }
 function onTick(d){
