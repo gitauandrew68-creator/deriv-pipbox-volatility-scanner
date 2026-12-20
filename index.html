@@ -288,6 +288,7 @@ let discovered = [], markets = new Map(), historyReqs = new Map(), tickStreamSym
 let activeSymbolsReceived = false;
 let meshRevision=0, cachedMeshRevision=-1, cachedMeshStats=null;
 let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
+let matchesZoneCache=new Map();
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
@@ -565,10 +566,16 @@ function configuredDuration(signal){
 const MATCHES_ZONE_LOOKBACK=500;
 const MATCHES_ZONE_CHART_POINTS=180;
 function matchesZoneAnalysis(m){
+  const revision=Number(m?.dataRevision)||0;
+  const cached=matchesZoneCache.get(m?.symbol);
+  if(cached&&cached.revision===revision)return cached.result;
   const all=Array.isArray(m?.prices)?m.prices:[];
   const prices=all.slice(-MATCHES_ZONE_LOOKBACK);
   const current=prices.at(-1);
-  if(prices.length<35||!Number.isFinite(current))return {ready:false,current,zones:[],nearest:null,touched:false,state:'BUILDING',tolerance:0};
+  if(prices.length<35||!Number.isFinite(current)){
+    const result={ready:false,current,zones:[],nearest:null,touched:false,state:'BUILDING',tolerance:0};
+    matchesZoneCache.set(m.symbol,{revision,result});return result;
+  }
   const changes=[];
   for(let i=1;i<prices.length;i++){const delta=Math.abs(prices[i]-prices[i-1]);if(Number.isFinite(delta)&&delta>0)changes.push(delta);}
   changes.sort((a,b)=>a-b);
@@ -609,10 +616,11 @@ function matchesZoneAnalysis(m){
   const touched=Boolean(nearest&&nearest.distance===0&&nearest.hits>=2);
   const approaching=Boolean(nearest&&!touched&&nearest.distanceSteps<=2.5);
   const state=!nearest?'NO CONFIRMED ZONE':touched?'ZONE TOUCHED':approaching?'APPROACHING ZONE':'WAITING FOR ZONE';
-  return {ready:true,current,zones:visibleZones,zoneCount:zones.length,nearest,touched,approaching,state,tolerance,medianStep,pivotCount:pivots.length,
+  const result={ready:true,current,zones:visibleZones,zoneCount:zones.length,nearest,touched,approaching,state,tolerance,medianStep,pivotCount:pivots.length,
     supportPivots:pivots.filter(x=>x.type==='SUPPORT').length,
     resistancePivots:pivots.filter(x=>x.type==='RESISTANCE').length,
     lookback:prices.length};
+  matchesZoneCache.set(m.symbol,{revision,result});return result;
 }
 function renderMatchesZone(){
   if(currentPageRoute()!=='MT')return;
@@ -765,7 +773,12 @@ function signalForFamily(m,family){
   const quality=eligible?(best.score>=76?'A':'B'):(best.score>=55?'WATCH':'NO EDGE');
   return {...best,quality,eligible,rsi,reg,sr,fract,bb,zoneAnalysis:family==='MT'?matchZone:null,transition:best?.transition||tr[0]?.[0]||'—',reasons:best?.reasons||[],candidates:cand,dsCount:ds.length};
 }
-function signalForMarket(m){return signalForFamily(m,$('familyFilter').value);}
+function signalForMarket(m){
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).filter(x=>x.m.symbol===m.symbol);
+  if(!rows.length)return {pick:'NO EDGE',score:0,quality:'BUILDING',eligible:false,horizon:0,reasons:[]};
+  const qualified=rows.filter(x=>x.s.eligible);
+  return (qualified.length?qualified:rows).slice().sort((a,b)=>Number(b.s.score)-Number(a.s.score))[0].s;
+}
 // Build a comparable candidate list across the selected scope. The family scores
 // have different ceilings (Over/Under can hit 86 and Matches 88), so sorting only
 // by the capped score lets those families win every tie. Rank by their measured
@@ -773,15 +786,28 @@ function signalForMarket(m){return signalForFamily(m,$('familyFilter').value);}
 // score formulas and each family's eligibility gates remain unchanged.
 function rankedFamilySignals({eligibleOnly=false,minScore=0}={}){
   const scope=$('familyFilter').value;
-  // Reuse the same ranked candidates for AUTO, paper checks, and the display
-  // during this tick revision; all three previously recalculated every market.
   if(rankedSignalsRevision!==meshRevision||rankedSignalsScope!==scope){
     const families=scope==='ALL'?['RF','EO','OU','MT']:[scope];
-    rankedSignalsCache=[...markets.values()]
-      .filter(m=>m.connected&&m.prices.length>=MIN_TICKS)
-      .flatMap(m=>families.map(family=>({m,s:{...signalForFamily(m,family),symbol:m.symbol,market:m.name}})))
-      .filter(x=>x.s.pick!=='NO EDGE')
-      .sort((a,b)=>Number(b.s.edge||0)-Number(a.s.edge||0)||Number(b.s.score)-Number(a.s.score)||Number(b.s.n||0)-Number(a.s.n||0));
+    const evaluationFamily=scope==='ALL'?'MT':scope;
+    const rows=[];
+    for(const m of markets.values()){
+      if(!m.connected||m.prices.length<MIN_TICKS)continue;
+      // signalForFamily builds the four independent candidate formulas. Evaluate
+      // that set once per market instead of four times, then select each family's
+      // own strongest qualified candidate exactly as before.
+      const evaluated=signalForFamily(m,evaluationFamily);
+      const candidates=evaluated.candidates||[];
+      for(const family of families){
+        const familyRows=candidates.filter(c=>c.family===family);
+        if(!familyRows.length)continue;
+        const qualified=familyRows.filter(c=>c.eligible);
+        const best=(qualified.length?qualified:familyRows).sort((a,b)=>Number(b.score)-Number(a.score))[0];
+        const quality=best.eligible?(best.score>=76?'A':'B'):(best.score>=55?'WATCH':'NO EDGE');
+        const signal={...evaluated,...best,quality,eligible:Boolean(best.eligible),reasons:best.reasons||[],candidates,dsCount:m.digits.length};
+        if(signal.pick!=='NO EDGE')rows.push({m,s:signal});
+      }
+    }
+    rankedSignalsCache=rows.sort((a,b)=>Number(b.s.edge||0)-Number(a.s.edge||0)||Number(b.s.score)-Number(a.s.score)||Number(b.s.n||0)-Number(a.s.n||0));
     rankedSignalsRevision=meshRevision;
     rankedSignalsScope=scope;
   }
@@ -791,7 +817,7 @@ function scheduleRenderAll(){
   // Keep the live decision path ahead of costly tables/DOM updates. A short
   // UI throttle still refreshes quickly while coalescing bursts of 1s-market ticks.
   if(renderTimer!==null)return;
-  renderTimer=setTimeout(()=>{renderTimer=null;renderAll();},120);
+  renderTimer=setTimeout(()=>{renderTimer=null;renderAll();},250);
 }
 function renderMarkets(){
   const total=markets.size;
@@ -938,7 +964,22 @@ function renderTopBalance(){
   const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
   if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
 }
-function renderAll(){renderMarkets();renderPrediction();renderMesh();renderSignals();renderPaper();renderFamilyCalculations();renderMatchesZone();renderTouchPage();renderThreadsPage();renderAIPage();renderQuantLab();renderTopBalance();}
+function renderAll(){
+  const route=currentPageRoute();
+  const marketPages=['home','RF','EO','OU','MT','scanner','quant-lab'];
+  renderMarkets();
+  renderPrediction();
+  renderSignals();
+  renderPaper();
+  if(marketPages.includes(route))renderMesh();
+  if(['RF','EO','OU','MT'].includes(route))renderFamilyCalculations();
+  if(route==='MT')renderMatchesZone();
+  if(route==='touch')renderTouchPage();
+  if(route==='threads')renderThreadsPage();
+  if(route==='ai')renderAIPage();
+  if(route==='quant-lab')renderQuantLab();
+  renderTopBalance();
+}
 function maybeSchedulePaper(m,s){
   if(!running)return;
   // Once AUTO is armed, do not create a parallel stream of pretend paper orders.
@@ -1054,7 +1095,8 @@ function acceptActiveSymbols(items){
   if(!discovered.length){setStatus('Deriv responded, but no matching Volatility active symbols were recognized. Check Activity log/API schema.');log('Active-symbol response had no recognized Volatility markets.');return;}
   discovered.forEach(item=>{
     let m=markets.get(item.symbol);
-    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],historyRows:[],liveRows:[],connected:false,error:false,historyLoaded:false,liveTickSeen:false};
+    if(!m)m={symbol:item.symbol,name:item.name,meta:item.meta,decimals:decimalsFor(item.meta,''),prices:[],digits:[],quoteTexts:[],raw:[],historyRows:[],liveRows:[],dataRevision:0,connected:false,error:false,historyLoaded:false,liveTickSeen:false};
+    if(!Number.isFinite(m.dataRevision))m.dataRevision=0;
     if(!Array.isArray(m.historyRows))m.historyRows=[];if(!Array.isArray(m.liveRows))m.liveRows=[];
     m.name=item.name;m.meta=item.meta;m.decimals=decimalsFor(item.meta,m.quoteTexts.at(-1)||'');markets.set(item.symbol,m);
   });
@@ -1083,7 +1125,7 @@ function onHistory(d,request){
   }
   // Keep the complete historical snapshot and merge any live ticks that arrived
   // before the history response. This avoids losing early subscription data.
-  m.historyRows=rows;
+  m.historyRows=rows;m.dataRevision=(m.dataRevision||0)+1;
   const lastHistory=rows.at(-1);
   const lastHistoryTime=lastHistory?.time===null||lastHistory?.time===undefined?NaN:Number(lastHistory.time);
   const carry=(m.liveRows||[]).filter(row=>{
@@ -1133,6 +1175,7 @@ function onTick(d){
   }
   if(appendLive&&!duplicateLive){
     m.prices.push(price);m.quoteTexts.push(quoteText);m.digits.push(lastDigit(m,quoteText));m.raw.push({t:tickRow.time,p:price});
+    m.dataRevision=(m.dataRevision||0)+1;
   }
   if(firstLiveTick)log(`First live tick received: ${symbol} · ${quoteText}.`);
   while(m.prices.length>MAX_TICK_BUFFER){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
