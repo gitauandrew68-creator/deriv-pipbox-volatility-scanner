@@ -53,7 +53,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>DERIV AI + PIPBOX-STYLE SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V3.2 FULL FAMILY CALCULATIONS</span></p></div>
+    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · four contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.0 PIPBOX-STYLE MULTI-PAGE CLONE</span></p></div>
     <div class="badges"><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -126,7 +126,7 @@
     </div>
     <div class="controls" style="margin-top:12px">
       <label class="pip-toggle"><input type="checkbox" id="autoScanToggle"> Auto Scan</label>
-      <label class="pip-toggle"><input type="checkbox" id="tradeCloudChange"> Trade on cloud change · research confirmation only</label>
+      <label class="pip-toggle"><input type="checkbox" id="tradeCloudChange"> Trade on cloud change · R/F crossover gate</label>
       <button id="applyScannerSettings" class="btn">Apply settings</button>
     </div>
     <div id="indicatorSettingStatus" class="smallmuted" style="margin-top:8px">KAMA/ALMA values appear on every market card and family calculation.</div>
@@ -222,7 +222,7 @@
   <section id="familyCalculationsPanel" class="panel section" data-page-view="RF,EO,OU,MT"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,threads,bots"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="threads,bots"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V3.2-FULL-FAMILY-CALCULATIONS · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V4.0-PIPBOX-STYLE-WORKSPACE · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -955,10 +955,10 @@ function connectPublic(){
   };
 }
 function startScan(){
-  if(running)return;reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
+  if(running)return;if($('autoScanToggle'))$('autoScanToggle').checked=true;reconnectAttempts=0;running=true;$('startBtn').disabled=true;$('stopBtn').disabled=false;if(!tradeArmed){$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';}setStatus('Starting public market scan. Account orders remain disarmed unless you explicitly arm them below.');log('Public scanner started. Trading remains disarmed until explicit account arming.');connectPublic();
 }
 function stopScan(){
-  running=false;$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);historyReqs.clear();
+  running=false;if($('autoScanToggle'))$('autoScanToggle').checked=false;$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);historyReqs.clear();
   const livePending=pending.filter(x=>x.liveMirror),dropped=pending.filter(x=>!x.liveMirror).length;
   pending=livePending;
   if(ws){const old=ws;ws=null;try{old.close();}catch{}}
@@ -981,6 +981,7 @@ function formatAccountBalance(account){
   catch{return amount.toFixed(2)+' '+currency;}
 }
 function renderAccountBalances(){
+  renderTopBalance();
   const specs=[['demo','demoBalance','demoBalanceMeta'],['real','realBalance','realBalanceMeta']];
   for(const [type,valueId,metaId] of specs){
     const valueEl=$(valueId),metaEl=$(metaId);if(!valueEl||!metaEl)continue;
@@ -1261,6 +1262,13 @@ function validateTradeRisk(){
   return {stake,cap,baseStake:plan.baseStake};
 }
 async function executeSignal(signal,source='manual'){
+  const selectedDuration=configuredDuration(signal);
+  if(selectedDuration&&signal)signal={...signal,horizon:selectedDuration};
+  if($('tradeCloudChange')?.checked&&signal?.family==='RF'){
+    const liveMarket=markets.get(signal.symbol),indicators=liveMarket?calculateScannerIndicators(liveMarket.prices):null;
+    const expectedCloud=signal.pick==='RISE'?'BULLISH':'BEARISH';
+    if(!indicators?.cloudChanged||indicators.cloudDirection!==expectedCloud)throw new Error('Trade-on-cloud-change is enabled: wait for a fresh KAMA/ALMA crossover in the same direction as the Rise/Fall signal.');
+  }
   if(!tradeArmed)throw new Error('Execution is disarmed. Press Connect account & arm execution first.');
   if(!signal||!signal.eligible||!signal.symbol||!signal.pick)throw new Error("No fresh strong signal passed the selected family's evidence checks. The scanner will wait for the next top-ranked valid setup; no weak order was sent.");
   if(tradeBusy)throw new Error('An order request is already in progress.');
@@ -1313,7 +1321,7 @@ async function executeSignal(signal,source='manual'){
 
     const mapped=contractFromSignal(signal);
     if(activeContracts.size>=maxOpenContracts())throw new Error('Open-contract cap reached before order submission.');
-    const proposalRequest={proposal:1,amount:risk.stake,basis:'stake',contract_type:mapped.contract_type,currency:String(account.currency||'USD').toUpperCase(),duration:Math.max(1,Math.min(1000,Math.round(Number(signal.horizon)||1))),duration_unit:'t',underlying_symbol:signal.symbol};
+    const proposalRequest={proposal:1,amount:risk.stake,basis:'stake',contract_type:mapped.contract_type,currency:String(account.currency||'USD').toUpperCase(),duration:configuredDuration(signal),duration_unit:'t',underlying_symbol:signal.symbol};
     if(mapped.barrier!==undefined)proposalRequest.barrier=String(mapped.barrier);
 
     // The official Options API supports buying directly with contract parameters.
@@ -1643,9 +1651,18 @@ function applyPageRoute(){
   renderAll();
 }
 window.addEventListener('hashchange',applyPageRoute);
-restoreTradeRiskSettings();applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
+restoreTradeRiskSettings();
+restoreScannerSettings();
+$('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
+$('pipLotSize')?.addEventListener('change',()=>{const value=Number($('pipLotSize').value);if(Number.isFinite(value)&&value>=.35){$('tradeStake').value=value.toFixed(2);persistTradeRiskSettings();syncRiskControls();}});
+$('tradeStake')?.addEventListener('change',()=>{if($('pipLotSize'))$('pipLotSize').value=$('tradeStake').value;});
+$('autoScanToggle')?.addEventListener('change',()=>{if($('autoScanToggle').checked){if(!running)startScan();}else if(running)stopScan();});
+$('tradeCloudChange')?.addEventListener('change',persistScannerSettings);
+$('applyScannerSettings')?.addEventListener('click',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();log('Scanner settings applied; KAMA/ALMA diagnostics refreshed.');});
+for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])$(id)?.addEventListener('change',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();});
+applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V3.2 FULL FAMILY CALCULATIONS loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V4.0 PIPBOX-STYLE MULTI-PAGE CLONE loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
