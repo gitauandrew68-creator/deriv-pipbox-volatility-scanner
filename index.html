@@ -300,7 +300,7 @@
       <div id="bubbleHeatmapStats" class="pip-kpis" style="margin-top:12px"></div>
       <div class="family-strategy-card" style="margin-top:12px">
         <h3>Bubble strategy candidates · selected market</h3>
-        <p class="smallmuted">ARM selects a Bubble candidate for manual review only. TRADE remains locked until the candidate is still strong, the tick is fresh, this family desk has an armed Deriv account, and all existing Deriv/risk checks pass. AUTO can consider a Bubble candidate through this family’s own 75+ ranking.</p>
+        <p class="smallmuted">ARM selects a Bubble candidate for manual review only. TRADE remains locked until the candidate is still strong, the tick is fresh, the AI page has an armed Deriv account for the same family, and all existing Deriv/risk checks pass. AUTO can consider Bubble candidates from the AI page’s 75+ strategy ranking.</p>
         <div id="bubbleStrategyCandidates" class="tablewrap"></div>
       </div>
     </section>
@@ -1180,7 +1180,7 @@ function signalForFamily(m,family){
   // failed its evidence gates; that made a different qualified candidate in the
   // same family invisible to Trade/AUTO and could trigger the "no qualified"
   // error despite a valid setup being available.
-  const familyCandidates=family==='ALL'?cand:cand.filter(c=>c.family===family);
+  const familyCandidates=family==='ALL'?cand.filter(c=>String(c.strategy||'NATIVE')==='NATIVE'):cand.filter(c=>c.family===family&&String(c.strategy||'NATIVE')==='NATIVE');
   const eligibleSelectedFamily=familyCandidates.filter(c=>c.eligible);
   const familyBest=family==='ALL'?allBest:(eligibleSelectedFamily.length?eligibleSelectedFamily:familyCandidates).sort((x,y)=>y.score-x.score)[0];
   const best=familyBest||allBest;
@@ -1438,7 +1438,7 @@ function renderFamilyCalculations(){
     if(strategyHost){strategyHost.style.display='none';strategyHost.innerHTML='';}
   }
   const ranked=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0});
-  const rows=ranked.filter(({s})=>families.includes(s.family))
+  const rows=ranked.filter(({s})=>families.includes(s.family)&&(route==='ai'||String(s.strategy||'NATIVE')==='NATIVE'))
     .map(({m,s})=>({market:m.name,symbol:m.symbol,ticks:m.digits.length,candidate:s}));
   const building=[...markets.values()].filter(m=>m.digits.length<MIN_TICKS);
   $('familyCalcSummary').textContent=(allFamilies?'Four independent family engines · ':'')+rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO score floor ≥75 plus separate live execution checks.';
@@ -1794,7 +1794,7 @@ function renderFamilyTradeDesk(family){
  if(currentPageRoute()!==family)return;
  const p=family.toLowerCase(),host=$(p+'DeskTable');if(!host)return;
  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0})
-  .filter(row=>row.s.family===family)
+  .filter(row=>row.s.family===family&&String(row.s.strategy||'NATIVE')==='NATIVE')
   .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score)||String(a.m.symbol).localeCompare(String(b.m.symbol))).slice(0,80);
  const now=Date.now(),profile=familyDeskProfiles[family]||{},active=activeFamilyDeskProfile===family,account=selectedTradeAccount();
  const accountReady=Boolean(active&&tradeArmed&&account&&tradeMode()===profile.tradeMode&&String(account.account_id)===String(profile.tradeAccount));
@@ -3239,7 +3239,7 @@ function maybeAutoExecute(tickedSymbol){
   // AUTO stays inside the one family explicitly selected and armed on this page.
   const selectedAutoFamily=aiActive?aiAutoFamily:activeRoute;
   const top=rankedFamilyStrategySignals({eligibleOnly:true,minScore:75})
-    .filter(x=>x.m.symbol===tickedSymbol&&x.s.family===selectedAutoFamily)[0];
+    .filter(x=>x.m.symbol===tickedSymbol&&x.s.family===selectedAutoFamily&&(aiActive||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
   if(!top)return;
   const signal={...top.s,symbol:top.m.symbol,market:top.m.name,aiTrade:Boolean(aiActive),aiAutoTrade:Boolean(aiActive)};
   if(autoPerformanceBrake(signal))return;
