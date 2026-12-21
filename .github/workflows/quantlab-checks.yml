@@ -46,3 +46,6 @@ jobs:
 
       - name: Run Bubble Heatmap strategy tests
         run: node tests/test_bubble_strategy.js
+
+      - name: Run family execution table tests
+        run: node tests/test_family_execution.js
