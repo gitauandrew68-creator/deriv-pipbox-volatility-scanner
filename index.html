@@ -1171,20 +1171,31 @@ function tradeQuantLabManualCandidate(hypothesisId){
     pick:quantAgentSidePick(group),
     eligible:true,
     tickIndex:live.tickIndex,
-    _signalTickIndex:live.tickIndex
+    _signalTickIndex:live.tickIndex,
+    quantLabManual:true,
+    quantLabHypothesisId:hypothesisId
   };
   $('tradeError').classList.add('hidden');
   $('tradeStatus').textContent='Quant Lab validated candidate selected. Opening the existing MANUAL proposal and confirmation flow…';
   manualTrade();
+  quantAgentArmedCandidate='';
+  renderQuantLabManualTradeTable();
 }
 function renderQuantLabManualTradeTable(){
   const host=$('quantAgentTradeTable');if(!host)return;
+  const tradeRows=[
+    ...pending.filter(row=>row.quantLabManual).map(row=>({...row,result:'OPEN'})),
+    ...paper.filter(row=>row.quantLabManual)
+  ].sort((a,b)=>(Number(b.created)||0)-(Number(a.created)||0)).slice(0,50);
+  const historyHtml=tradeRows.length
+    ?'<h3 style="margin-top:14px">Quant Lab manual trade history · Deriv-settled</h3><table><thead><tr><th>Time</th><th>Market</th><th>Contract</th><th>Pick</th><th>Execution</th><th>Entry</th><th>Exit</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+tradeRows.map(row=>'<tr><td>'+esc(row.time||new Date(row.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(row.market||row.symbol)+'</td><td>'+esc(row.family||'OU')+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(String(row.mode||'').toUpperCase()+' MANUAL · Deriv')+'</td><td>'+esc(row.entryPriceText||'—')+'</td><td>'+esc(row.exitPriceText||'—')+'</td><td class="'+(row.result==='WIN'?'green':row.result==='LOSS'?'red':'yellow')+'"><b>'+esc(row.result||'OPEN')+'</b></td><td>'+ (Number.isFinite(row.actualProfit)?((row.actualProfit>=0?'+':'')+row.actualProfit.toFixed(2)):'—') +'</td></tr>').join('')+'</tbody></table>'
+    :'<div class="smallmuted" style="padding:10px">No Quant Lab manual orders have been accepted yet.</div>';
   if(!quantAgentEnabled){
-    host.innerHTML='<div class="smallmuted" style="padding:12px">AI is OFF. Switch on Enable AI calculations to review validated Over/Under candidates and use manual arming.</div>';
+    host.innerHTML='<div class="smallmuted" style="padding:12px">AI is OFF. Switch on Enable AI calculations to review and arm validated Over/Under candidates.</div>'+historyHtml;
     return;
   }
   if(!quantAgentVerifiedCandidates.length){
-    host.innerHTML='<div class="smallmuted" style="padding:12px">No validated Quant Lab candidates yet. Run research and pass the multi-window, multi-timeframe and Monte Carlo gates first.</div>';
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No validated Quant Lab candidates yet. Run research and pass the multi-window, multi-timeframe and Monte Carlo gates first.</div>'+historyHtml;
     return;
   }
   const rows=quantAgentVerifiedCandidates.map(group=>{
@@ -1196,7 +1207,7 @@ function renderQuantLabManualTradeTable(){
     const windowPasses=Object.entries(group.passing_windows_by_timeframe||{}).map(([key,value])=>key+': '+value+'/3 windows').join(' · ');
     return '<tr><td><b>'+esc(group.symbol)+'</b></td><td><b>'+esc(pick)+'</b></td><td>'+esc(group.feature||'—')+'</td><td>'+esc(passes)+'</td><td>'+esc(windowPasses||'—')+'</td><td class="'+(manualReady?'green':armed?'yellow':'')+'"><b>'+esc(state)+'</b></td><td><button type="button" data-quant-arm="'+esc(group.hypothesis_id)+'" '+(armed?'disabled':'')+'> '+(armed?'ARMED':'ARM MANUALLY')+' </button> <button type="button" data-quant-disarm="'+esc(group.hypothesis_id)+'" '+(armed?'':'disabled')+'>DISARM</button> <button type="button" data-quant-trade="'+esc(group.hypothesis_id)+'" '+(manualReady?'':'disabled')+'>TRADE MANUALLY</button></td></tr>';
   }).join('');
-  host.innerHTML='<p class="smallmuted">Research validation is separate from live entry validation. The manual trade button stays locked unless the native scanner agrees on the same market and contract, score ≥75, the 10-second Over/Under arm is live, and MANUAL account execution is already armed.</p><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Validated timeframes</th><th>Passing windows</th><th>State</th><th>Manual actions</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  host.innerHTML='<p class="smallmuted">Research validation is separate from live entry validation. The manual trade button stays locked unless the native scanner agrees on the same market and contract, score ≥75, the 10-second Over/Under arm is live, and MANUAL account execution is already armed. A manual order is then recorded in the Quant Lab manual trade history below.</p><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Validated timeframes</th><th>Passing windows</th><th>State</th><th>Manual actions</th></tr></thead><tbody>'+rows+'</tbody></table>'+historyHtml;
   host.querySelectorAll('[data-quant-arm]').forEach(button=>button.addEventListener('click',()=>armQuantLabManualCandidate(button.dataset.quantArm)));
   host.querySelectorAll('[data-quant-disarm]').forEach(button=>button.addEventListener('click',()=>{quantAgentArmedCandidate='';$('quantAgentProgress').textContent='Quant Lab manual candidate disarmed. No order was sent.';renderQuantLabManualTradeTable();}));
   host.querySelectorAll('[data-quant-trade]').forEach(button=>button.addEventListener('click',()=>tradeQuantLabManualCandidate(button.dataset.quantTrade)));
@@ -1370,6 +1381,8 @@ function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
     exitPriceText:liveContractPrice(bought,'exit')||'—',
     entryDigit:null,barrier:Number(signal.pick.split(' ').at(-1)),created:Date.now(),
     liveMirror:true,executionSource:source,mode,
+    quantLabManual:Boolean(signal.quantLabManual),
+    quantLabHypothesisId:signal.quantLabManual?String(signal.quantLabHypothesisId||''):'',
     buyPriceText:bought?.buy_price!==undefined?String(bought.buy_price):String(stake),
     stake:Number(stake),contractStatus:'OPEN'
   };
