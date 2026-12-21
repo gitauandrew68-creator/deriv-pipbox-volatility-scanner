@@ -223,7 +223,7 @@ def _candidate_series(
             current = digits[i - 1]
             row = trans_prefix[current]
             transition_n = sum(row[d][i] - row[d][start + 1] for d in range(10))
-            observed_wins = sum(row[d][i - 1] - row[d][start] for d in winning_digits)
+            observed_wins = sum(row[d][i] - row[d][start + 1] for d in winning_digits)
             sample_n = transition_n
             if sample_n < 12:
                 continue
