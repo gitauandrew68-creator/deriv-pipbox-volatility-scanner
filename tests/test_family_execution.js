@@ -118,7 +118,7 @@ assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
 
 
-const matchesPanel = section('<section id="matchesMeshPanel"', '<section class="panel section" data-page-view="overview,RF,EO,OU,MT">');
+const matchesPanel = section('<section id="matchesMeshPanel"', '<div class="layout" id="topLayout"');
 assert.match(matchesPanel, /MESH-ONLY STRATEGY/, 'Matches page must identify the Mesh-only strategy');
 assert.match(matchesPanel, /five-window Digit Transition Mesh only/, 'Matches explanation must state Mesh-only qualification');
 assert.doesNotMatch(html, /matchesZone|function renderMatchesZone|matchesZoneAnalysis/, 'Matches must not retain price-zone UI, cache, renderer or engine');
