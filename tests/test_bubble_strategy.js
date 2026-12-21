@@ -30,6 +30,18 @@ vm.runInContext(
   { timeout: 1000 }
 );
 
+
+const sizingContext = vm.createContext({ clamp: (value,min,max) => Math.max(min,Math.min(max,value)) });
+vm.runInContext(extract('function bubbleDiameterFromShare(', 'function renderBubbleStrategy(){'), sizingContext, { timeout: 1000 });
+const bubbleSize = sizingContext.bubbleDiameterFromShare;
+assert.ok(bubbleSize(10,10) > bubbleSize(5,10), 'higher percentage must render as a larger bubble');
+assert.ok(bubbleSize(5,10) > bubbleSize(1,10), 'mid percentage must render as a medium bubble');
+assert.ok(bubbleSize(0,10) < bubbleSize(1,10), 'zero-frequency digit must render as the smallest bubble');
+assert.ok(bubbleSize(10,10) <= 112, 'largest percentage bubble must remain within the chart scale');
+assert.ok(bubbleSize(10,10) >= 34, 'nonzero bubble must remain visible');
+assert.match(html, /data-share=/, 'bubble markup must expose the observed percentage');
+assert.match(html, /bubble area, rather than diameter, tracks the observed percentage/i, 'bubble diameter must scale by square root of percentage so area tracks frequency');
+
 const settings = { lookback: 100, minEdge: 10, barrier: 4 };
 
 // Even/Odd: a 60/40 split has a 10 percentage-point raw edge.
