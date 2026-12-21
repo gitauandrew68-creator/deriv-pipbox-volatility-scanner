@@ -1155,7 +1155,7 @@ function armQuantLabManualCandidate(hypothesisId){
   $('quantAgentProgress').textContent='Quant Lab candidate armed for manual review only: '+group.symbol+' · '+quantAgentSidePick(group)+'. No order has been placed.';
   renderQuantLabManualTradeTable();
 }
-function tradeQuantLabManualCandidate(hypothesisId){
+async function tradeQuantLabManualCandidate(hypothesisId){
   if(!quantAgentEnabled){showTradeError('Quant Lab AI is OFF. Switch it ON before using its trade table.');return;}
   if(quantAgentArmedCandidate!==hypothesisId){showTradeError('Arm this validated Quant Lab row manually first.');return;}
   if($('executionStyle')?.value!=='manual'){showTradeError('Select MANUAL execution in Bots. Quant Lab never enables AUTO trading.');return;}
@@ -1177,8 +1177,11 @@ function tradeQuantLabManualCandidate(hypothesisId){
   };
   $('tradeError').classList.add('hidden');
   $('tradeStatus').textContent='Quant Lab validated candidate selected. Opening the existing MANUAL proposal and confirmation flow…';
-  manualTrade();
-  quantAgentArmedCandidate='';
+  const accepted=await manualTrade();
+  if(accepted){
+    quantAgentArmedCandidate='';
+    $('quantAgentProgress').textContent='Deriv accepted the Quant Lab manual order. It is now tracked in this Quant Lab trade table until Deriv settlement.';
+  }
   renderQuantLabManualTradeTable();
 }
 function renderQuantLabManualTradeTable(){
@@ -1389,6 +1392,7 @@ function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
   pending.push(pos);
   log(`Deriv-matched verification linked to accepted contract ${contractId}: ${signal.market} ${signal.pick}. Waiting for Deriv entry/exit tick/spot values and settlement.`);
   renderPaper();
+  if(pos.quantLabManual)renderQuantLabManualTradeTable();
 }
 function updateLivePaperFromContract(c){
   const id=String(c?.contract_id||'');if(!id)return;
@@ -1402,7 +1406,10 @@ function updateLivePaperFromContract(c){
   if(c.buy_price!==undefined&&c.buy_price!==null)pos.buyPriceText=String(c.buy_price);
   if(c.sell_price!==undefined&&c.sell_price!==null)pos.sellPriceText=String(c.sell_price);
   if(Number(c.is_sold)!==1){
-    if(oldEntry!==pos.entryPriceText||oldExit!==pos.exitPriceText||oldStatus!==pos.contractStatus)renderPaper();
+    if(oldEntry!==pos.entryPriceText||oldExit!==pos.exitPriceText||oldStatus!==pos.contractStatus){
+      renderPaper();
+      if(pos.quantLabManual)renderQuantLabManualTradeTable();
+    }
     return;
   }
   pending.splice(index,1);
@@ -1418,6 +1425,7 @@ function updateLivePaperFromContract(c){
   paper.push(row);if(paper.length>500)paper=paper.slice(-500);
   log(`Deriv contract ${id} mirrored to verification: ${result} · entry tick/spot ${row.entryPriceText} · exit tick/spot ${row.exitPriceText} · P/L ${Number.isFinite(profit)?profit.toFixed(2):'unavailable'}.`);
   renderPaper();
+  if(row.quantLabManual)renderQuantLabManualTradeTable();
 }
 function resolvesPosition(pos,m){
   const i=pos.targetIndex,exit=m.prices[i],digit=m.digits[i];if(!Number.isFinite(exit)||!Number.isInteger(digit))return null;
@@ -2064,10 +2072,10 @@ async function executeSignal(signal,source='manual'){
   }finally{tradeBusy=false;updateTradeMetrics();}
 }
 async function manualTrade(){
-  if($('executionStyle').value!=='manual'){showTradeError('Select Manual execution to use this button, or select AUTO and arm execution.');return;}
-  if(!currentSignal){showTradeError('No currently qualified signal. Wait for the scanner to generate one.');return;}
-  if(tradeMode()==='real'&&!window.confirm('REAL MONEY WARNING\n\nThis request can spend real funds on Deriv. Continue to the proposal and final order confirmation?'))return;
-  try{await executeSignal(currentSignal,'manual');}catch(err){showTradeError(err.message);setTradeStatus(`Order not completed: ${err.message}`);log(`Order blocked or failed: ${err.message}`);}
+  if($('executionStyle').value!=='manual'){showTradeError('Select Manual execution to use this button, or select AUTO and arm execution.');return false;}
+  if(!currentSignal){showTradeError('No currently qualified signal. Wait for the scanner to generate one.');return false;}
+  if(tradeMode()==='real'&&!window.confirm('REAL MONEY WARNING\\n\\nThis request can spend real funds on Deriv. Continue to the proposal and final order confirmation?'))return false;
+  try{await executeSignal(currentSignal,'manual');return true;}catch(err){showTradeError(err.message);setTradeStatus(`Order not completed: ${err.message}`);log(`Order blocked or failed: ${err.message}`);return false;}
 }
 async function armTrading(){
   clearTradeError();
