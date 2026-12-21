@@ -493,11 +493,16 @@ class QuantLabAgent:
                 if not calls:
                     final_text = str(message.get("content") or "").strip()
                     break
-                messages.append({
+                assistant_turn = {
                     "role": "assistant",
                     "content": message.get("content"),
                     "tool_calls": calls,
-                })
+                }
+                # DeepSeek thinking-mode tool calls require reasoning_content to
+                # be preserved in the next request's assistant message.
+                if message.get("reasoning_content") is not None:
+                    assistant_turn["reasoning_content"] = message.get("reasoning_content")
+                messages.append(assistant_turn)
                 for call in calls:
                     fn = call.get("function", {}) if isinstance(call, dict) else {}
                     name = str(fn.get("name", ""))
@@ -533,6 +538,7 @@ class QuantLabAgent:
                 "steps": context["steps"],
                 "sweep": self._public_sweep(context),
                 "verification": list(context["verification"].values()),
+                "verified_hypotheses": list(context.get("verified_groups", {}).values()),
                 "saved_reports": context["saved"],
                 "shared_memory_count": public_status()["memory_count"],
                 "summary": final_text[:7000],
