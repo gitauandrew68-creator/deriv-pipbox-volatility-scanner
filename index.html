@@ -1793,7 +1793,7 @@ function renderFamilyTradeDesk(family){
   const ouExpiry=family==='OU'?(ouArmExpiry.get(m.symbol+'|'+s.pick)||0):Infinity;
   const strategyArmReady=family!=='OU'||ouExpiry>now;
   const key=familyStrategyCandidateKey(m.symbol,family,s.pick,strategy);
-  const selected=familyManualArmedKey===key&&(!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick);
+  const selected=familyManualArmedKey===key;
   const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
   const armReady=Boolean(scorePass&&fresh&&strategyArmReady&&!tradeBusy);
   const ready=Boolean(armReady&&selected&&accountReady&&!tradeBusy);
