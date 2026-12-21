@@ -1,0 +1,45 @@
+name: Quant Lab code checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Compile server and Quant Lab agent
+        run: python -m py_compile server.py quantlab_agent.py tests/test_quantlab_agent.py
+
+      - name: Run Quant Lab unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Extract scanner JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          start = html.find("<script>")
+          end = html.find("</script>", start + 8)
+          if start < 0 or end < 0:
+              raise SystemExit("Scanner JavaScript block was not found.")
+          Path("scanner-inline.js").write_text(html[start + 8:end], encoding="utf-8")
+          PY
+
+      - name: Check scanner JavaScript syntax
+        run: node --check scanner-inline.js
