@@ -218,6 +218,7 @@ assert.match(bubbleUi, /bubbleFamilyCandidates\(m,family,settings\)/, 'Bubble pa
 assert.match(bubbleUi, /data-bubble-trade/, 'Bubble page must render its own strategy-specific TRADE button');
 const familyRendererCode = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
 assert.match(familyRendererCode, /String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'EO and OU family desks must show their native strategies, not Bubble');
+assert.doesNotMatch(familyRendererCode, /bubbleManualArmedKey|!bubble/, 'native family trade tables must not depend on Bubble arming state');
 const aiRanking = section('function renderAIPage()', 'function renderQuantLab()');
 assert.match(aiRanking, /rankedFamilyStrategySignals\(/, 'AI overview must show each strategy separately, including Bubble');
 const aiNativeTable = section('function renderAITradeTable()', 'function renderQuantLab()');
