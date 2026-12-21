@@ -2392,7 +2392,7 @@ function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
   const horizon=Math.max(1,Math.round(Number(signal.horizon)||1));
   const pos={
     contractId:String(contractId),symbol:signal.symbol,market:signal.market,
-    family:signal.family,pick:signal.pick,score:signal.score,horizon,
+    family:signal.family,strategy:String(signal.strategy||'NATIVE'),pick:signal.pick,score:signal.score,horizon,
     entryIndex:-1,targetIndex:-1,entryPrice:null,
     entryPriceText:liveContractPrice(bought,'entry')||'Waiting for Deriv entry tick/spot…',
     exitPriceText:liveContractPrice(bought,'exit')||'—',
@@ -3182,12 +3182,15 @@ async function armTrading(){
 function autoPerformanceBrake(signal){
   if(autoBlockedFamilies.has(signal.family)||autoBlockedMarkets.has(signal.symbol))return true;
   const settled=paper.filter(row=>row.liveMirror&&Number.isFinite(row.actualProfit));
-  const familyRows=settled.filter(row=>row.family===signal.family).slice(-AUTO_BRAKE_MIN_TRADES);
+  const strategy=String(signal.strategy||'NATIVE');
+  const strategyKey=signal.family+'|'+strategy;
+  if(autoBlockedFamilies.has(strategyKey))return true;
+  const familyRows=settled.filter(row=>row.family===signal.family&&String(row.strategy||'NATIVE')===strategy).slice(-AUTO_BRAKE_MIN_TRADES);
   if(familyRows.length>=AUTO_BRAKE_MIN_TRADES){
     const pnl=familyRows.reduce((sum,row)=>sum+row.actualProfit,0);
     if(pnl<=-1.00){
-      autoBlockedFamilies.add(signal.family);
-      log(`AUTO PAUSE · ${familyName(signal.family)} paused for this page session after ${familyRows.length} Deriv-settled trades and ${pnl.toFixed(2)} net P/L.`);
+      autoBlockedFamilies.add(strategyKey);
+      log(`AUTO PAUSE · ${familyName(signal.family)} ${familyStrategyLabel(signal.family,strategy)} paused after ${familyRows.length} Deriv-settled strategy trades and ${pnl.toFixed(2)} net P/L.`);
       return true;
     }
   }
@@ -3432,17 +3435,19 @@ function applyPageRoute(){
 window.addEventListener('hashchange',applyPageRoute);
 $('aiConnectDerivBtn')?.addEventListener('click',beginOAuth);
 $('aiArmAccountBtn')?.addEventListener('click',armAIAccount);
-$('aiDisarmAccountBtn')?.addEventListener('click',()=>{disarmTrading('AI execution disarmed on the AI page.');renderAIExecutionControls();renderAITradeTable();});
+$('aiDisarmAccountBtn')?.addEventListener('click',()=>{disarmTrading('AI execution disarmed on the AI page.');renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('aiArmAutoBtn')?.addEventListener('click',armAIAutoForFamily);
 $('aiStopAutoBtn')?.addEventListener('click',stopAIAuto);
 $('aiTradeFamily')?.addEventListener('change',()=>{
-  aiManualArmedKey='';
+  aiManualArmedKey='';bubbleManualArmedKey='';
   if(aiAutoFamily&&aiAutoFamily!==$('aiTradeFamily').value)stopAIAuto();
-  renderAIExecutionControls();renderAITradeTable();
+  const family=$('aiTradeFamily').value;
+  if(['EO','OU'].includes(family)&&$('bubbleFamilySelect')&&$('bubbleFamilySelect').value!==family)$('bubbleFamilySelect').value=family;
+  renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();
 });
-$('aiTradeMode')?.addEventListener('change',()=>{aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();});
-$('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();});
-$('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();});
+$('aiTradeMode')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
+$('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
+$('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
@@ -3465,7 +3470,17 @@ restoreTradeRiskSettings();
 initFamilyTradeDesks();
 restoreScannerSettings();
 restoreBubbleSettings();
-$('bubbleMarketSelect')?.addEventListener('change',()=>{bubbleManualArmedKey='';renderBubbleStrategy();});
+$('bubbleMarketSelect')?.addEventListener('change',()=>{bubbleManualArmedKey='';aiManualArmedKey='';renderAITradeTable();renderBubbleStrategy();});
+$('bubbleFamilySelect')?.addEventListener('change',()=>{
+  bubbleManualArmedKey='';aiManualArmedKey='';
+  const family=$('bubbleFamilySelect').value;
+  if(['EO','OU'].includes(family)&&$('aiTradeFamily')?.value!==family){
+    $('aiTradeFamily').value=family;
+    if(aiAutoFamily&&aiAutoFamily!==family)stopAIAuto();
+    renderAIExecutionControls();renderAITradeTable();
+  }
+  renderBubbleStrategy();
+});
 for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
   $(id)?.addEventListener('change',()=>{
     persistBubbleSettings();
