@@ -101,12 +101,15 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - The live market-data WebSocket and authenticated execution channel remain shared across pages. Navigation does not create additional market subscriptions or reset the current scanner session.
 - The backend /health build marker has been updated to V4.0. Confirm the newest Render deployment is live and /health returns V4.0-PIPBOX-STYLE-WORKSPACE before using the public site as the new workspace.
 
-## V4.2 — Scanner Family Trade Desk
+## V4.3 — Executable, isolated trade tables on all four family pages
 
-- Added a visible Family Trade Desk directly on the Scanner page. The user selects exactly one family at a time (Rise/Fall, Even/Odd, Over/Under, or Matches) and sees that family’s own live candidate table.
-- The Scanner desk uses the same family-native qualification gates, 75-point execution floor, live-tick check, family-specific arm, account authorization, MANUAL execution mode, and existing proposal/confirmation route as the dedicated family page.
-- The desk never mixes picks or family scoring. Switching the selected family refreshes the table for that family only; it does not change any strategy engine.
-- The existing dedicated trade table remains available on each RF, EO, OU, and Matches page.
+- Rise/Fall, Even/Odd, Over/Under, and Matches each have their own live execution table inside their dedicated family page. There is no longer a single Scanner-wide family selector in place of the family tables.
+- Each table shows that family’s native candidates only. Its TRADE NOW button sends one Deriv proposal, displays the quoted price, asks for final confirmation, and then submits that family’s mapped contract through the authenticated Deriv WebSocket.
+- A table trade requires an authorized and armed account, a family-qualified score of at least 75, a fresh live tick, that family’s own special arm where applicable, and the existing stake/session/open-contract risk checks.
+- The one-shot table trade is available by explicit user click even when the global execution style is set to AUTO. It still uses the manual proposal and confirmation flow. Clicking it stops AUTO for that same family before the one-shot order.
+- AUTO is separately armed inside the family page with ARM AUTO FOR THIS FAMILY. Only the currently armed family can send AUTO orders; family scoring and the strategy gates remain independent. Leaving the armed family page or disarming the Deriv account stops family AUTO.
+- Manual pre-BUY validation rechecks the same family, candidate, strategy, score, and tick after proposal confirmation. Over/Under native and Bubble 10-second arms are checked again before a BUY is sent.
+- DEMO remains the recommended testing account. REAL still requires the existing explicit REAL confirmation and account-arm flow.
 
 ## V4.1 — Quant Lab autonomous Over/Under research agent
 
