@@ -129,7 +129,13 @@ assert.match(matchesCalc, /five-window Digit Transition Mesh only/, 'Matches can
 assert.match(matchesCalc, /agreement>=3/, 'Matches must retain its 3/5 Mesh agreement gate');
 assert.match(matchesCalc, /validWindows.length===MESH_WINDOW_COUNT/, 'Matches must require all five Mesh windows');
 assert.match(matchesCalc, /destination share|Destination share/, 'Matches must qualify the predicted digit by its Mesh destination share');
-assert.doesNotMatch(matchesCalc, /zoneTouched|zoneBonus|zoneAnalysis|price.touch|price zone/i, 'Matches qualification must not use any price-zone or price-touch gate');
+assert.doesNotMatch(matchesCalc, /zoneTouched|zoneBonus|zoneAnalysis|zoneReady|matchesZone/i, 'Matches qualification must not use any price-zone or price-touch variable');
+
+const matchesSignal = section('function signalForFamily(m,family){', 'function signalForMarket(m){');
+assert.match(matchesSignal, /family==='MT'\?\{\}:\{rsi,reg,sr,fract,bb\}/, 'Matches signal output must not expose price indicator context');
+const prediction = section('function renderPrediction(){', 'function familyName(f)');
+assert.match(prediction, /meshOnly\?\'MESH ONLY\'/, 'Matches prediction summary must identify its Mesh-only mode');
+assert.match(prediction, /meshOnly\?\'Not used\'/, 'Matches summary must not display price-only indicators as evidence');
 
 const armTrading = section('async function armTrading(){', 'function autoPerformanceBrake(');
 assert.doesNotMatch(armTrading, /if\(!running\)/, 'account ARM must not require Start Scan');
