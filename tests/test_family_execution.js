@@ -117,4 +117,39 @@ assert.match(execute, /Family signal changed while the proposal was open/, 'manu
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
 
+
+const matchesPanel = section('<section id="matchesMeshPanel"', '<section class="panel section" data-page-view="overview,RF,EO,OU,MT">');
+assert.match(matchesPanel, /MESH-ONLY STRATEGY/, 'Matches page must identify the Mesh-only strategy');
+assert.match(matchesPanel, /five-window Digit Transition Mesh only/, 'Matches explanation must state Mesh-only qualification');
+assert.doesNotMatch(html, /matchesZone|function renderMatchesZone|matchesZoneAnalysis/, 'Matches must not retain price-zone UI, cache, renderer or engine');
+assert.match(html, /if\(route==='MT'\)renderMatchesMeshOnly\(\)/, 'Matches page must render the Mesh-only workspace');
+
+const matchesCalc = section('  let matches=null;', '  if(matches)cand.push(matches);');
+assert.match(matchesCalc, /five-window Digit Transition Mesh only/, 'Matches candidate calculation must be driven by the five-window Mesh');
+assert.match(matchesCalc, /agreement>=3/, 'Matches must retain its 3/5 Mesh agreement gate');
+assert.match(matchesCalc, /validWindows.length===MESH_WINDOW_COUNT/, 'Matches must require all five Mesh windows');
+assert.match(matchesCalc, /destination share|Destination share/, 'Matches must qualify the predicted digit by its Mesh destination share');
+assert.doesNotMatch(matchesCalc, /zoneTouched|zoneBonus|zoneAnalysis|price.touch|price zone/i, 'Matches qualification must not use any price-zone or price-touch gate');
+
+const armTrading = section('async function armTrading(){', 'function autoPerformanceBrake(');
+assert.doesNotMatch(armTrading, /if\(!running\)/, 'account ARM must not require Start Scan');
+assert.match(armTrading, /return true;/, 'account ARM must report successful channel authorization');
+assert.match(armTrading, /return false;/, 'account ARM must report failed authorization or cancellation');
+
+const familyArm = section('async function armFamilyAccount(', 'function armFamilyCandidate(');
+assert.match(familyArm, /const armed=await armTrading\(\)/, 'family ARM button must await the account-arm result');
+assert.match(familyArm, /armed!==true\|\|!tradeArmed/, 'family desk must show a clear failure if account ARM did not finish');
+
+const armControls = section('function refreshFamilyDeskControls(){', 'function familyDeskDefaultProfile(');
+assert.match(armControls, /armButton\.disabled=!active\|\|tradeBusy/, 'account ARM must not silently disable on scan/auth/account preconditions');
+assert.match(armControls, /autoButton\.disabled=!active\|\|tradeBusy\|\|auto/, 'AUTO ARM must remain clickable to display its exact missing precondition');
+
+const candidateArm = section('function armFamilyCandidate(', 'function renderFamilyTradeDesks(');
+assert.match(candidateArm, /if\(live\.s\.strategy==='BUBBLE'\)bubbleManualArmedKey=/, 'family table ARM must arm its own selected Bubble candidate');
+assert.doesNotMatch(candidateArm, /ARM this Bubble candidate in the Bubble Heatmap panel first/, 'Bubble family-table ARM must not require a second hidden arming step');
+assert.match(candidateArm, /The native Over\/Under 10-second arm is not active/, 'native Over/Under candidate ARM must preserve its exact 10-second cascade check');
+
+const armDeskRows = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
+assert.match(armDeskRows, /data-family-candidate-arm[\s\S]{0,220}\(!tradeBusy\?'':'disabled'\)/, 'candidate ARM buttons must be clickable so gate failures can be explained');
+
 console.log('PASS: four independent family desk mounts, in-page settings/account ARM, candidate ARM + TRADE NOW, one-family AUTO latch, navigation stop, and pre-BUY revalidation.');
