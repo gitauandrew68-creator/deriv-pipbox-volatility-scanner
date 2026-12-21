@@ -23,6 +23,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from quantlab_agent import QuantLabAgent, public_status as quantlab_public_status
+
+QUANTLAB_AGENT = QuantLabAgent()
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -364,7 +368,7 @@ SETUP_HTML = r"""<!doctype html>
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DerivPipBoxScanner/2.4.0"
+    server_version = "DerivPipBoxScanner/2.5.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Log only the path, never query values such as OAuth authorization codes.
@@ -384,6 +388,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/trade/otp":
             self.trade_otp()
             return
+        if path == "/api/quantlab/agent":
+            self.quantlab_agent_start()
+            return
         if path != "/setup":
             self.send_error(404)
             return
@@ -402,6 +409,32 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             message = html.escape(str(exc))
             html_response(self, f"<!doctype html><meta charset='utf-8'><title>Setup error</title><body style='font:16px Arial;background:#08111e;color:#fff;margin:40px'><h2>Setup error</h2><p>{message}</p><a style='color:#8cbaff' href='/setup'>Go back</a></body>", 400)
+
+    def quantlab_agent_start(self) -> None:
+        # Browser payloads contain public last-digit observations only.
+        # DeepSeek credentials are never sent to or returned to the browser.
+        origin = self.headers.get("Origin", "").strip()
+        host = self.headers.get("Host", "").strip()
+        if not origin or urllib.parse.urlparse(origin).netloc.lower() != host.lower():
+            json_response(self, {"ok": False, "error": "Same-origin request required. Open Quant Lab from this scanner site."}, 403)
+            return
+        if not os.getenv("DEEPSEEK_API_KEY", "").strip():
+            json_response(self, {"ok": False, "error": "DeepSeek AI is not connected. The site owner must add DEEPSEEK_API_KEY in Render Environment."}, 503)
+            return
+        try:
+            raw_length = int(self.headers.get("Content-Length", "0"))
+            if raw_length < 1 or raw_length > 1_048_576:
+                json_response(self, {"ok": False, "error": "Quant Lab data payload is missing or too large (maximum 1 MB)."}, 413)
+                return
+            payload = json.loads(self.rfile.read(raw_length).decode("utf-8"))
+            run_id = QUANTLAB_AGENT.start(payload)
+            json_response(self, {"ok": True, "run_id": run_id, "status": "queued", "message": "Quant Lab AI research has been queued. Poll the run status for agent observations."}, 202)
+        except (ValueError, json.JSONDecodeError) as exc:
+            json_response(self, {"ok": False, "error": str(exc) or "Invalid Quant Lab data."}, 400)
+        except RuntimeError as exc:
+            json_response(self, {"ok": False, "error": str(exc)}, 429)
+        except Exception as exc:
+            json_response(self, {"ok": False, "error": f"Could not start Quant Lab AI: {str(exc)[:350]}"}, 500)
 
     def trade_otp(self) -> None:
         # This endpoint only issues an OTP for the current browser's own OAuth session.
@@ -561,12 +594,22 @@ class Handler(BaseHTTPRequestHandler):
                 client_id, redirect_uri, scopes = load_config()
                 json_response(self, {"configured": bool(client_id and redirect_uri), "redirect_uri": redirect_uri, "scopes": scopes, "public_deploy": PUBLIC_DEPLOY})
                 return
+            if path == "/api/quantlab/status":
+                json_response(self, quantlab_public_status())
+                return
+            if path == "/api/quantlab/agent/status":
+                run_id = (params.get("id") or [""])[0].strip()
+                if not run_id or len(run_id) > 128:
+                    json_response(self, {"ok": False, "status": "invalid_request", "error": "A valid Quant Lab run ID is required."}, 400)
+                    return
+                json_response(self, QUANTLAB_AGENT.get_run(run_id))
+                return
             if path == "/api/auth/status":
                 self.auth_status()
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.0-PIPBOX-STYLE-WORKSPACE", "backend_version": "2.4.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.1-QUANTLAB-AI-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
@@ -697,7 +740,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V4.0-PIPBOX-STYLE-WORKSPACE-20261220")
+    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V4.1-QUANTLAB-AI-AGENT")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None
@@ -731,6 +774,7 @@ def main() -> None:
     print(f"Scanner project folder: {ROOT}")
     print(f"Scanner UI file: {INDEX} ({'FOUND' if INDEX.is_file() else 'MISSING'})")
     print("Market data: documented public Options WebSocket only")
+    print("Quant Lab AI: DeepSeek ReAct + Reflexion, Over/Under research-only")
     print("OAuth: same-tab redirect to Deriv, then return to this scanner")
     print("Public market scanning: enabled; account trading requires explicit in-page arming")
     print("Keep this black CMD window open while using the scanner.")
