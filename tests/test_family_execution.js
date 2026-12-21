@@ -174,7 +174,27 @@ assert.match(armDeskRows, /data-family-candidate-arm[\s\S]{0,220}\(!tradeBusy\?'
 assert.match(html, /function rankedFamilyStrategySignals\(/, 'independent strategy ranking must exist');
 assert.match(html, /rankedStrategySignalsCacheKey/, 'strategy cache must refresh when Bubble settings or live ticks change');
 assert.match(html, /function familyStrategyCandidateKey\(/, 'each strategy candidate must have its own ARM identity');
-assert.match(html, /<th>Strategy<\\/th>/, 'family calculations must display a separate strategy column');
+assert.ok(html.includes('<th>Strategy</th>'), 'family calculations must display a separate strategy column');
 assert.equal((html.match(/if\(matches\)cand\.push\(matches\);/g)||[]).length,1, 'Matches Mesh candidate must not be duplicated');
 
-console.log('PASS: independent family/strategy calculations, exact per-strategy ARM and MANUAL/AUTO execution, family-only routing, Bubble readiness, and Matches Mesh-only gates.');
+
+// Bubble and Matches are separate workspaces. Bubble AI lives inside AI page only.
+const familyIntro = section('<section id="familyIntro"', '<section id="matchesMeshPanel"');
+assert.doesNotMatch(familyIntro, /bubbleHeatmapPanel|bubbleStrategyCandidates/, 'Bubble UI must not be embedded inside Even/Odd or Over/Under family pages');
+const aiPage = section('<section class="panel section" id="aiPage"', '<section class="panel section" id="quantLabPage"');
+assert.match(aiPage, /id="bubbleHeatmapPanel"/, 'Bubble AI workspace must live inside the AI page');
+assert.match(aiPage, /id="bubbleFamilySelect"/, 'AI Bubble workspace must select its EO or OU contract family');
+assert.match(aiPage, /id="aiTradeTable"/, 'AI Bubble workspace must share the AI strategy execution table');
+const bubbleUi = section('function renderBubbleStrategy()', 'function signalForFamily(');
+assert.match(bubbleUi, /route!=='ai'/, 'Bubble visualization must render only on the AI route');
+assert.match(bubbleUi, /armAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble ARM must use the AI page candidate ARM handler');
+assert.match(bubbleUi, /tradeAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble TRADE must use the AI page trade handler');
+assert.match(bubbleUi, /accountMatches/, 'Bubble TRADE must require the selected and armed AI account');
+const familyRendererCode = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
+assert.match(familyRendererCode, /String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'EO and OU family desks must show their native strategies, not Bubble');
+const aiRanking = section('function renderAIPage()', 'function renderQuantLab()');
+assert.match(aiRanking, /rankedFamilyStrategySignals\(/, 'AI overview must show each strategy separately, including Bubble');
+const routeCode = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
+assert.match(routeCode, /bubbleManualArmedKey&&route!=='ai'/, 'Bubble candidate arm must persist while staying on AI page and clear when leaving');
+
+console.log('PASS: native family strategy separation, AI-only Bubble workspace, exact strategy ARM/MANUAL/AUTO execution, and Matches Mesh-only page.');
