@@ -101,7 +101,7 @@ assert.match(route, /activateFamilyDeskProfile\(route\)/, 'opening a family page
 assert.match(route, /saveFamilyDeskProfile\(activeFamilyDeskProfile\)/, 'leaving a family page must save its own settings');
 assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear candidate ARM');
 
-const settlement = section('function handleContractUpdate(c){', 'function apiError(payload){');
+const settlement = section('function handleContractUpdate(c){', 'function contractFromSignal(signal){');
 assert.match(settlement, /settledFamily=String\(contractRecord\?\.signal\?\.family\|\|''\)/, 'settlement must identify the family that originated the contract');
 assert.match(settlement, /sameProgressionFamily=!settledFamily\|\|!activeFamilyDeskProfile\|\|settledFamily===activeFamilyDeskProfile/, 'a pending trade from another family must not change the active family Martingale');
 assert.match(settlement, /if\(sameProgression&&martingaleEnabled\(\)\)/, 'Martingale increases must be limited to the originating/current family');
