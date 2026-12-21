@@ -76,6 +76,6 @@ const quantSweepUi = section('function renderQuantLabAgentResult(result){', 'asy
 assert.match(quantSweepUi, /timeframe_results/, 'Quant Lab report must render the backend per-timeframe calculations');
 for (const timeframe of ['1m','5m','15m']) assert.match(quantSweepUi, new RegExp(timeframe), 'Quant Lab report must show separate '+timeframe+' results');
 assert.match(html, /quantAgentEnabled=true;quantAgentArmedCandidate=''/, 'Quant Lab calculations must be enabled by default in the initial state');
-assert.match(quantLab, /60, 120 and 300 tick windows/, 'Quant Lab must display the independent tick-window analysis rule');
+assert.match(quantSweepUi, /60, 120 and 300 tick windows/, 'Quant Lab must display the independent tick-window analysis rule');
 
 console.log('PASS: separate Matches Mesh and AI Bubble pages, on-page Deriv account controls, manual execute, one-family AUTO, and isolated Quant Lab timeframes/manual account ARM.');
