@@ -34,8 +34,10 @@ assert.match(renderer, /TRADE NOW/, 'table must render a real trade action');
 assert.match(renderer, /familyAutoActive===family/, 'table must show its own family AUTO state');
 
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
-assert.match(auto, /familyAutoActive!==activeRoute/, 'AUTO execution must be blocked unless this exact family was explicitly armed');
-assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'AUTO execution must be limited to the four family routes');
+assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family-page AUTO must require its exact active family latch');
+assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI-page AUTO must require its separate AI family latch');
+assert.match(auto, /if\(!aiActive&&!familyActive\)return/, 'AUTO execution must remain blocked unless one page-specific family is armed');
+assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family-page AUTO must be limited to the four family routes');
 
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /familyAutoActive!==route/, 'leaving a family page must stop its AUTO latch');
