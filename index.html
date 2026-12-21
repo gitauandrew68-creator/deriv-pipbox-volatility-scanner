@@ -139,24 +139,7 @@
     <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
     <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
     <div id="familyStrategyLogic" class="family-strategy-logic" aria-live="polite"></div>
-    <section id="bubbleHeatmapPanel" class="family-strategy-card section" data-page-view="EO,OU" style="margin-top:14px">
-      <div class="rowhead"><h3 id="bubbleHeatmapHeading" style="font-size:15px;margin:0">Bubble Heatmap Strategy</h3><span id="bubbleHeatmapState" class="route-badge">WAITING FOR DATA</span></div>
-      <p class="smallmuted">Independent rolling digit-frequency strategy. Each circle is a real percentage-sized bubble: bubble area follows the digit's observed share of the selected lookback, so larger and smaller frequencies are visually distinct. Even/Odd scores parity; Over/Under scores digits above or below the selected barrier. This strategy is separate from the native transition and cascade engines.</p>
-      <div class="pip-setting-grid" style="margin-top:10px">
-        <label class="pip-field">Market<select id="bubbleMarketSelect"><option value="">Waiting for live markets…</option></select></label>
-        <label class="pip-field">Lookback<select id="bubbleLookback"><option value="50">50 digits</option><option value="100" selected>100 digits</option><option value="200">200 digits</option><option value="300">300 digits</option></select></label>
-        <label class="pip-field">Minimum edge (%)<input id="bubbleMinEdge" type="number" min="1" max="25" step="1" value="10"></label>
-        <label class="pip-field" id="bubbleBarrierField">Over/Under barrier<select id="bubbleBarrier"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label>
-      </div>
-      <div id="bubbleHeatmapSummary" class="smallmuted" style="margin:10px 0">Waiting for enough digits to calculate the heatmap.</div>
-      <div id="bubbleHeatmapDigits" class="bubble-digits-grid"></div>
-      <div id="bubbleHeatmapStats" class="pip-kpis" style="margin-top:12px"></div>
-      <div class="family-strategy-card" style="margin-top:12px">
-        <h3>Bubble strategy candidates · selected market</h3>
-        <p class="smallmuted">ARM selects a Bubble candidate for manual review only. TRADE remains locked until the candidate is still strong, the tick is fresh, this family desk has an armed Deriv account, and all existing Deriv/risk checks pass. AUTO can consider a Bubble candidate through this family’s own 75+ ranking.</p>
-        <div id="bubbleStrategyCandidates" class="tablewrap"></div>
-      </div>
-    </section>
+
     <section id="familyTradeDeskRF" class="section family-trade-desk" data-page-view="RF"></section>
     <section id="familyTradeDeskEO" class="section family-trade-desk" data-page-view="EO"></section>
     <section id="familyTradeDeskOU" class="section family-trade-desk" data-page-view="OU"></section>
@@ -302,6 +285,25 @@
         <span id="aiAutoState" class="route-badge">AI AUTO OFF</span>
       </div>
       <div id="aiTradeTable" class="tablewrap"><div class="smallmuted" style="padding:12px">Start Scan to build AI family candidates.</div></div>
+    <section id="bubbleHeatmapPanel" class="panel section" style="margin-top:14px">
+      <div class="rowhead"><h2 id="bubbleHeatmapHeading" style="font-size:18px;margin:0">Bubble Heatmap AI Strategy</h2><span id="bubbleHeatmapState" class="route-badge">WAITING FOR DATA</span></div>
+      <p class="smallmuted">Independent rolling digit-frequency strategy. Each circle is a real percentage-sized bubble: bubble area follows the digit's observed share of the selected lookback, so larger and smaller frequencies are visually distinct. Even/Odd scores parity; Over/Under scores digits above or below the selected barrier. This strategy is separate from the native transition and cascade engines.</p>
+      <div class="pip-setting-grid" style="margin-top:10px">
+        <label class="pip-field">Bubble family<select id="bubbleFamilySelect"><option value="EO">Even / Odd</option><option value="OU">Over / Under</option></select></label>
+        <label class="pip-field">Market<select id="bubbleMarketSelect"><option value="">Waiting for live markets…</option></select></label>
+        <label class="pip-field">Lookback<select id="bubbleLookback"><option value="50">50 digits</option><option value="100" selected>100 digits</option><option value="200">200 digits</option><option value="300">300 digits</option></select></label>
+        <label class="pip-field">Minimum edge (%)<input id="bubbleMinEdge" type="number" min="1" max="25" step="1" value="10"></label>
+        <label class="pip-field" id="bubbleBarrierField">Over/Under barrier<select id="bubbleBarrier"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label>
+      </div>
+      <div id="bubbleHeatmapSummary" class="smallmuted" style="margin:10px 0">Waiting for enough digits to calculate the heatmap.</div>
+      <div id="bubbleHeatmapDigits" class="bubble-digits-grid"></div>
+      <div id="bubbleHeatmapStats" class="pip-kpis" style="margin-top:12px"></div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <h3>Bubble strategy candidates · selected market</h3>
+        <p class="smallmuted">ARM selects a Bubble candidate for manual review only. TRADE remains locked until the candidate is still strong, the tick is fresh, this family desk has an armed Deriv account, and all existing Deriv/risk checks pass. AUTO can consider a Bubble candidate through this family’s own 75+ ranking.</p>
+        <div id="bubbleStrategyCandidates" class="tablewrap"></div>
+      </div>
+    </section>
       <div id="aiTradeHistory" class="tablewrap" style="margin-top:10px"></div>
       <div id="aiExecutionError" class="notice hidden" style="margin-top:10px"></div>
     </div>
@@ -978,8 +980,8 @@ function bubbleDiameterFromShare(share,maxShare){
 function renderBubbleStrategy(){
   const panel=$('bubbleHeatmapPanel');
   if(!panel)return;
-  const route=currentPageRoute(),family=route==='EO'?'EO':route==='OU'?'OU':null;
-  if(!family)return;
+  const route=currentPageRoute(),family=route==='ai'?($('bubbleFamilySelect')?.value||'EO'):null;
+  if(route!=='ai'||!['EO','OU'].includes(family))return;
   const select=$('bubbleMarketSelect'),previous=select.value;
   const rows=[...markets.values()].sort((a,b)=>Number(Boolean(b.liveTickSeen))-Number(Boolean(a.liveTickSeen))||
     Number(Boolean(b.connected))-Number(Boolean(a.connected))||String(a.name).localeCompare(String(b.name)));
@@ -1021,14 +1023,18 @@ function renderBubbleStrategy(){
     $('bubbleStrategyCandidates').innerHTML='<div class="smallmuted" style="padding:10px">Waiting for the full '+settings.lookback+'-digit window. Current observations are displayed above but are not eligible as a Bubble signal.</div>';
     return;
   }
-  const now=Date.now(),manual=$('executionStyle')?.value==='manual';
+  const now=Date.now(),executionStyle=$('aiExecutionStyle')?.value==='auto'?'auto':'manual',manual=executionStyle==='manual';
+  const account=selectedTradeAccount(),aiMode=$('aiTradeMode')?.value||'demo';
+  const aiAccountId=$('aiTradeAccount')?.value||'';
+  const accountMatches=Boolean(tradeArmed&&account&&String(account.account_id)===String(aiAccountId)&&tradeMode()===aiMode&&$('executionStyle')?.value===executionStyle);
   const tableRows=candidates.map(candidate=>{
     const key=m.symbol+'|'+family+'|'+candidate.pick,armed=bubbleManualArmedKey===key;
+    const aiArmed=aiManualArmedKey===aiCandidateKey(m.symbol,family,candidate.pick,'BUBBLE');
     const expiry=family==='OU'?(bubbleOuArmExpiry.get(m.symbol+'|'+candidate.pick)||0):Infinity;
     const ouReady=family!=='OU'||expiry>now;
     const canArm=candidate.eligible&&candidate.score>=75&&fresh&&ouReady&&!tradeBusy;
-    const canTrade=armed&&canArm&&manual&&tradeArmed;
-    const state=!candidate.eligible?'BUBBLE GATE BLOCKED':candidate.score<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouReady?'WAITING FOR 10s BUBBLE ARM':armed?(manual&&tradeArmed?'ARMED · MANUAL READY':'SELECT MANUAL + ARM ACCOUNT'):'STRONG · READY TO ARM';
+    const canTrade=armed&&aiArmed&&canArm&&manual&&accountMatches&&!tradeBusy;
+    const state=!candidate.eligible?'BUBBLE GATE BLOCKED':candidate.score<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouReady?'WAITING FOR 10s BUBBLE ARM':!accountMatches?'ARM AI ACCOUNT':!manual?'SELECT MANUAL EXECUTION':armed&&aiArmed?'ARMED · AI MANUAL READY':'STRONG · READY TO ARM';
     const armButton=armed
       ?'<button type="button" class="btn" data-bubble-disarm="1">DISARM</button>'
       :'<button type="button" class="btn" data-bubble-arm="1" data-pick="'+esc(candidate.pick)+'" '+(canArm?'':'disabled')+'>ARM</button>';
@@ -1040,44 +1046,25 @@ function renderBubbleStrategy(){
   $('bubbleStrategyCandidates').querySelectorAll('[data-bubble-trade]').forEach(button=>button.addEventListener('click',()=>tradeBubbleCandidate(m.symbol,family,button.dataset.pick)));
 }
 function armBubbleCandidate(symbol,family,pick){
-  if(currentPageRoute()!==family){showTradeError('Open the matching Even/Odd or Over/Under page before arming this Bubble candidate.');return;}
-  const market=markets.get(symbol),candidate=market?bubbleCandidateForMarket(market,family,pick):null;
-  if(!candidate?.eligible||candidate.score<75){showTradeError('Bubble candidate no longer passes its full-window edge gate and 75-point trade floor.');return;}
-  if(!bubbleTickIsFresh(market)){showTradeError('Bubble candidate is not based on a fresh live market tick.');return;}
-  if(family==='OU'&&(bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now()){showTradeError('Wait for the Bubble Over/Under 10-second arm on a new qualifying tick.');return;}
-  bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
-  $('bubbleHeatmapSummary').textContent='MANUAL REVIEW SELECTED · '+market.name+' · '+pick+'. This does not arm the Deriv account or place an order.';
-  renderBubbleStrategy();
-}
-function disarmBubbleCandidate(){bubbleManualArmedKey='';renderBubbleStrategy();}
-async function tradeBubbleCandidate(symbol,family,pick){
-  const key=symbol+'|'+family+'|'+pick;
-  try{
-    if(currentPageRoute()!==family)throw new Error('Open the matching family page before trading this Bubble candidate.');
-    if(bubbleManualArmedKey!==key)throw new Error('Arm this Bubble candidate manually in the Bubble table first.');
-    syncFamilyDeskToGlobals(family);
-    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in this family Trade Desk first.');
-    if(!tradeArmed)throw new Error('Deriv account execution is disarmed. Arm the account from this family Trade Desk first.');
-    if(tradeBusy)throw new Error('An order request is already in progress.');
-    const market=markets.get(symbol),candidate=market?bubbleCandidateForMarket(market,family,pick):null;
-    if(!candidate?.eligible||candidate.score<75)throw new Error('Bubble candidate changed or no longer passes the 75-point trade floor.');
-    if(!bubbleTickIsFresh(market))throw new Error('The Bubble market tick is stale. Wait for a fresh live tick.');
-    if(family==='OU'&&(bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now())throw new Error('Bubble Over/Under 10-second arm expired. Wait for a new qualifying tick.');
-    const tickIndex=market.prices.length-1,epoch=market.raw?.at(-1)?.t??null;
-    const signal={...candidate,symbol:market.symbol,market:market.name,eligible:true,tickIndex,_signalTickIndex:tickIndex,_signalTickEpoch:epoch};
-    $('tradeError')?.classList.add('hidden');
-    setTradeStatus('Bubble candidate rechecked. Opening the existing MANUAL Deriv proposal and confirmation flow…');
-    await executeSignal(signal,'manual');
-    bubbleManualArmedKey='';
-    log('Bubble manual trade flow completed: '+market.name+' · '+pick+'.');
-  }catch(error){
-    showTradeError(error.message||String(error));
-    setTradeStatus('Bubble trade not completed: '+(error.message||String(error)));
-    log('Bubble trade blocked or failed: '+(error.message||String(error)));
+  if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to arm a Bubble strategy candidate.');return;}
+  if($('aiTradeFamily')?.value!==family){
+    $('aiTradeFamily').value=family;
+    renderAIExecutionControls();renderAITradeTable();
   }
+  armAICandidate(symbol,family,pick,'BUBBLE');
   renderBubbleStrategy();
 }
-
+function disarmBubbleCandidate(){
+  bubbleManualArmedKey='';
+  if(aiManualArmedKey.endsWith('|BUBBLE'))aiManualArmedKey='';
+  renderAITradeTable();renderBubbleStrategy();
+}
+async function tradeBubbleCandidate(symbol,family,pick){
+  if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to trade a Bubble candidate.');return;}
+  if($('aiTradeFamily')?.value!==family)$('aiTradeFamily').value=family;
+  await tradeAICandidate(symbol,family,pick,'BUBBLE');
+  renderBubbleStrategy();
+}
 function signalForFamily(m,family){
   const a=m.prices, ds=m.digits.filter(Number.isInteger);
   if(a.length<MIN_TICKS||ds.length<MIN_TICKS)return {pick:'NO EDGE',family,score:0,quality:'BUILDING',horizon:0,reasons:['Collecting sufficient tick history.'],eligible:false};
@@ -1881,7 +1868,7 @@ function renderAIExecutionControls(){
   const armed=Boolean(tradeArmed&&authorized&&account&&globalAccount?.account_id===account.account_id&&tradeMode()===mode&&styleMatches);
   $('aiExecutionBadge').textContent=armed?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED';
   $('aiExecutionBadge').className='route-badge'+(armed?' good':'');
-  $('aiArmAccountBtn').disabled=tradeBusy||!authorized||!account||!running;
+  $('aiArmAccountBtn').disabled=tradeBusy||!authorized||!account;
   $('aiDisarmAccountBtn').disabled=!tradeArmed;
   $('aiArmAutoBtn').disabled=!armed||styleSelect.value!=='auto'||!running||!['RF','EO','OU','MT'].includes($('aiTradeFamily')?.value);
   $('aiStopAutoBtn').disabled=!aiAutoFamily;
@@ -2353,7 +2340,7 @@ function renderAll(){
   if(marketPages.includes(route))renderMesh();
   renderFamilyCalculations();
   if(route==='MT')renderMatchesMeshOnly();
-  if(route==='EO'||route==='OU')renderBubbleStrategy();
+  if(route==='ai')renderBubbleStrategy();
   if(route==='touch')renderTouchPage();
   if(route==='threads')renderThreadsPage();
   if(route==='ai')renderAIPage();
