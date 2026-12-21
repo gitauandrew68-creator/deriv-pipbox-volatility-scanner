@@ -468,6 +468,8 @@ let ouArmExpiry=new Map(), bubbleOuArmExpiry=new Map(), ouLastQueuedTick=new Map
 let bubbleManualArmedKey='';
 let familyAutoActive='';
 let familyManualArmedKey='';
+let familyDeskProfiles={};
+let activeFamilyDeskProfile='';
 let aiAutoFamily='';
 let aiManualArmedKey='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
@@ -1576,12 +1578,13 @@ function stopFamilyAuto(family){
 }
 
 const FAMILY_DESK_CODES=['RF','EO','OU','MT'];
+const FAMILY_DESK_PROFILES_KEY='pipbox.familyDeskProfiles.v1';
 const FAMILY_DESK_RISK_IDS=['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundPct','tradeMartingale','tradeMartingaleMult','tradeMartingaleMaxSteps','tradeMaxOrders','tradeMaxOpen','tradeLossLimit','tradeLossStreak'];
 function familyDeskTemplate(family){
  const p=family.toLowerCase(),title=familyName(family);
  return [
  '<div class="rowhead"><h3 style="font-size:15px;margin:0">'+esc(title)+' · Trade Desk</h3><span id="'+p+'DeskAccountState" class="route-badge">ACCOUNT DISARMED</span></div>',
- '<p class="smallmuted">Dedicated '+esc(title)+' execution table and controls. Connect/choose the account here, arm it here, ARM a candidate row, then TRADE NOW. AUTO is restricted to this family and stops when you leave this page. Risk/account connection is shared with the scanner; strategy candidates remain family-specific.</p>',
+ '<p class="smallmuted">Dedicated '+esc(title)+' execution table and controls. This family keeps its own account mode, account choice, execution style, stake, compounding and Martingale settings. ARM a candidate row, then TRADE NOW; AUTO is restricted to this family and stops when you leave this page. OAuth authorization, open-contract capacity and account-session safety counters remain shared.</p>',
  '<div class="family-desk-actions"><button type="button" class="btn" data-family-action="connect">CONNECT / SWITCH DERIV</button><button type="button" class="btn good" data-family-action="arm-account">ARM ACCOUNT</button><button type="button" class="btn danger" data-family-action="disarm">DISARM ACCOUNT</button><button type="button" class="btn primary" data-family-action="arm-auto">ARM AUTO FOR '+esc(title.toUpperCase())+'</button><button type="button" class="btn danger" data-family-action="stop-auto" disabled>STOP '+esc(title.toUpperCase())+' AUTO</button><span id="'+p+'DeskAutoState" class="route-badge">FAMILY AUTO OFF</span></div>',
  '<details open><summary>Trade settings · '+esc(title)+'</summary><div class="tradegrid">',
  '<label class="tradefield">Account type<select class="select" data-family-setting="tradeMode"><option value="demo">DEMO · virtual funds</option><option value="real">REAL · real funds</option></select><small>REAL requires the exact confirmation phrase.</small></label>',
@@ -1607,6 +1610,7 @@ function familyDeskTemplate(family){
  ].join('');
 }
 function initFamilyTradeDesks(){
+ loadFamilyDeskProfiles();
  FAMILY_DESK_CODES.forEach(family=>{
   const host=$('familyTradeDesk'+family);
   if(!host||host.dataset.ready==='yes')return;
@@ -1640,59 +1644,145 @@ function clearFamilyDeskError(family){
 }
 function refreshFamilyDeskControls(){
  if(!$('tradeMode'))return;
+ let profilesChanged=false;
  FAMILY_DESK_CODES.forEach(family=>{
   const host=$('familyTradeDesk'+family);if(!host||host.dataset.ready!=='yes')return;
-  const p=family.toLowerCase(),mode=tradeMode(),globalAccount=selectedTradeAccount();
+  const p=family.toLowerCase(),profile=familyDeskProfiles[family]||familyDeskDefaultProfile();
+  familyDeskProfiles[family]=profile;
+  const mode=profile.tradeMode==='real'?'real':'demo';
   const modeSelect=host.querySelector('[data-family-setting="tradeMode"]');
   const accountSelect=host.querySelector('[data-family-setting="tradeAccount"]');
   const styleSelect=host.querySelector('[data-family-setting="executionStyle"]');
   if(modeSelect&&document.activeElement!==modeSelect)modeSelect.value=mode;
-  if(styleSelect&&document.activeElement!==styleSelect)styleSelect.value=$('executionStyle').value;
+  if(styleSelect&&document.activeElement!==styleSelect)styleSelect.value=profile.executionStyle;
   if(accountSelect&&document.activeElement!==accountSelect){
    const old=accountSelect.value,rows=tradeAccounts.filter(account=>String(account.account_type||'').toLowerCase()===mode&&account.account_id);
    accountSelect.innerHTML='';
-   if(!rows.length){const option=document.createElement('option');option.value='';option.textContent=tradeAccounts.length?'No '+mode.toUpperCase()+' Options account returned':'Connect Deriv first';accountSelect.appendChild(option);accountSelect.disabled=true;}
-   else{
+   if(!rows.length){
+    const option=document.createElement('option');option.value='';
+    option.textContent=tradeAccounts.length?'No '+mode.toUpperCase()+' Options account returned':'Connect Deriv first';
+    accountSelect.appendChild(option);accountSelect.disabled=true;
+   }else{
     rows.forEach(account=>{const option=document.createElement('option');option.value=String(account.account_id);option.textContent=(account.loginid||account.account_id)+' · '+formatAccountBalance(account)+' · '+String(account.currency||'USD').toUpperCase();accountSelect.appendChild(option);});
     accountSelect.disabled=false;
-    accountSelect.value=globalAccount&&rows.some(account=>String(account.account_id)===String(globalAccount.account_id))?String(globalAccount.account_id):(rows.some(account=>String(account.account_id)===old)?old:String(rows[0].account_id));
+    const preferred=String(profile.tradeAccount||'');
+    accountSelect.value=rows.some(account=>String(account.account_id)===preferred)?preferred:
+      (rows.some(account=>String(account.account_id)===old)?old:String(rows[0].account_id));
    }
+   const selected=String(accountSelect.value||'');
+   if(selected!==String(profile.tradeAccount||'')){profile.tradeAccount=selected;profilesChanged=true;}
   }
-  FAMILY_DESK_RISK_IDS.forEach(id=>{const control=host.querySelector('[data-family-setting="'+id+'"]');if(control&&$(id)&&document.activeElement!==control)control.value=$(id).value;});
+  FAMILY_DESK_RISK_IDS.forEach(id=>{
+   const control=host.querySelector('[data-family-setting="'+id+'"]');
+   if(control&&document.activeElement!==control)control.value=String(profile[id]??'');
+  });
   const phrase=host.querySelector('[data-family-setting="realPhrase"]');
-  if(phrase&&document.activeElement!==phrase)phrase.value=$('realPhrase')?.value||'';
+  if(phrase&&document.activeElement!==phrase)phrase.value=profile.realPhrase||'';
   const phraseLabel=phrase?.closest('label');if(phraseLabel)phraseLabel.classList.toggle('hidden',mode!=='real');
   const account=tradeAccounts.find(item=>String(item.account_id)===String(accountSelect?.value||'')&&String(item.account_type||'').toLowerCase()===mode);
   const authorized=$('authBadge')?.textContent==='DERIV: AUTHORIZED';
-  const accountMatches=Boolean(account&&globalAccount&&String(account.account_id)===String(globalAccount.account_id));
+  const globalAccount=selectedTradeAccount();
+  const active=activeFamilyDeskProfile===family;
+  const accountMatches=Boolean(active&&account&&globalAccount&&String(account.account_id)===String(globalAccount.account_id)&&tradeMode()===mode);
   const armed=Boolean(tradeArmed&&authorized&&accountMatches),auto=familyAutoActive===family;
   const state=$(p+'DeskAccountState'),autoState=$(p+'DeskAutoState'),status=$(p+'DeskStatus');
   if(state){state.textContent=armed?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED';state.className='route-badge'+(armed?' good':'');}
   if(autoState){autoState.textContent=auto?'AUTO ON · '+family:'FAMILY AUTO OFF';autoState.className='route-badge'+(auto?' good':'');}
-  if(status)status.textContent=!authorized?'Connect Deriv with OAuth, then select an authorized account here.':!account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+$('executionStyle').value.toUpperCase()+(auto?' · '+family+' AUTO active':'')+'.':'Selected '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+'. Press ARM ACCOUNT here; no Bots-page navigation is required.';
+  if(status)status.textContent=!active?'Saved '+familyName(family)+' profile · activate this family page to use its settings.':!authorized?'Connect Deriv with OAuth, then select an authorized account here.':!account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+profile.executionStyle.toUpperCase()+(auto?' · '+family+' AUTO active':'')+'.':'Selected '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+'. Press ARM ACCOUNT here; no Bots-page navigation is required.';
   const armButton=host.querySelector('[data-family-action="arm-account"]'),autoButton=host.querySelector('[data-family-action="arm-auto"]'),stopButton=host.querySelector('[data-family-action="stop-auto"]');
-  if(armButton)armButton.disabled=tradeBusy||!running||!authorized||!account;
-  if(autoButton)autoButton.disabled=tradeBusy||!running||!authorized||!account||$('executionStyle').value!=='auto'||auto;
+  if(armButton)armButton.disabled=!active||tradeBusy||!running||!authorized||!account;
+  if(autoButton)autoButton.disabled=!active||tradeBusy||!running||!authorized||!account||profile.executionStyle!=='auto'||auto;
   if(stopButton)stopButton.disabled=!auto;
  });
+ if(profilesChanged)persistFamilyDeskProfiles();
+}
+function familyDeskDefaultProfile(){
+ const profile={
+  tradeMode:typeof tradeMode==='function'?tradeMode():'demo',
+  tradeAccount:String($('tradeAccount')?.value||''),
+  executionStyle:$('executionStyle')?.value==='auto'?'auto':'manual',
+  realPhrase:String($('realPhrase')?.value||'')
+ };
+ FAMILY_DESK_RISK_IDS.forEach(id=>{profile[id]=String($(id)?.value??'');});
+ return profile;
+}
+function normalizeFamilyDeskProfile(raw,defaults=familyDeskDefaultProfile()){
+ const profile={...defaults,...(raw&&typeof raw==='object'?raw:{})};
+ profile.tradeMode=profile.tradeMode==='real'?'real':'demo';
+ profile.executionStyle=profile.executionStyle==='auto'?'auto':'manual';
+ profile.tradeAccount=String(profile.tradeAccount||'');
+ profile.realPhrase=String(profile.realPhrase||'');
+ FAMILY_DESK_RISK_IDS.forEach(id=>{profile[id]=String(profile[id]??defaults[id]??'');});
+ return profile;
+}
+function loadFamilyDeskProfiles(){
+ let stored={};
+ try{stored=JSON.parse(localStorage.getItem(FAMILY_DESK_PROFILES_KEY)||'{}')||{};}catch(error){log('Family trade profiles could not be read: '+error.message);}
+ const defaults=familyDeskDefaultProfile();
+ FAMILY_DESK_CODES.forEach(family=>{familyDeskProfiles[family]=normalizeFamilyDeskProfile(stored[family],defaults);});
+ persistFamilyDeskProfiles();
+}
+function persistFamilyDeskProfiles(){
+ try{localStorage.setItem(FAMILY_DESK_PROFILES_KEY,JSON.stringify(familyDeskProfiles));}
+ catch(error){log('Family trade profiles could not be saved in this browser: '+error.message);}
+}
+function saveFamilyDeskProfile(family){
+ const host=$('familyTradeDesk'+family);if(!host)return;
+ const profile={...(familyDeskProfiles[family]||familyDeskDefaultProfile())};
+ const get=name=>host.querySelector('[data-family-setting="'+name+'"]')?.value;
+ for(const name of ['tradeMode','tradeAccount','executionStyle','realPhrase',...FAMILY_DESK_RISK_IDS]){
+  const value=get(name);if(value!==undefined)profile[name]=String(value);
+ }
+ familyDeskProfiles[family]=normalizeFamilyDeskProfile(profile);
+ persistFamilyDeskProfiles();
+}
+function applyFamilyDeskProfile(family){
+ const host=$('familyTradeDesk'+family);if(!host)throw new Error('The '+familyName(family)+' Trade Desk is not ready.');
+ const profile=normalizeFamilyDeskProfile(familyDeskProfiles[family]);
+ const previousFamily=activeFamilyDeskProfile;
+ const oldMode=tradeMode(),oldAccount=String(selectedTradeAccount()?.account_id||$('tradeAccount')?.value||''),oldStyle=$('executionStyle').value;
+ const oldRisk=FAMILY_DESK_RISK_IDS.map(id=>String($(id)?.value??''));
+ const switching=previousFamily!==family;
+ const accountOrModeChanged=oldMode!==profile.tradeMode||oldAccount!==String(profile.tradeAccount||'');
+ const settingsChanged=oldStyle!==profile.executionStyle||FAMILY_DESK_RISK_IDS.some((id,index)=>oldRisk[index]!==String(profile[id]))||String($('realPhrase')?.value||'')!==profile.realPhrase;
+ if(tradeArmed&&(switching||accountOrModeChanged||settingsChanged)){
+  disarmTrading(switching?'Family changed to '+familyName(family)+'; press ARM ACCOUNT on this family desk before trading.':'Account or risk settings changed from the '+familyName(family)+' Trade Desk. Review settings and arm again.');
+ }
+ activeFamilyDeskProfile=family;
+ $('tradeMode').value=profile.tradeMode;
+ $('executionStyle').value=profile.executionStyle;
+ FAMILY_DESK_RISK_IDS.forEach(id=>{if($(id))$(id).value=profile[id];});
+ $('realPhrase').value=profile.realPhrase;
+ if($('realPhraseWrap'))$('realPhraseWrap').classList.toggle('hidden',profile.tradeMode!=='real');
+ renderTradeAccounts();
+ const accountRows=tradeAccounts.filter(row=>String(row.account_type||'').toLowerCase()===profile.tradeMode&&row.account_id);
+ let targetAccount=accountRows.find(row=>String(row.account_id)===String(profile.tradeAccount||''));
+ if(!targetAccount&&accountRows.length){
+  const deskAccount=host.querySelector('[data-family-setting="tradeAccount"]')?.value;
+  targetAccount=accountRows.find(row=>String(row.account_id)===String(deskAccount||''))||accountRows[0];
+ }
+ if(targetAccount){
+  $('tradeAccount').value=String(targetAccount.account_id);
+  profile.tradeAccount=String(targetAccount.account_id);
+ }else{
+  $('tradeAccount').value='';
+  profile.tradeAccount='';
+ }
+ familyDeskProfiles[family]=profile;
+ if(switching||accountOrModeChanged)resetStakeProgression(switching?'Family switched · Martingale progression reset so one family cannot inherit another family’s loss ladder.':'Family account changed; Martingale progression reset.');
+ persistFamilyDeskProfiles();
+ persistTradeRiskSettings();
+ syncRiskControls();updateTradeMetrics();refreshFamilyDeskControls();
+}
+function activateFamilyDeskProfile(family){
+ if(!FAMILY_DESK_CODES.includes(family))return;
+ if(activeFamilyDeskProfile&&activeFamilyDeskProfile!==family)saveFamilyDeskProfile(activeFamilyDeskProfile);
+ applyFamilyDeskProfile(family);
 }
 function syncFamilyDeskToGlobals(family){
  const host=$('familyTradeDesk'+family);if(!host)throw new Error('The '+familyName(family)+' Trade Desk is not ready.');
- const get=name=>host.querySelector('[data-family-setting="'+name+'"]')?.value;
- const nextMode=get('tradeMode')==='real'?'real':'demo',nextStyle=get('executionStyle')==='auto'?'auto':'manual',nextAccountId=String(get('tradeAccount')||'');
- const riskChanged=FAMILY_DESK_RISK_IDS.some(id=>String($(id)?.value)!==String(get(id)));
- const oldAccount=selectedTradeAccount(),accountChanged=tradeMode()!==nextMode||String(oldAccount?.account_id||'')!==nextAccountId,styleChanged=$('executionStyle').value!==nextStyle;
- if(tradeArmed&&(accountChanged||styleChanged||riskChanged))disarmTrading('Account or risk settings changed from the '+familyName(family)+' Trade Desk. Review settings and arm again.');
- $('tradeMode').value=nextMode;$('executionStyle').value=nextStyle;
- FAMILY_DESK_RISK_IDS.forEach(id=>{const value=get(id);if(value!==undefined&&$(id))$(id).value=value;});
- $('realPhrase').value=get('realPhrase')||'';
- if(nextMode==='real'&&$('realPhraseWrap'))$('realPhraseWrap').classList.remove('hidden');
- if(nextMode!=='real'&&$('realPhraseWrap'))$('realPhraseWrap').classList.add('hidden');
- renderTradeAccounts();
- const account=tradeAccounts.find(row=>String(row.account_id)===nextAccountId&&String(row.account_type||'').toLowerCase()===nextMode);
- if(account)$('tradeAccount').value=String(account.account_id);else if($('tradeAccount').options.length)$('tradeAccount').selectedIndex=0;
- if(accountChanged)resetStakeProgression('Family Trade Desk account changed; Martingale progression reset.');
- persistTradeRiskSettings();syncRiskControls();updateTradeMetrics();refreshFamilyDeskControls();
+ saveFamilyDeskProfile(family);
+ applyFamilyDeskProfile(family);
 }
 async function armFamilyAccount(family){
  try{clearFamilyDeskError(family);syncFamilyDeskToGlobals(family);await armTrading();if(!tradeArmed)throw new Error($('tradeError')?.textContent||'Account could not be armed. Check authorization, live scan, and selected account.');renderFamilyTradeDesks();}
@@ -3324,6 +3414,8 @@ function applyPageRoute(){
     aiAutoFamily='';
   }
   if(familyManualArmedKey&&familyManualArmedKey.split('|')[1]!==route)familyManualArmedKey='';
+  if(FAMILY_DESK_CODES.includes(route))activateFamilyDeskProfile(route);
+  else if(activeFamilyDeskProfile){saveFamilyDeskProfile(activeFamilyDeskProfile);activeFamilyDeskProfile='';}
   if(familyAutoActive&&familyAutoActive!==route){
     const previousFamily=familyAutoActive;
     familyAutoActive='';
