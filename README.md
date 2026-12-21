@@ -101,6 +101,14 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - The live market-data WebSocket and authenticated execution channel remain shared across pages. Navigation does not create additional market subscriptions or reset the current scanner session.
 - The backend /health build marker has been updated to V4.0. Confirm the newest Render deployment is live and /health returns V4.0-PIPBOX-STYLE-WORKSPACE before using the public site as the new workspace.
 
+## V4.4 — AI Digit Mesh and on-page execution desk
+
+- The AI page now renders the shared live Digit Transition Mesh as a complete 10 × 10 source-to-destination count/probability matrix, digit-frequency HOT/COLD bubbles, current-digit context, and five chronological 60-digit window summaries.
+- The AI execution desk has its own DEMO/REAL account selector, authorized account selector, MANUAL/AUTO style, Connect, ARM ACCOUNT and DISARM controls. These call the existing OAuth and Deriv execution functions in place; AI ARM and TRADE actions do not route the user to the Bots page.
+- The AI execution table is family-scoped (Rise/Fall, Even/Odd, Over/Under, or Matches). Manual trades require explicit row ARM, a family-qualified candidate with score at least 75, a fresh tick, the relevant Over/Under or Bubble arm, an authorized armed account, and final Deriv proposal confirmation.
+- AI AUTO must be explicitly armed for one selected family. It cannot mix family candidates and stops when the user leaves the AI page or disarms the account. Accepted AI orders are identified separately in AI execution history and reconciled with Deriv settlement.
+- The shared mesh is research context. It does not override or merge the four independent family strategy gates. The Quant Lab DeepSeek language-model research agent remains a separate Over/Under-only service and needs DEEPSEEK_API_KEY in Render Environment; the key must never be committed to the repository.
+
 ## V4.3 — Executable, isolated trade tables on all four family pages
 
 - Rise/Fall, Even/Odd, Over/Under, and Matches each have their own live execution table inside their dedicated family page. There is no longer a single Scanner-wide family selector in place of the family tables.
