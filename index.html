@@ -1511,7 +1511,7 @@ async function tradeFamilyCandidate(symbol,family,pick){
     syncFamilyDeskToGlobals(family);
     const candidateKey=symbol+'|'+family+'|'+pick;
     if(familyManualArmedKey!==candidateKey)throw new Error('Press ARM on this exact row in the '+familyName(family)+' Trade Table first.');
-    if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm execution in Bots.');
+    if(!tradeArmed)throw new Error('Execution is disarmed. ARM the selected Deriv account in this family Trade Desk first.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
     const live=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>row.m.symbol===symbol&&row.s.family===family&&row.s.pick===pick);
     if(!live)throw new Error('This candidate changed or no longer passes its family gate and 75-point trade floor. Wait for the next live refresh.');
@@ -1545,6 +1545,7 @@ async function tradeFamilyCandidate(symbol,family,pick){
     renderFamilyTradeDesks();
   }catch(error){
     showTradeError(error.message||String(error));
+    showFamilyDeskError(family,error.message||String(error));
     setTradeStatus('Family-table order not completed: '+(error.message||String(error)));
     log('Family-table trade blocked or failed: '+(error.message||String(error)));
     renderFamilyTradeDesks();
