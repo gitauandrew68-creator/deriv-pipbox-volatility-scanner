@@ -120,12 +120,15 @@ assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear ca
 const settlement = section('function handleContractUpdate(c){', 'function contractFromSignal(signal){');
 assert.match(settlement, /settledFamily=String\(contractRecord\?\.signal\?\.family\|\|''\)/, 'settlement must identify the family that originated the contract');
 assert.match(settlement, /sameProgressionFamily=!settledFamily\|\|!activeFamilyDeskProfile\|\|settledFamily===activeFamilyDeskProfile/, 'a pending trade from another family must not change the active family Martingale');
-assert.match(settlement, /if\(sameProgression&&martingaleEnabled\(\)\)/, 'Martingale increases must be limited to the originating/current family');
+assert.match(settlement, /sameProgressionStrategy=!settledProgressionOwner\|\|!activeProgressionStrategyKey\|\|settledProgressionOwner===activeProgressionStrategyKey/, 'a pending trade from another strategy must not change the active strategy Martingale');
+assert.match(settlement, /sameProgression=sameAccount&&sameProgressionFamily&&sameProgressionStrategy/, 'Martingale progression must be isolated to the exact family/strategy owner');
+assert.match(settlement, /if\(sameProgression&&martingaleEnabled\(\)\)/, 'Martingale increases must be limited to the originating/current family strategy');
 assert.match(settlement, /if\(sameProgression\)\{martingaleStep=0/, 'a delayed win must not reset another family Martingale progression');
 
 const execute = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(execute, /Family signal changed while the proposal was open/, 'manual order must revalidate every family immediately before BUY');
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
+assert.match(execute, /progressionOwner=mode\+':'+account\.account_id\+':'+signal\.family\+':'+String\(signal\.strategy\|\|'NATIVE'\)/, 'stake progression must reset when switching to another family strategy');
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
 
 
