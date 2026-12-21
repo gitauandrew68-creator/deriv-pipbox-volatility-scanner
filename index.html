@@ -1474,7 +1474,7 @@ async function tradeFamilyCandidate(symbol,family,pick){
   try{
     const route=currentPageRoute(),routeFamily=PAGE_INFO[route]?.filter;
     if(route!==family||routeFamily!==family)throw new Error('Open this family page to trade its candidates.');
-    if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm MANUAL execution in Bots.');
+    if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm execution in Bots.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
     const live=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>row.m.symbol===symbol&&row.s.family===family&&row.s.pick===pick);
     if(!live)throw new Error('This candidate changed or no longer passes its family gate and 75-point trade floor. Wait for the next live refresh.');
