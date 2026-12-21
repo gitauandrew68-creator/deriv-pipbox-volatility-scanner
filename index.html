@@ -1206,7 +1206,7 @@ function rankedFamilySignals({eligibleOnly=false,minScore=0}={}){
       const evaluated=signalForFamily(m,evaluationFamily);
       const candidates=evaluated.candidates||[];
       for(const family of families){
-        const familyRows=candidates.filter(c=>c.family===family);
+        const familyRows=candidates.filter(c=>c.family===family&&String(c.strategy||'NATIVE')==='NATIVE');
         if(!familyRows.length)continue;
         const qualified=familyRows.filter(c=>c.eligible);
         const best=(qualified.length?qualified:familyRows).sort((a,b)=>Number(b.score)-Number(a.score))[0];
