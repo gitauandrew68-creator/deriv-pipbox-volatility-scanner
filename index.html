@@ -1109,6 +1109,47 @@ function renderQuantLab(){
   }).join('');
   $('quantMatrix').innerHTML='<table class="quant-matrix">'+head+'<tbody>'+body+'</tbody></table>';
 }
+function quantAgentLiveCapture(){
+  return [...markets.values()].map(m=>{
+    const ticks=(m.liveRows||[]).map(row=>[Number(row.time),lastDigit(m,row.text)])
+      .filter(row=>Number.isFinite(row[0])&&row[0]>0&&Number.isInteger(row[1])&&row[1]>=0&&row[1]<=9)
+      .slice(-3600);
+    const span=ticks.length>1?Math.max(0,ticks.at(-1)[0]-ticks[0][0]):0;
+    return {symbol:m.symbol,ticks,liveMinutes:span/60};
+  }).filter(row=>row.ticks.length>=100);
+}
+function renderQuantLabAgentStatus(){
+  const panel=$('quantAiAgentPanel');if(!panel)return;
+  const capture=quantAgentLiveCapture();
+  const ready=capture.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length;
+  const maxMinutes=capture.length?Math.max(...capture.map(row=>row.liveMinutes)):0;
+  if($('quantAgentModel'))$('quantAgentModel').textContent=quantAgentConfigured?(quantAgentLastStatus?.model||'DeepSeek Flash'):'Not connected';
+  if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
+  if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(quantAgentLastStatus?.memory_count??0);
+  if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
+  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
+  if($('quantAgentStatusText')){
+    $('quantAgentStatusText').textContent=!quantAgentConfigured
+      ?'DeepSeek is not configured. The site owner must add DEEPSEEK_API_KEY in Render → Environment. The key is never entered in this page.'
+      :ready+' market(s) have at least 20 minutes of fresh live ticks. '+capture.length+' market(s) currently have at least 100 live digit ticks. '+(ready?'The AI research sweep can run.':'Keep Start Scan running; historical ticks do not count toward this 20-minute live-capture gate.');
+  }
+  if($('quantAgentRunBtn')){
+    $('quantAgentRunBtn').disabled=!quantAgentConfigured||!ready||quantAgentBusy;
+    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN OVER/UNDER AI RESEARCH';
+  }
+}
+async function loadQuantLabAgentStatus(){
+  try{
+    const response=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Could not read AI status.');
+    quantAgentLastStatus=data;quantAgentConfigured=Boolean(data.configured);quantAgentStatusChecked=true;
+  }catch(error){
+    quantAgentStatusChecked=true;quantAgentConfigured=false;
+    if($('quantAgentStatusText'))$('quantAgentStatusText').textContent='Could not read Quant Lab AI status: '+String(error.message||error);
+  }
+  renderQuantLabAgentStatus();
+}
 function renderTopBalance(){
   const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
   if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
