@@ -90,17 +90,15 @@
 .family-strategy-logic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .family-trade-desk{border:1px solid var(--line,#334155);border-radius:14px;padding:14px;background:var(--panel2,rgba(127,127,127,.06));min-width:0}.family-trade-desk .tradegrid{margin-top:10px}.family-trade-desk details{margin:10px 0;padding:10px;border:1px solid var(--line,#334155);border-radius:10px}.family-trade-desk summary{cursor:pointer;font-weight:800;font-size:12px}.family-desk-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.family-desk-status{font-size:12px;color:var(--muted,#aab4c2);margin:8px 0}.family-desk-table .btn{padding:7px 9px;font-size:10px}.family-desk-table td:last-child{white-space:nowrap}.family-desk-settings{margin-top:8}
 .family-strategy-card{border:1px solid var(--line,#334155);border-radius:12px;padding:12px;background:var(--panel2,rgba(127,127,127,.06));min-width:0}
-.bubble-digits-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
-.bubble-digit{min-width:0;border:1px solid #263b5a;border-radius:10px;padding:9px;background:#091525}
-.bubble-digit.hot{border-color:#c46c3d;background:linear-gradient(180deg,#3b211c,#0c1726)}
-.bubble-digit.cold{border-color:#3f6d9c;background:linear-gradient(180deg,#142a40,#0c1726)}
-.bubble-digit .bubble-label{font-size:10px;color:#9fb6d7;font-weight:800}
-.bubble-digit .bubble-count{font-size:20px;font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums}
-.bubble-digit .bubble-share{font-size:10px;color:var(--muted);margin-top:2px}
-.bubble-digit .bubble-bar{height:4px;background:#07111f;border-radius:6px;overflow:hidden;margin-top:7px}
-.bubble-digit .bubble-bar span{display:block;height:100%;background:#d78a50}
-.bubble-digit.cold .bubble-bar span{background:#68aaff}
-@media(max-width:520px){.bubble-digits-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.bubble-digit{padding:6px}.bubble-digit .bubble-count{font-size:16px}}
+.bubble-digits-grid{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:8px;min-height:150px;padding:12px;border:1px solid #1b2c46;border-radius:12px;background:radial-gradient(circle at 50% 0,#142944,#081525 72%)}
+.bubble-digit{--bubble-size:48px;flex:0 0 var(--bubble-size);width:var(--bubble-size);height:var(--bubble-size);min-width:var(--bubble-size);min-height:var(--bubble-size);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;border:1px solid #426182;border-radius:50%;padding:5px;background:radial-gradient(circle at 32% 24%,#31577a,#142a40 64%,#091525);box-shadow:inset 0 2px 12px #ffffff16,0 5px 14px #0006;transition:width .2s,height .2s,flex-basis .2s,transform .2s}
+.bubble-digit:hover{transform:translateY(-2px);z-index:1}
+.bubble-digit.hot{border-color:#e28b4f;background:radial-gradient(circle at 30% 22%,#a85d36,#49291f 66%,#1c1720);box-shadow:inset 0 2px 14px #ffd2a12c,0 5px 16px #0007}
+.bubble-digit.cold{border-color:#68aaff;background:radial-gradient(circle at 30% 22%,#4c83b8,#1b3858 66%,#0b1728)}
+.bubble-digit .bubble-label{font-size:clamp(8px,1.1vw,11px);color:#e7f1ff;font-weight:900;letter-spacing:.2px;white-space:nowrap}
+.bubble-digit .bubble-count{font-size:clamp(13px,2vw,21px);font-weight:950;line-height:1.05;font-variant-numeric:tabular-nums}
+.bubble-digit .bubble-share{font-size:clamp(8px,1vw,10px);color:#d2e1f3;line-height:1.1;white-space:nowrap}
+@media(max-width:520px){.bubble-digits-grid{gap:7px;padding:8px}.bubble-digit{padding:4px}.bubble-digit .bubble-label{font-size:8px}.bubble-digit .bubble-count{font-size:14px}.bubble-digit .bubble-share{font-size:8px}}
 .family-strategy-card h3{font-size:14px;margin:0 0 8px}
 .family-strategy-card p,.family-strategy-card li{font-size:12px;line-height:1.5;color:var(--muted,#aab4c2)}
 .family-strategy-card ul{margin:6px 0 0;padding-left:18px}
@@ -143,7 +141,7 @@
     <div id="familyStrategyLogic" class="family-strategy-logic" aria-live="polite"></div>
     <section id="bubbleHeatmapPanel" class="family-strategy-card section" data-page-view="EO,OU" style="margin-top:14px">
       <div class="rowhead"><h3 id="bubbleHeatmapHeading" style="font-size:15px;margin:0">Bubble Heatmap Strategy</h3><span id="bubbleHeatmapState" class="route-badge">WAITING FOR DATA</span></div>
-      <p class="smallmuted">Independent rolling digit-frequency strategy. HOT/COLD bubbles show the observed digit distribution. Even/Odd scores parity; Over/Under scores digits above or below the selected barrier. This strategy is separate from the native transition and cascade engines.</p>
+      <p class="smallmuted">Independent rolling digit-frequency strategy. Each circle is a real percentage-sized bubble: bubble area follows the digit's observed share of the selected lookback, so larger and smaller frequencies are visually distinct. Even/Odd scores parity; Over/Under scores digits above or below the selected barrier. This strategy is separate from the native transition and cascade engines.</p>
       <div class="pip-setting-grid" style="margin-top:10px">
         <label class="pip-field">Market<select id="bubbleMarketSelect"><option value="">Waiting for live markets…</option></select></label>
         <label class="pip-field">Lookback<select id="bubbleLookback"><option value="50">50 digits</option><option value="100" selected>100 digits</option><option value="200">200 digits</option><option value="300">300 digits</option></select></label>
@@ -1082,6 +1080,11 @@ function updateBubbleOverUnderArm(m){
     }
   }
 }
+function bubbleDiameterFromShare(share,maxShare){
+  const ratio=Number(maxShare)>0?clamp(Number(share)/Number(maxShare),0,1):0;
+  // Bubble area, rather than diameter, tracks the observed percentage.
+  return Math.round(ratio>0?Math.max(34,112*Math.sqrt(ratio)):30);
+}
 function renderBubbleStrategy(){
   const panel=$('bubbleHeatmapPanel');
   if(!panel)return;
@@ -1106,15 +1109,19 @@ function renderBubbleStrategy(){
   const candidates=bubbleFamilyCandidates(m,family,settings),fresh=bubbleTickIsFresh(m);
   $('bubbleHeatmapState').textContent=!stats.ready?'BUILDING '+stats.n+'/'+settings.lookback:fresh?'LIVE · WINDOW READY':'WINDOW READY · WAITING LIVE TICK';
   $('bubbleHeatmapSummary').textContent=m.name+' · '+stats.n+'/'+settings.lookback+' valid digits · '+stats.hot.length+' HOT leader(s) · '+stats.cold.length+' COLD leader(s) · market-local data.';
-  const max=Math.max(1,...stats.counts);
-  $('bubbleHeatmapDigits').innerHTML=Array.from({length:10},(_,digit)=>{
+  const maxShare=stats.n?Math.max(0,...stats.counts.map(count=>count/stats.n*100)):0;
+  const bubbleDigits=Array.from({length:10},(_,digit)=>{
+    const share=stats.n?stats.counts[digit]/stats.n*100:0;
+    return {digit,share,count:stats.counts[digit]};
+  }).sort((a,b)=>b.share-a.share||a.digit-b.digit);
+  $('bubbleHeatmapDigits').innerHTML=bubbleDigits.map(({digit,share,count})=>{
     const isHot=stats.ready&&stats.hot.includes(digit),isCold=stats.ready&&stats.cold.includes(digit);
     const cls=isHot&&isCold?'':isHot?' hot':isCold?' cold':'';
     const label=!stats.n?'NO SAMPLE':isHot&&isCold?'TIED':isHot?'HOT':isCold?'COLD':'NORMAL';
-    const share=stats.n?stats.counts[digit]/stats.n*100:0;
-    return '<div class="bubble-digit'+cls+'"><div class="bubble-label">DIGIT '+digit+' · '+label+'</div>'+
-      '<div class="bubble-count">'+stats.counts[digit]+'</div><div class="bubble-share">'+share.toFixed(1)+'% of sample</div>'+
-      '<div class="bubble-bar"><span style="width:'+(stats.counts[digit]/max*100).toFixed(1)+'%"></span></div></div>';
+    const diameter=bubbleDiameterFromShare(share,maxShare);
+    return '<div class="bubble-digit'+cls+'" style="--bubble-size:'+diameter+'px" data-digit="'+digit+'" data-share="'+share.toFixed(2)+'" title="Digit '+digit+' · '+share.toFixed(2)+'% of '+stats.n+' observed digits" aria-label="Digit '+digit+', '+count+' observations, '+share.toFixed(2)+' percent of sample">'+
+      '<div class="bubble-label">DIGIT '+digit+'</div><div class="bubble-count">'+count+'</div>'+
+      '<div class="bubble-share">'+share.toFixed(1)+'%</div></div>';
   }).join('');
   const kpis=family==='EO'
     ?[['EVEN RAW',stats.n?(stats.even/stats.n*100).toFixed(1)+'%':'—'],['ODD RAW',stats.n?(stats.odd/stats.n*100).toFixed(1)+'%':'—'],['HOT DIGITS',stats.hot.join(', ')||'—'],['COLD DIGITS',stats.cold.join(', ')||'—']]
