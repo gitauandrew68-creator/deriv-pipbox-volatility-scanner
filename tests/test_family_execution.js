@@ -210,7 +210,8 @@ assert.match(aiPage, /id="bubbleStrategyCandidates"/, 'Bubble AI strategy must h
 const bubbleUi = section('function renderBubbleStrategy()', 'function signalForFamily(');
 assert.match(bubbleUi, /route!=='ai'/, 'Bubble visualization must render only on the AI route');
 assert.match(bubbleUi, /armAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble ARM must use the AI page candidate ARM handler');
-assert.match(bubbleUi, /const prefix=m\.symbol\+'\|'\;/, 'Bubble Over/Under 10-second arms must use the exact same symbol|pick key as order validation');
+const bubbleArmExpiry = section('function updateBubbleOverUnderArm(', 'function bubbleDiameterFromShare(');
+assert.match(bubbleArmExpiry, /const prefix=m\.symbol\+'\\|'\;/, 'Bubble Over/Under 10-second arms must use the exact same symbol|pick key as order validation');
 assert.match(bubbleUi, /tradeAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble TRADE must use the AI page trade handler');
 assert.match(bubbleUi, /accountMatches/, 'Bubble TRADE must require the selected and armed AI account');
 assert.match(bubbleUi, /bubbleFamilyCandidates\(m,family,settings\)/, 'Bubble page must calculate its own EO/OU frequency candidates');
