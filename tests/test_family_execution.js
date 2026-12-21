@@ -101,6 +101,12 @@ assert.match(route, /activateFamilyDeskProfile\(route\)/, 'opening a family page
 assert.match(route, /saveFamilyDeskProfile\(activeFamilyDeskProfile\)/, 'leaving a family page must save its own settings');
 assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear candidate ARM');
 
+const settlement = section('function handleContractUpdate(c){', "function liveContractPrice(c,side){");
+assert.match(settlement, /settledFamily=String\(contractRecord\?\.signal\?\.family\|\|''\)/, 'settlement must identify the family that originated the contract');
+assert.match(settlement, /sameProgressionFamily=!settledFamily\|\|!activeFamilyDeskProfile\|\|settledFamily===activeFamilyDeskProfile/, 'a pending trade from another family must not change the active family Martingale');
+assert.match(settlement, /if\(sameProgression&&martingaleEnabled\(\)\)/, 'Martingale increases must be limited to the originating/current family');
+assert.match(settlement, /if\(sameProgression\)\{martingaleStep=0/, 'a delayed win must not reset another family Martingale progression');
+
 const execute = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(execute, /Family signal changed while the proposal was open/, 'manual order must revalidate every family immediately before BUY');
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
