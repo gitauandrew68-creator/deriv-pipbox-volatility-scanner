@@ -43,3 +43,6 @@ jobs:
 
       - name: Check scanner JavaScript syntax
         run: node --check scanner-inline.js
+
+      - name: Run Bubble Heatmap strategy tests
+        run: node tests/test_bubble_strategy.js
