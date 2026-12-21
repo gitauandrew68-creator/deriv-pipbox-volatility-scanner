@@ -1670,7 +1670,9 @@ function refreshFamilyDeskControls(){
       (rows.some(account=>String(account.account_id)===old)?old:String(rows[0].account_id));
    }
    const selected=String(accountSelect.value||'');
-   if(selected!==String(profile.tradeAccount||'')){profile.tradeAccount=selected;profilesChanged=true;}
+   // OAuth accounts may load after the first page render. Keep a saved account ID
+   // until Deriv returns account rows; do not erase the user's family profile.
+   if(rows.length&&selected!==String(profile.tradeAccount||'')){profile.tradeAccount=selected;profilesChanged=true;}
   }
   FAMILY_DESK_RISK_IDS.forEach(id=>{
    const control=host.querySelector('[data-family-setting="'+id+'"]');
@@ -1683,7 +1685,12 @@ function refreshFamilyDeskControls(){
   const authorized=$('authBadge')?.textContent==='DERIV: AUTHORIZED';
   const globalAccount=selectedTradeAccount();
   const active=activeFamilyDeskProfile===family;
-  const accountMatches=Boolean(active&&account&&globalAccount&&String(account.account_id)===String(globalAccount.account_id)&&tradeMode()===mode);
+  if(active&&account&&tradeMode()===mode&&String($('tradeAccount')?.value||'')!==String(account.account_id)){
+   if(tradeArmed)disarmTrading('The active '+familyName(family)+' profile account changed; press ARM ACCOUNT again.');
+   $('tradeAccount').value=String(account.account_id);
+  }
+  const activeAccount=selectedTradeAccount();
+  const accountMatches=Boolean(active&&account&&activeAccount&&String(account.account_id)===String(activeAccount.account_id)&&tradeMode()===mode);
   const armed=Boolean(tradeArmed&&authorized&&accountMatches),auto=familyAutoActive===family;
   const state=$(p+'DeskAccountState'),autoState=$(p+'DeskAutoState'),status=$(p+'DeskStatus');
   if(state){state.textContent=armed?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED';state.className='route-badge'+(armed?' good':'');}
@@ -1766,7 +1773,8 @@ function applyFamilyDeskProfile(family){
   profile.tradeAccount=String(targetAccount.account_id);
  }else{
   $('tradeAccount').value='';
-  profile.tradeAccount='';
+  // Do not discard a saved family account identifier while OAuth is still loading.
+  if(tradeAccounts.length)profile.tradeAccount='';
  }
  familyDeskProfiles[family]=profile;
  if(switching||accountOrModeChanged)resetStakeProgression(switching?'Family switched · Martingale progression reset so one family cannot inherit another family’s loss ladder.':'Family account changed; Martingale progression reset.');
