@@ -177,8 +177,9 @@ assert.match(armControls, /armButton\.disabled=!active\|\|tradeBusy/, 'account A
 assert.match(armControls, /autoButton\.disabled=!active\|\|tradeBusy\|\|auto/, 'AUTO ARM must remain clickable to display its exact missing precondition');
 
 const candidateArm = section('function armFamilyCandidate(', 'function renderFamilyTradeDesks(');
-assert.match(candidateArm, /liveFamilyStrategyCandidate\(symbol,family,pick,exactStrategy\)/, 'family table ARM must validate the exact selected strategy');
-assert.match(candidateArm, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'family table ARM must arm the exact strategy key');
+assert.match(candidateArm, /exactStrategy!=='NATIVE'/, 'family table ARM must reject Bubble candidates and keep them on the AI page');
+assert.match(candidateArm, /liveFamilyStrategyCandidate\(symbol,family,pick,'NATIVE'\)/, 'family table ARM must validate its native candidate only');
+assert.match(candidateArm, /familyStrategyCandidateKey\(symbol,family,pick,'NATIVE'\)/, 'family table ARM must arm the native strategy row key');
 assert.match(candidateArm, /exactStrategy!=='NATIVE'/, 'family desk must reject Bubble strategy ARM and keep Bubble on the AI page');
 assert.match(candidateArm, /bubbleManualArmedKey=''/, 'native family ARM must clear any stale Bubble manual selection');
 assert.doesNotMatch(candidateArm, /ARM this Bubble candidate in the Bubble Heatmap panel first/, 'Bubble family-table ARM must not require a second hidden arming step');
