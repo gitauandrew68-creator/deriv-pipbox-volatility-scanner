@@ -514,7 +514,7 @@ function updateOverUnderArm(m){
     ouArmExpiry.delete(underKey);ouArmExpiry.delete(overKey);
     return null;
   }
-  const setup=signalForFamily(m,'OU');
+  const setup=bestOverUnderSetup(m);
   if(!setup.eligible)return null;
   const activeKey=`${m.symbol}|${setup.pick}`;
   const oppositeKey=setup.pick==='UNDER 6'?overKey:underKey;
@@ -682,6 +682,17 @@ function renderMatchesZone(){
     :'No repeated pivot clusters have formed yet; the Matches zone gate remains closed.';
   $('matchesZoneTable').innerHTML=z.zones.length?'<table><thead><tr><th>Zone</th><th>Price band</th><th>Pivot touches</th><th>Confluence</th><th>Distance</th><th>Status</th></tr></thead><tbody>'+
     shownZones.map(zone=>'<tr><td><b>'+zone.type+'</b></td><td>'+zone.lower.toFixed(m.decimals)+' – '+zone.upper.toFixed(m.decimals)+'</td><td>'+zone.hits+' ('+zone.supportCount+' support / '+zone.resistanceCount+' resistance)</td><td>'+(zone.confluence?'MIXED':'SINGLE SIDE')+'</td><td>'+zone.distance.toFixed(m.decimals)+'</td><td>'+(zone.distance===0?'TOUCHED':zone.distanceSteps<=2.5?'NEAR':'WAIT')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No repeated swing-price clusters yet. The engine needs at least two confirmed pivots near the same price.</div>';
+}
+function bestOverUnderSetup(m){
+  if(!m||!Array.isArray(m.prices)||m.prices.length<MIN_TICKS||
+     !Array.isArray(m.digits)||m.digits.filter(Number.isInteger).length<MIN_TICKS){
+    return {family:'OU',pick:'NO EDGE',score:0,eligible:false,quality:'BUILDING',reasons:['Collecting sufficient tick history.']};
+  }
+  const indicators=calculateScannerIndicators(m.prices);
+  const candidates=overUnderCandidates(m,indicators);
+  const qualified=candidates.filter(candidate=>candidate.eligible);
+  return (qualified.length?qualified:candidates).slice().sort((a,b)=>b.score-a.score)[0]||
+    {family:'OU',pick:'NO EDGE',score:0,eligible:false,quality:'NO EDGE',reasons:['No Over/Under candidate available.']};
 }
 function signalForFamily(m,family){
   const a=m.prices, ds=m.digits.filter(Number.isInteger);
@@ -1655,7 +1666,7 @@ async function executeSignal(signal,source='manual'){
   if(signal.family==='OU'){
     const liveMarket=markets.get(signal.symbol),expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
     const expectedTick=Number.isInteger(signal._signalTickIndex)?signal._signalTickIndex:(Number.isInteger(signal.tickIndex)?signal.tickIndex:null);
-    const liveOU=liveMarket?signalForFamily(liveMarket,'OU'):null;
+    const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
     if(!expiry||Date.now()>=expiry||!liveMarket?.connected||expectedTick!==liveMarket.prices.length-1||!liveOU?.eligible||liveOU.pick!==signal.pick){
       throw new Error('Over/Under signal is not armed or its latest three-tick cascade/frequency check is no longer current. Wait for a fresh setup.');
     }
@@ -1679,7 +1690,7 @@ async function executeSignal(signal,source='manual'){
       const queuedTick=Number(signal._signalTickIndex),liveMarket=markets.get(signal.symbol);
       if(signal.family==='OU'){
         const expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
-        const liveOU=liveMarket?signalForFamily(liveMarket,'OU'):null;
+        const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
         if(!expiry||Date.now()>=expiry||!liveOU?.eligible||liveOU.pick!==signal.pick){
           throw new Error('Over/Under arm expired or its latest three-tick cascade/frequency check no longer passes. No BUY sent.');
         }
@@ -1865,7 +1876,7 @@ function maybeAutoExecute(tickedSymbol){
   const tickIndex=m.prices.length-1,key=`${signal.symbol}|${signal.family}`;
   if(isOU){
     const expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
-    const liveOU=signalForFamily(m,'OU');
+    const liveOU=bestOverUnderSetup(m);
     if(!expiry||Date.now()>=expiry||!liveOU.eligible||liveOU.pick!==signal.pick)return;
     if(tickIndex<=(ouLastQueuedTick.get(key)??-1)||autoQueuedKeys.has(key))return;
   }else{
