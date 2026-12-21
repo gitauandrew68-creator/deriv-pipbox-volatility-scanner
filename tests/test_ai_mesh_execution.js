@@ -63,4 +63,19 @@ assert.match(route, /aiAutoFamily&&route!=='ai'/, 'leaving AI must stop AI AUTO'
 const pos = section('function scheduleMatchedLivePaper(', 'function updateLivePaperFromContract(');
 assert.match(pos, /aiTrade:Boolean\(signal\.aiTrade\)/, 'AI orders must be tracked separately in the AI trade history');
 
-console.log('PASS: separate Matches Mesh and AI Bubble pages, on-page Deriv account controls, manual execute, and one-family AUTO.');
+const quantLab = section('<section class="panel section" id="quantLabPage"', '<section class="panel section" id="tradePanel"');
+assert.match(quantLab, /id="quantAgentEnableToggle"[^>]*checked/, 'Quant Lab AI calculations must default ON');
+assert.match(quantLab, /id="quantAgentArmAccountBtn"/, 'Quant Lab must have an on-page manual account ARM control');
+assert.match(quantLab, /id="quantAgentDisarmAccountBtn"/, 'Quant Lab must have an on-page account DISARM control');
+assert.match(quantLab, /id="quantAgentTradeTable"/, 'Quant Lab must retain its own validated candidate trade table');
+const quantExecution = section('async function armQuantLabManualAccount(){', 'function armQuantLabManualCandidate(');
+assert.match(quantExecution, /style\.value='manual'/, 'Quant Lab account ARM must force MANUAL execution');
+assert.match(quantExecution, /await armTrading\(\)/, 'Quant Lab account ARM must use the existing secured Deriv account-arm flow');
+assert.doesNotMatch(quantExecution, /armAIAuto|familyAutoActive=/, 'Quant Lab must not arm AUTO execution');
+const quantSweepUi = section('function renderQuantLabAgentResult(result){', 'async function pollQuantLabAgent(');
+assert.match(quantSweepUi, /timeframe_results/, 'Quant Lab report must render the backend per-timeframe calculations');
+for (const timeframe of ['1m','5m','15m']) assert.match(quantSweepUi, new RegExp(timeframe), 'Quant Lab report must show separate '+timeframe+' results');
+assert.match(html, /quantAgentEnabled=true;quantAgentArmedCandidate=''/, 'Quant Lab calculations must be enabled by default in the initial state');
+assert.match(quantLab, /60, 120 and 300 tick windows/, 'Quant Lab must display the independent tick-window analysis rule');
+
+console.log('PASS: separate Matches Mesh and AI Bubble pages, on-page Deriv account controls, manual execute, one-family AUTO, and isolated Quant Lab timeframes/manual account ARM.');
