@@ -231,7 +231,11 @@
         <div class="kpi"><div id="quantAgentMemory" class="v">0</div><div class="l">Shared memory notes</div></div>
         <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
       </div>
-      <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Checking DeepSeek connection and live tick coverage…</div>
+      <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
+        <input id="quantAgentEnableToggle" type="checkbox" style="width:20px;height:20px;accent-color:#4f9cff">
+        <span><b>Enable AI calculations</b> <span class="smallmuted">OFF by default · turning ON starts Quant Lab research when live data is ready</span></span>
+      </label>
+      <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Quant Lab AI is OFF. Switch it ON whenever you want the research agent to run.</div>
       <div class="rowhead" style="margin-top:12px;align-items:center">
         <button id="quantAgentRunBtn" type="button" disabled>RUN OVER/UNDER AI RESEARCH</button>
         <span class="smallmuted">Research only · no orders · 20-minute live sample required</span>
@@ -239,6 +243,12 @@
       <div id="quantAgentProgress" class="smallmuted" style="margin-top:10px" aria-live="polite">Agent idle. Start the public scan and collect fresh live ticks.</div>
       <div id="quantAgentChalkboard" class="tablewrap" style="margin-top:10px"></div>
       <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <h3>Quant Lab trade table · manual arming only</h3>
+        <p>Only candidates that pass server-side multi-window, multi-timeframe and Monte Carlo validation can appear here. “Arm manually” only selects the research candidate; it does not arm the Deriv account or place an order.</p>
+      </div>
+      <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is OFF. Validated candidates will appear here when enabled.</div>
+      <p class="smallmuted" style="margin-top:10px">To place an order, the selected candidate must also match the scanner's current live Over/Under signal (score ≥75 and the existing 10-second fresh-tick checks). Then select MANUAL execution and arm the authorized account in Bots; the final order still uses the existing proposal and confirmation flow. AUTO execution is never enabled by this agent.</p>
       <p class="smallmuted" style="margin-top:10px">The agent cannot place trades or edit family strategies. It saves findings only after the server confirms multi-window, multi-timeframe and Monte Carlo validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
     </div>
     <div class="pip-kpis" style="margin-top:12px">
@@ -330,6 +340,7 @@ let matchesZoneCache=new Map();
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
+let quantAgentEnabled=false,quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
 let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
