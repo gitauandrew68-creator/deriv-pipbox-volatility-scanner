@@ -70,6 +70,12 @@
 .indicator-line{color:#8fb5e5;font-size:10px;margin-top:5px}
 @media(max-width:900px){.pip-setting-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav .balance-chip{margin-left:0}}
 @media(max-width:520px){.pip-setting-grid,.pip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav a{flex:1 1 auto;text-align:center}.tablewrap{max-width:100%}}
+.family-strategy-logic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.family-strategy-card{border:1px solid var(--line,#334155);border-radius:12px;padding:12px;background:var(--panel2,rgba(127,127,127,.06));min-width:0}
+.family-strategy-card h3{font-size:14px;margin:0 0 8px}
+.family-strategy-card p,.family-strategy-card li{font-size:12px;line-height:1.5;color:var(--muted,#aab4c2)}
+.family-strategy-card ul{margin:6px 0 0;padding-left:18px}
+@media(max-width:760px){.family-strategy-logic{grid-template-columns:1fr}}
 </style>
 </head>
 <body><div class="wrap">
@@ -89,7 +95,7 @@
     <a data-route="quant-lab" href="#quant-lab">Quant Lab</a>
     <span id="topBalance" class="balance-chip">USD —</span>
   </nav>
-  <nav class="family-tabs" data-page-view="scanner,RF,EO,OU,MT" aria-label="Contract family pages">
+  <nav class="family-tabs" data-page-view="home,scanner,RF,EO,OU,MT" aria-label="Contract family pages">
     <a data-route="RF" href="#RF">Rise/Fall</a>
     <a data-route="EO" href="#EO">Even/Odd</a>
     <a data-route="OU" href="#OU">Over/Under</a>
@@ -99,6 +105,7 @@
   <section id="familyIntro" class="panel family-intro hidden" data-page-view="RF,EO,OU,MT">
     <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
     <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
+    <div id="familyStrategyLogic" class="family-strategy-logic" aria-live="polite"></div>
   </section>
 
   <section id="matchesZonePanel" class="panel section hidden" data-page-view="MT">
@@ -433,7 +440,7 @@ function pooledMeshWindowStats(){
   cachedMeshWindowsRevision=meshRevision;
   return windows;
 }
-function overUnderCandidates(m){
+function overUnderCandidates(m,indicators){
   const frequencyDigits=m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).slice(-OU_FREQUENCY_LOOKBACK);
   const frequencyReady=frequencyDigits.length===OU_FREQUENCY_LOOKBACK;
   const frequencyCounts=Array(10).fill(0);
@@ -707,7 +714,7 @@ function signalForFamily(m,family){
   const evenScore=Math.round(clamp(50+(pEvenAdj-.5)*150,35,85)),oddScore=Math.round(clamp(50+(.5-pEvenAdj)*150,35,85));
   cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','EVEN score formula':'clamp(50 + (adjusted EVEN probability − 50%) × 150, 35, 85)','Final EVEN score':evenScore,'Qualification':'score ≥62: '+(evenScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; EVEN probability ≥56%: '+(pEvenAdj>=.56?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(evenScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','ODD score formula':'clamp(50 + (adjusted ODD probability − 50%) × 150, 35, 85)','Final ODD score':oddScore,'Qualification':'score ≥62: '+(oddScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; ODD probability ≥56%: '+(pEvenAdj<=.44?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(oddScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
-  cand.push(...overUnderCandidates(m));
+  cand.push(...overUnderCandidates(m,indicators));
   // MATCHES prediction comes directly from the shared Digit Transition Mesh.
   // It aggregates the same current-digit row across all five chronological windows
   // and requires the winning destination to agree in at least three windows.
@@ -891,9 +898,47 @@ function renderPaper(){
   const rows=[...openLive.reverse(),...visiblePaper.slice(-100).reverse()];
   $('paperTable').innerHTML=rows.length?`<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Execution</th><th>Entry tick / spot</th><th>Exit tick / spot</th><th>Result</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.time)}</td><td>${esc(x.market)}</td><td>${familyName(x.family)}</td><td><b>${esc(x.pick)}</b></td><td>${Number.isFinite(x.score)?x.score:'—'}</td><td>${x.liveMirror?(String(x.mode||'').toUpperCase()+' '+String(x.executionSource||'').toUpperCase()+' · Deriv'):'Paper only'}</td><td>${esc(x.entryPriceText||'—')}</td><td>${esc(x.exitPriceText||'—')}</td><td class="${x.result==='WIN'?'green':x.result==='LOSS'?'red':'yellow'}"><b>${esc(x.result)}</b></td></tr>`).join('')}</tbody></table>`:'<div class="smallmuted" style="padding:10px">Paper-only rows use simulated ticks. After a Demo/Real order is accepted, the verification table mirrors that contract ID and uses Deriv entry/exit tick or spot values and final result.</div>';
 }
+const FAMILY_STRATEGY_DETAILS={
+  RF:{
+    title:'Rise/Fall · Five-tick directional momentum',
+    input:'Latest 13 prices; last five price changes; recent change volatility; RSI(14); trend regime; micro support/resistance; confirmed fractals; Bollinger position; KAMA/ALMA values are reported as diagnostics.',
+    formula:'Z = sum(last 5 price changes) ÷ (standard deviation of recent changes × √5). Base RISE = clamp(50 + 10Z); base FALL = clamp(50 − 10Z). Trend, support/resistance, RSI, fractal and Bollinger adjustments are then applied.',
+    gates:'Family qualification: selected direction score ≥62 and lead over the opposite direction ≥7 points. AUTO also needs score ≥75, a fresh tick, an armed account and risk checks.',
+    picks:'RISE or FALL · 5-tick evaluation horizon.'
+  },
+  EO:{
+    title:'Even/Odd · Conditional digit-transition probability',
+    input:'For each market, use its current final digit as the transition row and count the next digit observed after it. Sum probabilities for destinations 0,2,4,6,8 versus 1,3,5,7,9.',
+    formula:'n = observed transitions from current digit. Reliability = n ÷ (n + 8). Adjusted EVEN = 0.5 + (raw EVEN probability − 0.5) × reliability. EVEN/ODD scores are calculated from the adjusted share relative to 50%.',
+    gates:'EVEN: score ≥62, n ≥15 and adjusted EVEN probability ≥56%. ODD: score ≥62, n ≥15 and adjusted EVEN probability ≤44%. AUTO also needs score ≥75 and live risk checks.',
+    picks:'EVEN or ODD · 1-tick expiry.'
+  },
+  OU:{
+    title:'Over/Under · 300-digit frequency + exact cascade',
+    input:'Count digits 0–9 over the latest 300 valid digits of each market. Identify every tied MOST and LEAST frequency leader, then inspect the exact latest three digits without skipping any tick.',
+    formula:'UNDER 6 side = digits 0–5 and requires a descending consecutive triple (5→4→3, 4→3→2, 3→2→1 or 2→1→0). OVER 4 side = digits 5–9 and requires an ascending consecutive triple (5→6→7, 6→7→8 or 7→8→9).',
+    gates:'Both at least one MOST leader and at least one LEAST leader must be on the candidate winning side. The exact triple must pass. A valid setup arms for 10 seconds and is rechecked on every new tick. AUTO still requires score ≥75 and risk checks.',
+    picks:'UNDER 6 or OVER 4 · 1-tick expiry.'
+  },
+  MT:{
+    title:'Matches · Price-zone touch + five-window digit mesh',
+    input:'Detect confirmed five-point swing highs/lows from the latest price history. Cluster nearby pivots into support, resistance or mixed confluence zones. Separately aggregate digit transitions in five chronological 60-digit windows.',
+    formula:'The zone is an entry trigger, not a digit predictor. The digit mesh ranks destinations from the current digit. Each of the five windows needs ≥15 observations from that current digit; the winning destination must agree in ≥3/5 windows.',
+    gates:'Mesh gates: pooled sample ≥25, destination share ≥13%, lead over runner-up ≥0.5 percentage points, count above the 10% baseline, and mesh score ≥60. A live price touch inside a marked zone is also mandatory. AUTO requires combined score ≥75 and risk checks.',
+    picks:'MATCHES 0–9 · 1-tick expiry.'
+  }
+};
+function renderFamilyStrategyLogic(family){
+  const panel=$('familyStrategyLogic'),spec=FAMILY_STRATEGY_DETAILS[family];
+  if(!panel||!spec)return;
+  panel.innerHTML=
+    '<div class="family-strategy-card"><h3>'+esc(spec.title)+'</h3><p><b>Inputs</b><br>'+esc(spec.input)+'</p><p><b>How it calculates</b><br>'+esc(spec.formula)+'</p></div>'+
+    '<div class="family-strategy-card"><h3>Contract and qualification rules</h3><p><b>Enabled picks</b><br>'+esc(spec.picks)+'</p><p><b>Entry gates</b><br>'+esc(spec.gates)+'</p></div>';
+}
 function renderFamilyCalculations(){
   const route=currentPageRoute(),family=PAGE_INFO[route]?.filter;
   if(!family||family==='ALL')return;
+  renderFamilyStrategyLogic(family);
   const ranked=rankedFamilySignals({eligibleOnly:false,minScore:0});
   const rows=[];
   for(const {m,s} of ranked){
@@ -905,7 +950,7 @@ function renderFamilyCalculations(){
   $('familyCalcHeading').textContent=familyName(family)+' · every market calculation';
   $('familyCalcSummary').textContent=rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO needs score ≥75 plus live execution checks.';
   if(!rows.length){
-    $('familyCalcTable').innerHTML='<div class="smallmuted" style="padding:12px">No calculation rows yet. The scanner is still collecting enough tick history. This is not proof of a valid setup.</div>';
+    $('familyCalcTable').innerHTML='<div class="smallmuted" style="padding:12px">Strategy rules are shown above. Market-by-market numeric calculations will populate here when valid market ticks are available (minimum '+MIN_TICKS+' ticks per market). This is not proof of a qualified setup.</div>';
     return;
   }
   rows.sort((a,b)=>Number(b.candidate.eligible)-Number(a.candidate.eligible)||b.candidate.score-a.candidate.score||a.symbol.localeCompare(b.symbol));
