@@ -1108,6 +1108,8 @@ function renderQuantLab(){
     }).join('')+'<td>'+n+'</td></tr>';
   }).join('');
   $('quantMatrix').innerHTML='<table class="quant-matrix">'+head+'<tbody>'+body+'</tbody></table>';
+  if(!quantAgentStatusChecked)loadQuantLabAgentStatus();
+  renderQuantLabAgentStatus();
 }
 function quantAgentLiveCapture(){
   return [...markets.values()].map(m=>{
@@ -2211,6 +2213,7 @@ function applyPageRoute(){
   renderAll();
 }
 window.addEventListener('hashchange',applyPageRoute);
+$('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
 restoreTradeRiskSettings();
 restoreScannerSettings();
 $('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
