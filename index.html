@@ -257,6 +257,25 @@
     <div class="touch-note" style="margin-top:12px">When enabled, Rise/Fall manual and AUTO orders require a fresh KAMA/ALMA crossover in the same direction. The usual family evidence gates, fresh-tick check and risk limits still apply.</div>
   </section>
 
+  <section class="panel section" id="scannerFamilyTradeDesk" data-page-view="scanner">
+    <div class="page-titlebar"><h2>Family Trade Desk</h2><span class="route-badge">ONE FAMILY AT A TIME</span></div>
+    <p class="smallmuted">Choose one contract family and trade only candidates produced by that family’s own engine. The table refreshes with live ticks and uses the same family-specific gates as its dedicated page.</p>
+    <div class="controls" style="margin:10px 0 12px">
+      <label class="pip-field" style="min-width:210px">Select family
+        <select id="scannerTradeFamily">
+          <option value="RF">Rise / Fall</option>
+          <option value="EO">Even / Odd</option>
+          <option value="OU">Over / Under</option>
+          <option value="MT">Matches</option>
+        </select>
+      </label>
+      <a class="navlink" href="#bots">Open Bots · select DEMO / MANUAL and arm account</a>
+    </div>
+    <div class="rowhead"><h3 id="scannerFamilyTradeHeading" style="font-size:14px;margin:0">Rise / Fall · live trade candidates</h3><span id="scannerFamilyTradeStatus" class="route-badge">ACCOUNT DISARMED</span></div>
+    <p class="smallmuted">TRADE is enabled only when this family’s gate passes, score is at least 75, the market tick is fresh, its required family arm is active, and a Deriv account is authorized and armed in MANUAL mode. No other family’s signal can be sent from this table.</p>
+    <div id="scannerFamilyTradeTable" class="tablewrap"><div class="smallmuted" style="padding:10px">Waiting for live family candidates…</div></div>
+  </section>
+
   <section class="panel section" id="touchPage" data-page-view="touch">
     <div class="page-titlebar"><h2>Touch / No Touch Research</h2><span class="route-badge">RESEARCH ONLY</span></div>
     <div class="touch-note">This page measures distance to recent price extremes. TOUCH/NO TOUCH order routing is not enabled in this scanner, so these rows are not trade signals.</div>
@@ -1463,7 +1482,9 @@ function renderFamilyCalculations(){
 async function tradeFamilyCandidate(symbol,family,pick){
   try{
     const route=currentPageRoute(),routeFamily=PAGE_INFO[route]?.filter;
-    if(route!==family||routeFamily!==family)throw new Error('Open the matching family page before trading this row.');
+    const scannerDeskSelection=$('scannerTradeFamily')?.value||'RF';
+    const fromScannerDesk=route==='scanner'&&scannerDeskSelection===family;
+    if(!fromScannerDesk&&(route!==family||routeFamily!==family))throw new Error('Select this same family in the Scanner Family Trade Desk or open its dedicated family page before trading.');
     if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in Bots before using a family-table Trade button.');
     if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm MANUAL execution in Bots.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
@@ -1499,18 +1520,24 @@ async function tradeFamilyCandidate(symbol,family,pick){
   }
 }
 function renderFamilyTradeTable(){
-  const route=currentPageRoute(),family=PAGE_INFO[route]?.filter,host=$('familyTradeTable');
-  if(!host||!['RF','EO','OU','MT'].includes(route)||!family)return;
+  const route=currentPageRoute();
+  const familyRoutes=['RF','EO','OU','MT'];
+  const scannerDesk=route==='scanner';
+  const family=scannerDesk?($('scannerTradeFamily')?.value||'RF'):PAGE_INFO[route]?.filter;
+  const host=$(scannerDesk?'scannerFamilyTradeTable':'familyTradeTable');
+  const heading=$(scannerDesk?'scannerFamilyTradeHeading':'familyTradeHeading');
+  const statusBadge=$(scannerDesk?'scannerFamilyTradeStatus':'familyTradeStatus');
+  if(!host||!['RF','EO','OU','MT'].includes(family)||(!scannerDesk&&!familyRoutes.includes(route)))return;
   const rows=rankedFamilySignals({eligibleOnly:false,minScore:0})
     .filter(row=>row.s.family===family)
     .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score))
     .slice(0,40);
   const now=Date.now(),manual=$('executionStyle')?.value==='manual';
   const accountReady=Boolean(tradeArmed&&selectedTradeAccount());
-  $('familyTradeHeading').textContent=familyName(family)+' · live trade candidates';
-  $('familyTradeStatus').textContent=accountReady?(manual?'MANUAL ACCOUNT ARMED':'SWITCH TO MANUAL'):'ACCOUNT DISARMED';
+  if(heading)heading.textContent=familyName(family)+' · live trade candidates';
+  if(statusBadge)statusBadge.textContent=accountReady?(manual?'MANUAL ACCOUNT ARMED':'SWITCH TO MANUAL'):'ACCOUNT DISARMED';
   if(!rows.length){
-    host.innerHTML='<div class="smallmuted" style="padding:12px">No live candidates for '+esc(familyName(family))+' yet. The family engine will populate this table when enough market data arrives; no signal is forced.</div>';
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No live '+esc(familyName(family))+' candidates yet. Keep the scan running while this family builds enough market history; no signal is forced.</div>';
     return;
   }
   host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Action</th></tr></thead><tbody>'+
@@ -2893,6 +2920,7 @@ for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
     log('Bubble strategy settings applied; old Bubble O/U arms cleared and awaiting fresh qualification.');
   });
 }
+$('scannerTradeFamily')?.addEventListener('change',()=>{renderFamilyTradeTable();log('Scanner Family Trade Desk switched to '+familyName($('scannerTradeFamily').value)+'. Other family engines remain unchanged.');});
 $('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
 $('pipLotSize')?.addEventListener('change',()=>{const value=Number($('pipLotSize').value);if(Number.isFinite(value)&&value>=.35){$('tradeStake').value=value.toFixed(2);persistTradeRiskSettings();syncRiskControls();}});
 $('tradeStake')?.addEventListener('change',()=>{if($('pipLotSize'))$('pipLotSize').value=$('tradeStake').value;});
