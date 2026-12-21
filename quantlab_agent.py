@@ -271,9 +271,14 @@ def _candidate_series(
     }
 
 
-def _sweep(markets: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    all_candidates: list[dict[str, Any]] = []
-    by_id: dict[str, dict[str, Any]] = {}
+def _sweep_timeframe(
+    markets: list[dict[str, Any]],
+    timeframe_label: str,
+    timeframe_seconds: int,
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Evaluate one timeframe in isolation; never mix its candidate rows with another timeframe."""
+    timeframe_candidates: list[dict[str, Any]] = []
+    timeframe_by_id: dict[str, dict[str, Any]] = {}
     for market in markets:
         ticks = market["ticks"]
         span = ticks[-1][0] - ticks[0][0]
@@ -281,16 +286,35 @@ def _sweep(markets: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[st
             continue
         digits = [row[1] for row in ticks]
         freq, trans = _prefixes(digits)
-        for timeframe_label, timeframe_seconds in TIMEFRAMES:
-            for window_ticks in WINDOWS:
-                for side_name in SIDES:
-                    for feature in FEATURES:
-                        candidate = _candidate_series(
-                            market["symbol"], ticks, timeframe_label, timeframe_seconds,
-                            window_ticks, side_name, feature, freq, trans,
-                        )
-                        by_id[candidate["id"]] = candidate
-                        all_candidates.append(candidate)
+        for window_ticks in WINDOWS:
+            for side_name in SIDES:
+                for feature in FEATURES:
+                    candidate = _candidate_series(
+                        market["symbol"], ticks, timeframe_label, timeframe_seconds,
+                        window_ticks, side_name, feature, freq, trans,
+                    )
+                    timeframe_by_id[candidate["id"]] = candidate
+                    timeframe_candidates.append(candidate)
+    timeframe_candidates.sort(
+        key=lambda row: (
+            row["edge_pp"] if row["edge_pp"] is not None else -999,
+            row["signals"],
+        ),
+        reverse=True,
+    )
+    return timeframe_candidates, timeframe_by_id
+
+
+def _sweep(markets: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Run isolated 1m, 5m and 15m sweeps, then combine only their finished outputs."""
+    all_candidates: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    for timeframe_label, timeframe_seconds in TIMEFRAMES:
+        timeframe_candidates, timeframe_by_id = _sweep_timeframe(
+            markets, timeframe_label, timeframe_seconds,
+        )
+        all_candidates.extend(timeframe_candidates)
+        by_id.update(timeframe_by_id)
     all_candidates.sort(
         key=lambda row: (
             row["edge_pp"] if row["edge_pp"] is not None else -999,
@@ -299,7 +323,6 @@ def _sweep(markets: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[st
         reverse=True,
     )
     return all_candidates, by_id
-
 
 def _quantile(values: list[float], q: float) -> float:
     if not values:
@@ -611,6 +634,30 @@ class QuantLabAgent:
                 })
             summaries.sort(key=lambda row: (row["best_edge_pp"] or -999, row["total_signals"]), reverse=True)
             context["group_summaries"] = summaries
+            timeframe_results: dict[str, list[dict[str, Any]]] = {}
+            for timeframe_label, _timeframe_seconds in TIMEFRAMES:
+                rows = [
+                    row for row in candidates
+                    if row["timeframe"] == timeframe_label
+                    and row["signals"] >= 10
+                    and row["edge_pp"] is not None
+                ]
+                timeframe_results[timeframe_label] = [
+                    {
+                        "symbol": row["symbol"],
+                        "side": row["side"],
+                        "feature": row["feature"],
+                        "window_ticks": row["window_ticks"],
+                        "signals": row["signals"],
+                        "wins": row["wins"],
+                        "losses": row["losses"],
+                        "win_rate_pct": row["win_rate"],
+                        "baseline_pct": round(row["baseline"] * 100, 2),
+                        "edge_pp": row["edge_pp"],
+                    }
+                    for row in rows[:18]
+                ]
+            context["timeframe_results"] = timeframe_results
             return {
                 "ok": True,
                 "hypothesis_groups": len(summaries),
@@ -618,8 +665,9 @@ class QuantLabAgent:
                 "tested_timeframes": [x[0] for x in TIMEFRAMES],
                 "tested_tick_windows": list(WINDOWS),
                 "tested_features": list(FEATURES),
+                "timeframe_results": timeframe_results,
                 "top_hypotheses": summaries[:12],
-                "note": "Walk-forward one-tick outcomes; thresholds fixed before evaluation. No signal is sent to Deriv.",
+                "note": "Each timeframe is swept independently; its 60/120/300 tick windows are ranked separately. Walk-forward one-tick outcomes; no signal is sent to Deriv.",
             }
         if name == "monte_carlo_verify":
             if not context["sweep_done"]:
@@ -715,6 +763,7 @@ class QuantLabAgent:
             return None
         return {
             "hypothesis_groups": len(context.get("group_summaries", [])),
+            "timeframe_results": context.get("timeframe_results", {}),
             "top_hypotheses": context.get("group_summaries", [])[:12],
         }
 
