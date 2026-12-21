@@ -2966,7 +2966,6 @@ for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
     log('Bubble strategy settings applied; old Bubble O/U arms cleared and awaiting fresh qualification.');
   });
 }
-$('scannerTradeFamily')?.addEventListener('change',()=>{renderFamilyTradeTable();log('Scanner Family Trade Desk switched to '+familyName($('scannerTradeFamily').value)+'. Other family engines remain unchanged.');});
 $('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
 $('pipLotSize')?.addEventListener('change',()=>{const value=Number($('pipLotSize').value);if(Number.isFinite(value)&&value>=.35){$('tradeStake').value=value.toFixed(2);persistTradeRiskSettings();syncRiskControls();}});
 $('tradeStake')?.addEventListener('change',()=>{if($('pipLotSize'))$('pipLotSize').value=$('tradeStake').value;});
