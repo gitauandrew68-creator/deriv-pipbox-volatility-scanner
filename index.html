@@ -1163,10 +1163,11 @@ function disarmBubbleCandidate(){bubbleManualArmedKey='';renderBubbleStrategy();
 async function tradeBubbleCandidate(symbol,family,pick){
   const key=symbol+'|'+family+'|'+pick;
   try{
-    if(bubbleManualArmedKey!==key)throw new Error('Arm this Bubble candidate manually in the Bubble table first.');
     if(currentPageRoute()!==family)throw new Error('Open the matching family page before trading this Bubble candidate.');
-    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in Bots before using the Bubble trade button.');
-    if(!tradeArmed)throw new Error('Deriv account execution is disarmed. Arm MANUAL execution in Bots first.');
+    if(bubbleManualArmedKey!==key)throw new Error('Arm this Bubble candidate manually in the Bubble table first.');
+    syncFamilyDeskToGlobals(family);
+    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in this family Trade Desk first.');
+    if(!tradeArmed)throw new Error('Deriv account execution is disarmed. Arm the account from this family Trade Desk first.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
     const market=markets.get(symbol),candidate=market?bubbleCandidateForMarket(market,family,pick):null;
     if(!candidate?.eligible||candidate.score<75)throw new Error('Bubble candidate changed or no longer passes the 75-point trade floor.');
