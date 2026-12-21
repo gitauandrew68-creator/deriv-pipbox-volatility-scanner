@@ -49,3 +49,6 @@ jobs:
 
       - name: Run family execution table tests
         run: node tests/test_family_execution.js
+
+      - name: Run AI digit mesh and trade execution tests
+        run: node tests/test_ai_mesh_execution.js
