@@ -12,25 +12,27 @@ function section(start, end) {
 
 const ai = section('<section class="panel section" id="aiPage"', '<section class="panel section" id="quantLabPage"');
 for (const id of [
-  'aiMeshStats','aiMeshHotCold','aiMeshTable','aiMeshWindows',
   'aiTradeMode','aiTradeAccount','aiExecutionStyle','aiConnectDerivBtn',
   'aiArmAccountBtn','aiDisarmAccountBtn','aiTradeFamily','aiArmAutoBtn',
-  'aiStopAutoBtn','aiTradeTable','aiTradeHistory','aiExecutionError'
+  'aiStopAutoBtn','aiTradeTable','aiTradeHistory','aiExecutionError',
+  'bubbleHeatmapPanel','bubbleFamilySelect','bubbleMarketSelect','bubbleHeatmapDigits',
+  'bubbleStrategyCandidates'
 ]) assert.match(ai, new RegExp('id="' + id + '"'), 'AI page missing ' + id);
+assert.doesNotMatch(ai, /AI Digit Transition Mesh|aiMeshStats|aiMeshTable/, 'visible Digit Transition Mesh must stay on Matches page, separate from AI Bubbles');
 assert.doesNotMatch(ai, /href="#bots"/, 'AI page actions must not navigate to Bots');
 
-const mesh = section('function renderAIDigitMesh(){', 'function renderAIPage(){');
-assert.match(mesh, /pooledMeshStats\(\)/, 'AI mesh must reuse the live shared digit mesh');
-assert.match(mesh, /pooledMeshWindowStats\(\)/, 'AI mesh must expose five chronological windows');
-assert.match(mesh, /Array\.from\(\{length:10\}/, 'AI mesh must render all ten digit rows/columns');
-assert.match(mesh, /mesh\.cond\[from\]\[to\]/, 'AI mesh must show all source-to-destination transition counts');
-assert.match(mesh, /n\/samples\*100/, 'AI mesh must show conditional transition percentages');
-assert.match(mesh, /mesh\.destinationCount/, 'AI mesh must include digit-frequency HOT/COLD bubbles');
+const matches = section('<section id="matchesMeshPanel"', '<div class="layout" id="topLayout"');
+assert.match(matches, /Digit Transition Mesh only/, 'Matches page must own the Digit Transition Mesh-only workspace');
+assert.match(matches, /matchesMeshMatrix/, 'Matches page must render the Mesh transition table');
+assert.doesNotMatch(ai, /matchesMeshMatrix/, 'Matches Mesh must not appear inside the AI Bubble page');
 
 const aiRender = section('function renderAIPage(){', 'function renderQuantLab(){');
-assert.match(aiRender, /renderAIDigitMesh\(\)/, 'AI page render must refresh the mesh');
+assert.doesNotMatch(aiRender, /renderAIDigitMesh\(\)/, 'AI page must not render the Matches Mesh a second time');
 assert.match(aiRender, /renderAIExecutionControls\(\)/, 'AI page render must refresh account/arming status');
-assert.match(aiRender, /renderAITradeTable\(\)/, 'AI page render must refresh execution candidates');
+assert.match(aiRender, /renderAITradeTable\(\)/, 'AI page render must refresh native execution candidates');
+const allRender = section('function renderAll(){', 'function maybeSchedulePaper(');
+assert.match(allRender, /route==='MT'\)renderMatchesMeshOnly\(\)/, 'Matches route must render its own Mesh workspace');
+assert.match(allRender, /route==='ai'\)renderBubbleStrategy\(\)/, 'AI route must render its separate Bubble Even/Odd and Over/Under workspace');
 
 const account = section('function renderAIExecutionControls(){', 'function armAIAutoForFamily(){');
 assert.match(account, /tradeAccounts/, 'AI account selector must be populated from authorized accounts');
@@ -61,4 +63,4 @@ assert.match(route, /aiAutoFamily&&route!=='ai'/, 'leaving AI must stop AI AUTO'
 const pos = section('function scheduleMatchedLivePaper(', 'function updateLivePaperFromContract(');
 assert.match(pos, /aiTrade:Boolean\(signal\.aiTrade\)/, 'AI orders must be tracked separately in the AI trade history');
 
-console.log('PASS: AI page full digit mesh, five-window summary, on-page Deriv account controls, manual execute, and one-family AUTO.');
+console.log('PASS: separate Matches Mesh and AI Bubble pages, on-page Deriv account controls, manual execute, and one-family AUTO.');
