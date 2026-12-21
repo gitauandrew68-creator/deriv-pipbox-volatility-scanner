@@ -2883,12 +2883,17 @@ function handleContractUpdate(c){
   const isLoss=status==='lost'||(profitKnown&&profit<0);
   const isWin=status==='won'||(profitKnown&&profit>0);
   const sameAccount=!contractRecord||!progressionAccountKey||(contractRecord.mode+':'+contractRecord.accountId)===progressionAccountKey;
+  // Consecutive-loss guard remains account/session-wide, but a delayed result
+  // from another family must never advance the active family's Martingale.
+  const settledFamily=String(contractRecord?.signal?.family||'');
+  const sameProgressionFamily=!settledFamily||!activeFamilyDeskProfile||settledFamily===activeFamilyDeskProfile;
+  const sameProgression=sameAccount&&sameProgressionFamily;
   let progressionStopReason='';
-  if(!profitKnown){
+  if(sameProgression&&!profitKnown){
     progressionStopReason='Deriv settlement did not include a usable profit value; stake progression is paused until reviewed.';
   }else if(sameAccount&&isLoss){
     tradeLossStreakCount++;
-    if(martingaleEnabled()){
+    if(sameProgression&&martingaleEnabled()){
       const maxSteps=Math.max(1,Math.min(5,Math.round(Number($('tradeMartingaleMaxSteps').value)||3)));
       if(martingaleStep>=maxSteps){
         progressionStopReason='Martingale limit reached after '+maxSteps+' stake increases; execution stopped to prevent an unlimited loss ladder.';
@@ -2904,11 +2909,12 @@ function handleContractUpdate(c){
           log('MARTINGALE · confirmed Deriv loss · next stake '+nextMartingaleStake.toFixed(2)+' ('+multiplier.toFixed(2)+'×) · step '+martingaleStep+'/'+maxSteps+'.');
         }
       }
-    }else{
+    }else if(sameProgression){
       martingaleStep=0;nextMartingaleStake=0;lastTradeStake=0;
     }
   }else if(sameAccount&&isWin){
-    tradeLossStreakCount=0;martingaleStep=0;nextMartingaleStake=0;lastTradeStake=0;
+    tradeLossStreakCount=0;
+    if(sameProgression){martingaleStep=0;nextMartingaleStake=0;lastTradeStake=0;}
     log('COMPOUNDING · confirmed Deriv win · Martingale reset; next base stake will use the refreshed account balance.');
   }
   const currency=contractRecord&&contractRecord.mode===tradeMode()&&contractRecord.accountId===selectedTradeAccount()?.account_id
