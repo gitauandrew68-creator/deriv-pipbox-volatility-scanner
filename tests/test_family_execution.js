@@ -93,7 +93,8 @@ assert.match(autoArm, /!tradeArmed/, 'family AUTO requires the Deriv account to 
 assert.match(autoArm, /tradeSocket\.readyState!==WebSocket\.OPEN/, 'family AUTO requires a ready authenticated trading socket');
 
 const renderer = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
-assert.match(renderer, /rankedFamilyStrategySignals\(\{eligibleOnly:false,minScore:0\}\)/, 'trade table must list every native and Bubble strategy independently');
+assert.match(renderer, /rankedFamilyStrategySignals\(\{eligibleOnly:false,minScore:0\}\)/, 'family trade table must source strategy candidates from the separate family ranking');
+assert.match(renderer, /String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'family trade table must show native strategy only; Bubble stays on AI page');
 assert.match(renderer, /row\.s\.family===family/, 'table must only show the current page family');
 assert.ok(renderer.includes('data-strategy=')&&renderer.includes('esc(strategy)'), 'each strategy row must carry its exact strategy identifier');
 assert.match(renderer, /familyStrategyCandidateKey\(m\.symbol,family,s\.pick,strategy\)/, 'strategy ARM state must be row-specific');
@@ -131,6 +132,8 @@ assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm
 assert.match(execute, /const progressionOwner=/, 'execution must identify the exact family and strategy that owns the stake progression');
 assert.match(execute, /activeProgressionStrategyKey!==progressionOwner/, 'switching to another family strategy must reset its Martingale progression');
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
+assert.match(execute, /return false;/, 'manual proposal cancellation must report that no order was accepted');
+assert.match(execute, /return true;/, 'a Deriv-confirmed order must report accepted status to the calling trade table');
 
 
 const matchesPanel = section('<section id="matchesMeshPanel"', '<div class="layout" id="topLayout"');
@@ -168,7 +171,8 @@ assert.match(armControls, /autoButton\.disabled=!active\|\|tradeBusy\|\|auto/, '
 const candidateArm = section('function armFamilyCandidate(', 'function renderFamilyTradeDesks(');
 assert.match(candidateArm, /liveFamilyStrategyCandidate\(symbol,family,pick,exactStrategy\)/, 'family table ARM must validate the exact selected strategy');
 assert.match(candidateArm, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'family table ARM must arm the exact strategy key');
-assert.match(candidateArm, /if\(exactStrategy==='BUBBLE'\)bubbleManualArmedKey=/, 'family table ARM must arm its own selected Bubble candidate');
+assert.match(candidateArm, /exactStrategy!=='NATIVE'/, 'family desk must reject Bubble strategy ARM and keep Bubble on the AI page');
+assert.match(candidateArm, /bubbleManualArmedKey=''/, 'native family ARM must clear any stale Bubble manual selection');
 assert.doesNotMatch(candidateArm, /ARM this Bubble candidate in the Bubble Heatmap panel first/, 'Bubble family-table ARM must not require a second hidden arming step');
 assert.match(candidateArm, /The native Over\/Under 10-second cascade arm is not active/, 'native Over/Under candidate ARM must preserve its exact 10-second cascade check');
 
@@ -189,16 +193,22 @@ const aiPage = section('<section class="panel section" id="aiPage"', '<section c
 assert.match(aiPage, /id="bubbleHeatmapPanel"/, 'Bubble AI workspace must live inside the AI page');
 assert.doesNotMatch(aiPage, /AI Digit Transition Mesh|aiMeshStats|aiMeshTable/, 'the visible Mesh workspace must stay on Matches, not alongside Bubble on AI');
 assert.match(aiPage, /id="bubbleFamilySelect"/, 'AI Bubble workspace must select its EO or OU contract family');
-assert.match(aiPage, /id="aiTradeTable"/, 'AI Bubble workspace must share the AI strategy execution table');
+assert.match(aiPage, /id="aiTradeTable"/, 'AI page must retain its own native AI execution table');
+assert.match(aiPage, /id="bubbleStrategyCandidates"/, 'Bubble AI strategy must have its own Bubble trade table on the AI page');
 const bubbleUi = section('function renderBubbleStrategy()', 'function signalForFamily(');
 assert.match(bubbleUi, /route!=='ai'/, 'Bubble visualization must render only on the AI route');
 assert.match(bubbleUi, /armAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble ARM must use the AI page candidate ARM handler');
+assert.match(bubbleUi, /const prefix=m\.symbol\+'\|'\;/, 'Bubble Over/Under 10-second arms must use the exact same symbol|pick key as order validation');
 assert.match(bubbleUi, /tradeAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble TRADE must use the AI page trade handler');
 assert.match(bubbleUi, /accountMatches/, 'Bubble TRADE must require the selected and armed AI account');
+assert.match(bubbleUi, /bubbleFamilyCandidates\(m,family,settings\)/, 'Bubble page must calculate its own EO/OU frequency candidates');
+assert.match(bubbleUi, /data-bubble-trade/, 'Bubble page must render its own strategy-specific TRADE button');
 const familyRendererCode = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
 assert.match(familyRendererCode, /String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'EO and OU family desks must show their native strategies, not Bubble');
 const aiRanking = section('function renderAIPage()', 'function renderQuantLab()');
 assert.match(aiRanking, /rankedFamilyStrategySignals\(/, 'AI overview must show each strategy separately, including Bubble');
+const aiNativeTable = section('function renderAITradeTable()', 'function renderQuantLab()');
+assert.match(aiNativeTable, /row\.s\.family===family&&String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'AI native trade table must keep Bubble rows separate from Bubble workspace');
 const routeCode = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(routeCode, /bubbleManualArmedKey&&route!=='ai'/, 'Bubble candidate arm must persist while staying on AI page and clear when leaving');
 
