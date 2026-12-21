@@ -35,6 +35,13 @@ MONTE_CARLO_RUNS = 1000
 MAX_MARKETS = 13
 MAX_TICKS_PER_MARKET = 3600
 MAX_AGENT_STEPS = 8
+MAX_LIVE_TICK_AGE_SECONDS = 60
+MAX_FUTURE_CLOCK_SKEW_SECONDS = 5
+ALLOWED_MARKETS = frozenset({
+    "R_10", "R_25", "R_50", "R_75", "R_100",
+    "1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V",
+    "1HZ75V", "1HZ90V", "1HZ100V",
+})
 
 _shared_memory: list[dict[str, Any]] = []
 _reports: list[dict[str, Any]] = []
@@ -115,11 +122,13 @@ def _normalise_payload(payload: Any) -> list[dict[str, Any]]:
         raise ValueError("The Quant Lab request did not contain live market samples.")
     raw_markets = payload["markets"][:MAX_MARKETS]
     clean: list[dict[str, Any]] = []
+    seen_symbols: set[str] = set()
+    now = int(time.time())
     for market in raw_markets:
         if not isinstance(market, dict):
             continue
         symbol = str(market.get("symbol", "")).strip()
-        if not symbol or len(symbol) > 32:
+        if symbol not in ALLOWED_MARKETS or symbol in seen_symbols:
             continue
         raw_ticks = market.get("ticks")
         if not isinstance(raw_ticks, list):
@@ -135,13 +144,18 @@ def _normalise_payload(payload: Any) -> list[dict[str, Any]]:
                 continue
             if timestamp <= 0 or digit < 0 or digit > 9:
                 continue
+            if timestamp > now + MAX_FUTURE_CLOCK_SKEW_SECONDS:
+                continue
             if ticks and timestamp < ticks[-1][0]:
                 continue
             ticks.append((timestamp, digit))
         if len(ticks) >= MIN_MARKET_TICKS:
+            if now - ticks[-1][0] > MAX_LIVE_TICK_AGE_SECONDS:
+                continue
+            seen_symbols.add(symbol)
             clean.append({"symbol": symbol, "ticks": ticks})
     if not clean:
-        raise ValueError("No market has enough valid live digit ticks yet. Keep the public scanner running and try again.")
+        raise ValueError("No supported market has enough valid, recent live digit ticks. Keep the public scanner running and try again.")
     return clean
 
 
@@ -407,8 +421,8 @@ class QuantLabAgent:
         with _runs_lock:
             if self._has_running_job():
                 raise RuntimeError("A Quant Lab agent run is already active.")
-            if now - _last_start_time < 120:
-                raise RuntimeError("Quant Lab research has a 2-minute safety cooldown. Please retry after it expires.")
+            if now - _last_start_time < 300:
+                raise RuntimeError("Quant Lab research has a 5-minute safety cooldown. Please retry after it expires.")
             _last_start_time = now
             run_id = secrets.token_urlsafe(18)
             _runs[run_id] = {"status": "queued", "created_at": int(now), "result": None, "error": None}
