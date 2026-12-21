@@ -11,7 +11,7 @@ function section(start, end) {
   return html.slice(a, b);
 }
 
-const familyShell = section('<section id="familyIntro"', '<section id="matchesZonePanel"');
+const familyShell = section('<section id="familyIntro"', '<section id="matchesMeshPanel"');
 for (const family of ['RF', 'EO', 'OU', 'MT']) {
   assert.match(familyShell, new RegExp('id="familyTradeDesk' + family + '"[^>]*data-page-view="' + family + '"'),
     family + ' must have its own family trade desk mount');
