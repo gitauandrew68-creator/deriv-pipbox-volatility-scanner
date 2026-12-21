@@ -57,7 +57,7 @@ assert.match(profileSync, /saveFamilyDeskProfile\(family\)/, 'family settings mu
 assert.match(profileSync, /applyFamilyDeskProfile\(family\)/, 'family settings must load into execution only for the active family');
 
 const init = section('function initFamilyTradeDesks(){', 'function showFamilyDeskError(');
-assert.match(init, /loadFamilyDeskProfiles\\(\\)/, 'profiles must initialize before the family desks render');
+assert.match(init, /loadFamilyDeskProfiles\(\)/, 'profiles must initialize before the family desks render');
 assert.match(init, /data-family-candidate-arm/, 'candidate ARM clicks must be handled in the family desk');
 assert.match(init, /data-family-trade/, 'TRADE NOW clicks must be handled in the family desk');
 assert.match(init, /tradeFamilyCandidate\(trade\.dataset\.symbol,family,trade\.dataset\.pick\)/,
@@ -97,8 +97,8 @@ assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family A
 
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /familyAutoActive!==route/, 'leaving a family page must stop its AUTO latch');
-assert.match(route, /activateFamilyDeskProfile\\(route\\)/, 'opening a family page must activate that family profile');
-assert.match(route, /saveFamilyDeskProfile\\(activeFamilyDeskProfile\\)/, 'leaving a family page must save its own settings');
+assert.match(route, /activateFamilyDeskProfile\(route\)/, 'opening a family page must activate that family profile');
+assert.match(route, /saveFamilyDeskProfile\(activeFamilyDeskProfile\)/, 'leaving a family page must save its own settings');
 assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear candidate ARM');
 
 const execute = section('async function executeSignal(', 'async function manualTrade(');
