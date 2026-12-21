@@ -1131,24 +1131,100 @@ function quantAgentLiveCapture(){
     return {symbol:m.symbol,ticks,liveMinutes:span/60};
   }).filter(row=>row.ticks.length>=100);
 }
+function quantAgentSidePick(group){
+  return group?.side==='UNDER6'?'UNDER 6':group?.side==='OVER4'?'OVER 4':'';
+}
+function quantAgentLiveTradeCandidate(group){
+  if(!group||!group.validated)return null;
+  const pick=quantAgentSidePick(group),market=markets.get(group.symbol);
+  if(!pick||!market||!market.connected||market.prices.length<MIN_TICKS)return null;
+  const expiry=ouArmExpiry.get(group.symbol+'|'+pick)||0;
+  if(expiry<=Date.now())return null;
+  const native=bestOverUnderSetup(market);
+  if(!native?.eligible||native.pick!==pick||Number(native.score)<75)return null;
+  const ranked=rankedFamilySignals({eligibleOnly:true,minScore:75});
+  const row=ranked.find(x=>x.m.symbol===group.symbol&&x.s.family==='OU'&&x.s.pick===pick);
+  if(!row)return null;
+  return {market,signal:row.s,tickIndex:market.prices.length-1,expiry};
+}
+function armQuantLabManualCandidate(hypothesisId){
+  if(!quantAgentEnabled){showTradeError('Enable Quant Lab AI first.');return;}
+  const group=quantAgentVerifiedCandidates.find(row=>row.hypothesis_id===hypothesisId&&row.validated);
+  if(!group){showTradeError('This Quant Lab candidate has not passed all research validation gates.');return;}
+  quantAgentArmedCandidate=hypothesisId;
+  $('quantAgentProgress').textContent='Quant Lab candidate armed for manual review only: '+group.symbol+' · '+quantAgentSidePick(group)+'. No order has been placed.';
+  renderQuantLabManualTradeTable();
+}
+function tradeQuantLabManualCandidate(hypothesisId){
+  if(!quantAgentEnabled){showTradeError('Quant Lab AI is OFF. Switch it ON before using its trade table.');return;}
+  if(quantAgentArmedCandidate!==hypothesisId){showTradeError('Arm this validated Quant Lab row manually first.');return;}
+  if($('executionStyle')?.value!=='manual'){showTradeError('Select MANUAL execution in Bots. Quant Lab never enables AUTO trading.');return;}
+  if(!tradeArmed){showTradeError('Connect Deriv, select the intended account, and arm MANUAL execution in Bots first.');return;}
+  const group=quantAgentVerifiedCandidates.find(row=>row.hypothesis_id===hypothesisId&&row.validated);
+  const live=quantAgentLiveTradeCandidate(group);
+  if(!live){showTradeError('The research candidate does not match a fresh native Over/Under setup with score ≥75 and the current 10-second arm. Wait for the same live contract to qualify again.');return;}
+  currentSignal={
+    ...live.signal,
+    symbol:live.market.symbol,
+    market:live.market.name,
+    family:'OU',
+    pick:quantAgentSidePick(group),
+    eligible:true,
+    tickIndex:live.tickIndex,
+    _signalTickIndex:live.tickIndex
+  };
+  $('tradeError').classList.add('hidden');
+  $('tradeStatus').textContent='Quant Lab validated candidate selected. Opening the existing MANUAL proposal and confirmation flow…';
+  manualTrade();
+}
+function renderQuantLabManualTradeTable(){
+  const host=$('quantAgentTradeTable');if(!host)return;
+  if(!quantAgentEnabled){
+    host.innerHTML='<div class="smallmuted" style="padding:12px">AI is OFF. Switch on Enable AI calculations to review validated Over/Under candidates and use manual arming.</div>';
+    return;
+  }
+  if(!quantAgentVerifiedCandidates.length){
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No validated Quant Lab candidates yet. Run research and pass the multi-window, multi-timeframe and Monte Carlo gates first.</div>';
+    return;
+  }
+  const rows=quantAgentVerifiedCandidates.map(group=>{
+    const pick=quantAgentSidePick(group),armed=quantAgentArmedCandidate===group.hypothesis_id;
+    const live=quantAgentLiveTradeCandidate(group);
+    const manualReady=Boolean(armed&&live&&tradeArmed&&$('executionStyle')?.value==='manual');
+    const state=manualReady?'READY · MANUAL CONFIRMATION REQUIRED':armed?(live?'WAITING FOR MANUAL ACCOUNT ARM':'ARMED · WAITING FOR MATCHING LIVE OU SIGNAL'):'VALIDATED · NOT ARMED';
+    const passes=(group.validated_timeframes||[]).join(', ')||'—';
+    const windowPasses=Object.entries(group.passing_windows_by_timeframe||{}).map(([key,value])=>key+': '+value+'/3 windows').join(' · ');
+    return '<tr><td><b>'+esc(group.symbol)+'</b></td><td><b>'+esc(pick)+'</b></td><td>'+esc(group.feature||'—')+'</td><td>'+esc(passes)+'</td><td>'+esc(windowPasses||'—')+'</td><td class="'+(manualReady?'green':armed?'yellow':'')+'"><b>'+esc(state)+'</b></td><td><button type="button" data-quant-arm="'+esc(group.hypothesis_id)+'" '+(armed?'disabled':'')+'> '+(armed?'ARMED':'ARM MANUALLY')+' </button> <button type="button" data-quant-trade="'+esc(group.hypothesis_id)+'" '+(manualReady?'':'disabled')+'>TRADE MANUALLY</button></td></tr>';
+  }).join('');
+  host.innerHTML='<p class="smallmuted">Research validation is separate from live entry validation. The manual trade button stays locked unless the native scanner agrees on the same market and contract, score ≥75, the 10-second Over/Under arm is live, and MANUAL account execution is already armed.</p><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Validated timeframes</th><th>Passing windows</th><th>State</th><th>Manual actions</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  host.querySelectorAll('[data-quant-arm]').forEach(button=>button.addEventListener('click',()=>armQuantLabManualCandidate(button.dataset.quantArm)));
+  host.querySelectorAll('[data-quant-trade]').forEach(button=>button.addEventListener('click',()=>tradeQuantLabManualCandidate(button.dataset.quantTrade)));
+}
 function renderQuantLabAgentStatus(){
   const panel=$('quantAiAgentPanel');if(!panel)return;
   const capture=quantAgentLiveCapture();
   const ready=capture.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length;
   const maxMinutes=capture.length?Math.max(...capture.map(row=>row.liveMinutes)):0;
-  if($('quantAgentModel'))$('quantAgentModel').textContent=quantAgentConfigured?(quantAgentLastStatus?.model||'DeepSeek Flash'):'Not connected';
+  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'DeepSeek Flash'):'Not connected';
   if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
   if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(quantAgentLastStatus?.memory_count??0);
   if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
-  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
+  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
   if($('quantAgentStatusText')){
-    $('quantAgentStatusText').textContent=!quantAgentConfigured
-      ?'DeepSeek is not configured. The site owner must add DEEPSEEK_API_KEY in Render → Environment. The key is never entered in this page.'
-      :ready+' market(s) have at least 20 minutes of fresh live ticks. '+capture.length+' market(s) currently have at least 100 live digit ticks. '+(ready?'The AI research sweep can run.':'Keep Start Scan running; historical ticks do not count toward this 20-minute live-capture gate.');
+    $('quantAgentStatusText').textContent=!quantAgentEnabled
+      ?'Quant Lab AI calculations are OFF. Switch ON when you want the research agent to begin. An in-flight API run, if any, can finish but cannot be used for manual arming while OFF.'
+      :!quantAgentConfigured
+        ?'DeepSeek is not configured. The site owner must add DEEPSEEK_API_KEY in Render → Environment. The key is never entered in this page.'
+        :ready+' market(s) have at least 20 minutes of fresh live ticks. '+capture.length+' market(s) have at least 100 live digit ticks. '+(ready?'Research can run now.':'Keep Start Scan running; historical ticks do not count toward this 20-minute live-capture gate.');
   }
   if($('quantAgentRunBtn')){
-    $('quantAgentRunBtn').disabled=!quantAgentConfigured||!ready||quantAgentBusy;
-    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN OVER/UNDER AI RESEARCH';
+    $('quantAgentRunBtn').disabled=!quantAgentEnabled||!quantAgentConfigured||!ready||quantAgentBusy;
+    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN / REFRESH RESEARCH';
+  }
+  renderQuantLabManualTradeTable();
+  if(quantAgentEnabled&&quantAgentConfigured&&ready&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
+    quantAgentAutoStartAttempted=true;
+    setTimeout(()=>{if(quantAgentEnabled&&!quantAgentBusy)runQuantLabAgent();},0);
   }
 }
 async function loadQuantLabAgentStatus(){
