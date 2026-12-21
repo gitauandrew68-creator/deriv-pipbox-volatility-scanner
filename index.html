@@ -38,7 +38,23 @@
 .zone-legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 2px;color:var(--muted);font-size:11px}
 .zone-legend span{display:inline-flex;align-items:center;gap:6px}
 .zone-dot{width:10px;height:10px;border-radius:3px;display:inline-block}
-@media(max-width:700px){.match-zone-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.matches-zone-chart{padding:4px}.matches-zone-chart svg{min-height:180px}}
+.matches-mesh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+.matches-mesh-bubbles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.matches-mesh-bubble{min-width:0;padding:9px;background:#091525;border:1px solid #263b5a;border-radius:9px}
+.matches-mesh-bubble .digit{font-size:11px;color:#9fb6d7;font-weight:800}
+.matches-mesh-bubble .count{font-size:20px;font-weight:900;margin-top:3px}
+.matches-mesh-bubble .share{font-size:10px;color:var(--muted);margin-top:2px}
+.matches-mesh-bar{height:4px;background:#07111f;border-radius:6px;overflow:hidden;margin-top:7px}
+.matches-mesh-bar span{display:block;height:100%;background:#4c96ef}
+.matches-mesh-scroll{max-height:460px;overflow:auto}
+.matches-mesh-matrix{font-size:10px;min-width:780px}
+.matches-mesh-matrix th,.matches-mesh-matrix td{text-align:center;padding:6px 4px}
+.matches-mesh-matrix td span{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;min-width:47px;padding:4px 2px;border-radius:5px;font-variant-numeric:tabular-nums}
+.matches-mesh-matrix td small{font-size:9px;color:#c6d8ec}
+.matches-mesh-detail-table{font-size:10px;min-width:260px}
+.matches-mesh-detail-table th,.matches-mesh-detail-table td{padding:7px 8px}
+.matches-mesh-detail-table td:last-child,.matches-mesh-detail-table th:last-child{text-align:right}
+@media(max-width:700px){.match-zone-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.matches-zone-chart{padding:4px}.matches-zone-chart svg{min-height:180px}.matches-mesh-grid{grid-template-columns:1fr}.matches-mesh-bubbles{grid-template-columns:repeat(5,minmax(0,1fr))}.matches-mesh-bubble{padding:7px}.matches-mesh-bubble .count{font-size:17px}}
 
 .route-badge{font-size:10px;color:#9fc5f2;border:1px solid #2c4363;padding:5px 8px;border-radius:999px}
 #familyFilter{display:none!important}
@@ -132,6 +148,30 @@
     <div id="matchesZoneChart" class="matches-zone-chart"><div class="smallmuted">Waiting for enough price ticks to map Matches zones.</div></div>
     <div id="matchesZoneReadout" class="notice">Zone detection needs enough historical price movement to confirm swing pivots.</div>
     <div id="matchesZoneTable" class="tablewrap" style="margin-top:10px"></div>
+    <div id="matchesMeshWorkspace" class="section" style="margin-top:18px">
+      <div class="rowhead"><h3 style="font-size:15px;margin:0">Matches · Full Digit Transition Mesh</h3><span id="matchesMeshMarketBadge" class="route-badge">WAITING FOR MARKET</span></div>
+      <p class="smallmuted">Complete market-local transition view from the latest 300 valid digits: all 100 possible digit-to-digit pairs, every observed three-digit chain, digit frequencies, and the selected current digit's incoming/outgoing history. This is a diagnostic view; the existing five-window Matches qualification and zone-touch gates remain unchanged.</p>
+      <div id="matchesMeshSummary" class="smallmuted" style="margin:8px 0 12px">Waiting for a selected Matches market and valid digit history.</div>
+      <div id="matchesMeshDigitBubbles" class="matches-mesh-bubbles"></div>
+      <div class="matches-mesh-grid" style="margin-top:12px">
+        <div class="family-strategy-card">
+          <h3>All 100 transitions · From digit → To digit</h3>
+          <div id="matchesMeshMatrix" class="tablewrap matches-mesh-scroll"></div>
+        </div>
+        <div class="family-strategy-card">
+          <h3>Selected digit · historical breakdown</h3>
+          <div id="matchesMeshCurrentSummary" class="smallmuted">No current digit selected.</div>
+          <div class="matches-mesh-grid" style="margin-top:10px">
+            <div><h4 style="font-size:12px;margin:0 0 6px">After current digit → next digit</h4><div id="matchesMeshOutgoing" class="tablewrap matches-mesh-scroll"></div></div>
+            <div><h4 style="font-size:12px;margin:0 0 6px">Came from → current digit</h4><div id="matchesMeshIncoming" class="tablewrap matches-mesh-scroll"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <h3>All observed three-digit chains · no top-12 cutoff</h3>
+        <div id="matchesMeshChains" class="tablewrap matches-mesh-scroll"></div>
+      </div>
+    </div>
     <p class="smallmuted">Matches qualification requires both the existing five-window mesh gates and a current price touch inside a detected zone with at least two confirmed pivot observations. A zone touch does not guarantee a winning digit.</p>
   </section>
 
@@ -342,6 +382,7 @@ let activeSymbolsReceived = false, initialScanReady=false;
 let meshRevision=0, cachedMeshRevision=-1, cachedMeshStats=null;
 let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
 let matchesZoneCache=new Map();
+let matchesMeshLastKey='';
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
@@ -678,6 +719,90 @@ function matchesZoneAnalysis(m){
     lookback:prices.length};
   matchesZoneCache.set(m.symbol,{revision,result});return result;
 }
+function renderMatchesDigitMesh(m){
+  const host=$('matchesMeshWorkspace');
+  if(!host)return;
+  if(!m){
+    matchesMeshLastKey='';
+    $('matchesMeshMarketBadge').textContent='WAITING FOR MARKET';
+    $('matchesMeshSummary').textContent='No Matches market with usable price-zone history is available yet.';
+    $('matchesMeshDigitBubbles').innerHTML='';
+    $('matchesMeshMatrix').innerHTML='<div class="smallmuted" style="padding:9px">Waiting for valid market-local digit history.</div>';
+    $('matchesMeshCurrentSummary').textContent='No current digit selected.';
+    $('matchesMeshOutgoing').innerHTML='';$('matchesMeshIncoming').innerHTML='';
+    $('matchesMeshChains').innerHTML='<div class="smallmuted" style="padding:9px">No observed chains yet.</div>';
+    return;
+  }
+  const revision=Number(m.dataRevision)||0,key=m.symbol+'|'+revision;
+  if(key===matchesMeshLastKey)return;
+  matchesMeshLastKey=key;
+  const digits=m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).slice(-MESH_LOOKBACK);
+  const frequency=Array(10).fill(0);
+  const cond=Array.from({length:10},()=>Array(10).fill(0));
+  const fromCount=Array(10).fill(0),toCount=Array(10).fill(0);
+  const chains=new Map();
+  for(const d of digits)frequency[d]++;
+  for(let i=1;i<digits.length;i++){
+    const from=digits[i-1],to=digits[i];
+    cond[from][to]++;fromCount[from]++;toCount[to]++;
+  }
+  for(let i=2;i<digits.length;i++){
+    const chain=digits[i-2]+' → '+digits[i-1]+' → '+digits[i];
+    chains.set(chain,(chains.get(chain)||0)+1);
+  }
+  const transitions=Math.max(0,digits.length-1),chainTotal=Math.max(0,digits.length-2);
+  const current=digits.length?digits[digits.length-1]:null;
+  const digitMax=Math.max(1,...frequency);
+  $('matchesMeshMarketBadge').textContent=m.symbol+' · MARKET-LOCAL';
+  $('matchesMeshSummary').textContent=
+    digits.length+' valid digits · '+transitions+' observed pair transitions · '+chainTotal+
+    ' observed three-digit sequences · lookback '+MESH_LOOKBACK+' digits. The latest digit is '+(current===null?'not available':current)+'.';
+  $('matchesMeshDigitBubbles').innerHTML=Array.from({length:10},(_,d)=>{
+    const share=digits.length?frequency[d]/digits.length*100:0;
+    const width=frequency[d]/digitMax*100;
+    return '<div class="matches-mesh-bubble"><div class="digit">DIGIT '+d+'</div><div class="count">'+frequency[d]+'</div>'+
+      '<div class="share">'+share.toFixed(1)+'% of valid digits</div><div class="matches-mesh-bar"><span style="width:'+width.toFixed(1)+'%"></span></div></div>';
+  }).join('');
+  const matrixHead='<thead><tr><th>From / To</th>'+Array.from({length:10},(_,d)=>'<th>'+d+'</th>').join('')+'<th>Total</th></tr></thead>';
+  const matrixRows=Array.from({length:10},(_,from)=>{
+    const rowTotal=fromCount[from];
+    const cells=Array.from({length:10},(_,to)=>{
+      const count=cond[from][to],share=rowTotal?count/rowTotal*100:0;
+      const opacity=count?(.12+.78*count/Math.max(1,...cond.flat())):.035;
+      const pct=rowTotal?share.toFixed(1)+'%':'—';
+      return '<td><span title="'+from+' to '+to+' · '+count+' observations · '+pct+
+        '" style="background:rgba(62,143,220,'+opacity.toFixed(3)+')"><b>'+count+'</b><small>'+pct+'</small></span></td>';
+    }).join('');
+    return '<tr><th>'+from+'</th>'+cells+'<td><b>'+rowTotal+'</b></td></tr>';
+  }).join('');
+  $('matchesMeshMatrix').innerHTML='<table class="quant-matrix matches-mesh-matrix">'+matrixHead+'<tbody>'+matrixRows+'</tbody></table>';
+  if(current===null){
+    $('matchesMeshCurrentSummary').textContent='No valid current digit is available.';
+    $('matchesMeshOutgoing').innerHTML='';$('matchesMeshIncoming').innerHTML='';
+  }else{
+    const outgoing=Array.from({length:10},(_,d)=>({digit:d,count:cond[current][d]}));
+    const incoming=Array.from({length:10},(_,d)=>({digit:d,count:cond[d][current]}));
+    const outgoingN=fromCount[current],incomingN=toCount[current];
+    const most=outgoing.slice().sort((a,b)=>b.count-a.count||a.digit-b.digit)[0];
+    const least=outgoing.slice().sort((a,b)=>a.count-b.count||a.digit-b.digit)[0];
+    $('matchesMeshCurrentSummary').innerHTML='<b>Current digit: '+current+'</b> · '+outgoingN+
+      ' historical transitions from this digit · '+incomingN+' historical transitions ending at this digit.'+
+      (outgoingN?' Most observed next: <b>'+most.digit+'</b> ('+most.count+'/'+outgoingN+', '+(most.count/outgoingN*100).toFixed(1)+'%). Least observed: <b>'+least.digit+
+        '</b> ('+least.count+'/'+outgoingN+', '+(least.count/outgoingN*100).toFixed(1)+'%).':' No historical outgoing sample yet.');
+    const detailTable=(rows,total,label)=>'<table class="matches-mesh-detail-table"><thead><tr><th>'+label+'</th><th>Count</th><th>Share</th></tr></thead><tbody>'+
+      rows.map(row=>'<tr><td><b>'+row.digit+'</b></td><td>'+row.count+'</td><td>'+(total?(row.count/total*100).toFixed(1)+'%':'0.0%')+'</td></tr>').join('')+
+      '</tbody><tfoot><tr><th>Total</th><th>'+total+'</th><th>'+(total?'100.0%':'—')+'</th></tr></tfoot></table>';
+    $('matchesMeshOutgoing').innerHTML=detailTable(outgoing,outgoingN,'Next digit');
+    $('matchesMeshIncoming').innerHTML=detailTable(incoming,incomingN,'Previous digit');
+  }
+  const chainRows=[...chains.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  $('matchesMeshChains').innerHTML=chainRows.length
+    ?'<table><thead><tr><th>Three-digit chain</th><th>Observed count</th><th>Share of all chains</th></tr></thead><tbody>'+
+      chainRows.map(([chain,count])=>'<tr><td><b>'+esc(chain)+'</b></td><td>'+count+'</td><td>'+(chainTotal?(count/chainTotal*100).toFixed(2):'0.00')+'%</td></tr>').join('')+
+      '</tbody></table>'
+    :'<div class="smallmuted" style="padding:9px">At least three valid digits are needed before any three-digit chain can be shown.</div>';
+}
+
 function renderMatchesZone(){
   if(currentPageRoute()!=='MT')return;
   const panel=$('matchesZonePanel');if(!panel)return;
@@ -693,9 +818,10 @@ function renderMatchesZone(){
     $('matchesZoneMarket').textContent='—';$('matchesZoneState').textContent='BUILDING';
     $('matchesZoneLevel').textContent='—';$('matchesZoneHits').textContent='—';
     $('matchesZoneChart').innerHTML='<div class="smallmuted" style="padding:18px">Waiting for at least 35 price ticks to detect confirmed swing zones.</div>';
-    $('matchesZoneReadout').textContent='No Matches zone map is available yet.';$('matchesZoneTable').innerHTML='';return;
+    $('matchesZoneReadout').textContent='No Matches zone map is available yet.';$('matchesZoneTable').innerHTML='';renderMatchesDigitMesh(null);return;
   }
   const {m,s}=chosen,z=s.zoneAnalysis;
+  renderMatchesDigitMesh(m);
   $('matchesZoneMarket').textContent=m.symbol;
   $('matchesZoneState').textContent=z.state;
   $('matchesZoneLevel').textContent=z.nearest?z.nearest.center.toFixed(m.decimals):'—';
