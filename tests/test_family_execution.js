@@ -39,19 +39,22 @@ assert.match(template, /data-family-action="arm-auto"/, 'each family desk must i
 assert.match(template, /data-family-action="disarm"/, 'each family desk must include its own DISARM action');
 
 const profileCore = section('const FAMILY_DESK_CODES=', 'function familyDeskTemplate(');
-assert.match(profileCore, /FAMILY_DESK_PROFILES_KEY='pipbox\\.familyDeskProfiles\\.v1'/, 'family-specific profile storage must use its own localStorage key');
-assert.match(profileCore, /function loadFamilyDeskProfiles\\(/, 'all four profiles must load independently');
-assert.match(profileCore, /function saveFamilyDeskProfile\\(/, 'each family change must save only that family profile');
-assert.match(profileCore, /function applyFamilyDeskProfile\\(/, 'the active family profile must be applied before execution');
-assert.match(profileCore, /Martingale progression reset/, 'family switching must not carry one family loss ladder into another');
+assert.match(profileCore, /FAMILY_DESK_PROFILES_KEY='pipbox\.familyDeskProfiles\.v1'/, 'family-specific profile storage must use its own localStorage key');
+
+const profileFunctions = section('function familyDeskDefaultProfile()', 'async function armFamilyAccount(');
+assert.match(profileFunctions, /function loadFamilyDeskProfiles\(/, 'all four profiles must load independently');
+assert.match(profileFunctions, /function saveFamilyDeskProfile\(/, 'each family change must save only that family profile');
+assert.match(profileFunctions, /function applyFamilyDeskProfile\(/, 'the active family profile must be applied before execution');
+assert.match(profileFunctions, /Martingale progression reset/, 'family switching must not carry one family loss ladder into another');
+assert.match(profileFunctions, /Keep a saved account ID/, 'saved OAuth account choices must survive before account data loads');
 
 const profileRefresh = section('function refreshFamilyDeskControls(){', 'function familyDeskDefaultProfile(');
-assert.match(profileRefresh, /familyDeskProfiles\\[family\\]/, 'desk controls must be populated from their own stored profile');
-assert.doesNotMatch(profileRefresh, /control\\.value=\\$\\(id\\)\\.value/, 'refresh must not overwrite every family from shared Bots settings');
+assert.match(profileRefresh, /familyDeskProfiles\[family\]/, 'desk controls must be populated from their own stored profile');
+assert.doesNotMatch(profileRefresh, /control\.value=\$\(id\)\.value/, 'refresh must not overwrite every family from shared Bots settings');
 
 const profileSync = section('function syncFamilyDeskToGlobals(', 'async function armFamilyAccount(');
-assert.match(profileSync, /saveFamilyDeskProfile\\(family\\)/, 'family settings must save before applying');
-assert.match(profileSync, /applyFamilyDeskProfile\\(family\\)/, 'family settings must load into execution only for the active family');
+assert.match(profileSync, /saveFamilyDeskProfile\(family\)/, 'family settings must save before applying');
+assert.match(profileSync, /applyFamilyDeskProfile\(family\)/, 'family settings must load into execution only for the active family');
 
 const init = section('function initFamilyTradeDesks(){', 'function showFamilyDeskError(');
 assert.match(init, /loadFamilyDeskProfiles\\(\\)/, 'profiles must initialize before the family desks render');
