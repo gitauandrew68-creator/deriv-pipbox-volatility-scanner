@@ -113,6 +113,11 @@
     <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
     <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
     <div id="familyStrategyLogic" class="family-strategy-logic" aria-live="polite"></div>
+    <div class="section" id="familyTradeWorkspace">
+      <div class="rowhead"><h3 id="familyTradeHeading" style="font-size:14px;margin:0">Family trade table</h3><span id="familyTradeStatus" class="route-badge">LIVE CANDIDATES</span></div>
+      <p class="smallmuted">This table is restricted to this family’s own strategy and gates. A row can be traded manually only when its family gate, 75+ score, live-tick freshness, account authorization and risk checks all pass. Arm the account in Bots first.</p>
+      <div id="familyTradeTable" class="tablewrap"><div class="smallmuted" style="padding:10px">Waiting for live family candidates…</div></div>
+    </div>
   </section>
 
   <section id="matchesZonePanel" class="panel section hidden" data-page-view="MT">
@@ -1056,6 +1061,63 @@ function renderFamilyCalculations(){
     return '<tr><td><b>'+esc(familyName(candidate.family))+'</b></td><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b><br><span class="smallmuted">'+esc(candidate.horizon)+'-tick horizon</span></td><td><b>'+candidate.score+'/100</b></td><td>'+edge+' pp<br><span class="smallmuted">n='+esc(candidate.n||0)+'</span></td><td class="'+gateClass+'"><b>'+gateLabel+'</b></td><td><details class="calc-details"><summary>Open calculations</summary><table><tbody>'+entries+'</tbody></table><b>Engine reasons</b><ul>'+reasons+'</ul><p class="smallmuted">AUTO also requires a fresh matching tick, an armed authorized account, open-contract capacity and all session risk guards. A score pass alone does not place an order.</p></details></td></tr>';
   }).join('')+'</tbody></table>';
 }
+async function tradeFamilyCandidate(symbol,family,pick){
+  try{
+    const route=currentPageRoute(),routeFamily=PAGE_INFO[route]?.filter;
+    if(route!==family||routeFamily!==family)throw new Error('Open the matching family page before trading this row.');
+    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in Bots before using a family-table Trade button.');
+    if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm MANUAL execution in Bots.');
+    if(tradeBusy)throw new Error('An order request is already in progress.');
+    const live=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>row.m.symbol===symbol&&row.s.family===family&&row.s.pick===pick);
+    if(!live)throw new Error('This candidate changed or no longer passes its family gate and 75-point trade floor. Wait for the next live refresh.');
+    const m=live.m,tick=m.raw?.at(-1)?.t,tickEpoch=Number(tick),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
+    if(!m.connected||!m.liveTickSeen||ageMs < -2000||ageMs>8000)throw new Error('The market tick is not fresh. Wait for a new live tick before trading.');
+    if(family==='OU'){
+      const expiry=ouArmExpiry.get(symbol+'|'+pick)||0;
+      if(expiry<=Date.now())throw new Error('The Over/Under 10-second arm is not active. Wait for its exact three-tick cascade to arm again.');
+    }
+    const tickIndex=m.prices.length-1;
+    const signal={...live.s,symbol:m.symbol,market:m.name,family,pick,eligible:true,
+      tickIndex,_signalTickIndex:tickIndex,_signalTickEpoch:tick??null};
+    $('tradeError')?.classList.add('hidden');
+    setTradeStatus('Family-table candidate rechecked. Opening the existing MANUAL Deriv proposal and confirmation flow…');
+    await executeSignal(signal,'manual');
+    renderFamilyTradeTable();
+  }catch(error){
+    showTradeError(error.message||String(error));
+    setTradeStatus('Family-table order not completed: '+(error.message||String(error)));
+    log('Family-table trade blocked or failed: '+(error.message||String(error)));
+    renderFamilyTradeTable();
+  }
+}
+function renderFamilyTradeTable(){
+  const route=currentPageRoute(),family=PAGE_INFO[route]?.filter,host=$('familyTradeTable');
+  if(!host||!['RF','EO','OU','MT'].includes(route)||!family)return;
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0})
+    .filter(row=>row.s.family===family)
+    .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score))
+    .slice(0,40);
+  const now=Date.now(),manual=$('executionStyle')?.value==='manual';
+  const accountReady=Boolean(tradeArmed&&selectedTradeAccount());
+  $('familyTradeHeading').textContent=familyName(family)+' · live trade candidates';
+  $('familyTradeStatus').textContent=accountReady?(manual?'MANUAL ACCOUNT ARMED':'SWITCH TO MANUAL'):'ACCOUNT DISARMED';
+  if(!rows.length){
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No live candidates for '+esc(familyName(family))+' yet. The family engine will populate this table when enough market data arrives; no signal is forced.</div>';
+    return;
+  }
+  host.innerHTML='<table><thead><tr><th>Market</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Action</th></tr></thead><tbody>'+
+    rows.map(({m,s})=>{
+      const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
+      const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
+      const ouArmed=family!=='OU'||(ouArmExpiry.get(m.symbol+'|'+s.pick)||0)>now;
+      const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
+      const ready=Boolean(scorePass&&fresh&&ouArmed&&accountReady&&manual&&!tradeBusy);
+      const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s OU ARM':!tradeArmed?'ARM ACCOUNT IN BOTS':!manual?'SELECT MANUAL IN BOTS':tradeBusy?'ORDER IN PROGRESS':'READY · MANUAL TRADE';
+      const price=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
+      return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE</button></td></tr>';
+    }).join('')+'</tbody></table>';
+  host.querySelectorAll('[data-family-trade]').forEach(button=>button.addEventListener('click',()=>tradeFamilyCandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick)));
+}
 function renderTouchPage(){
   const rows=[...markets.values()].map(m=>{
     const prices=m.prices.slice(-20),last=prices.at(-1);
@@ -1344,6 +1406,7 @@ function renderAll(){
   renderMarkets();
   renderPrediction();
   renderSignals();
+  renderFamilyTradeTable();
   renderPaper();
   if(marketPages.includes(route))renderMesh();
   renderFamilyCalculations();
