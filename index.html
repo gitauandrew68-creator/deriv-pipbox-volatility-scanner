@@ -3159,7 +3159,7 @@ async function manualTrade(){
   if($('executionStyle').value!=='manual'){showTradeError('Select Manual execution to use this button, or select AUTO and arm execution.');return false;}
   if(!currentSignal){showTradeError('No currently qualified signal. Wait for the scanner to generate one.');return false;}
   if(tradeMode()==='real'&&!window.confirm('REAL MONEY WARNING\\n\\nThis request can spend real funds on Deriv. Continue to the proposal and final order confirmation?'))return false;
-  try{await executeSignal(currentSignal,'manual');return true;}catch(err){showTradeError(err.message);setTradeStatus(`Order not completed: ${err.message}`);log(`Order blocked or failed: ${err.message}`);return false;}
+  try{return (await executeSignal(currentSignal,'manual'))===true;}catch(err){showTradeError(err.message);setTradeStatus(`Order not completed: ${err.message}`);log(`Order blocked or failed: ${err.message}`);return false;}
 }
 async function armTrading(){
   clearTradeError();
