@@ -11,40 +11,78 @@ function section(start, end) {
   return html.slice(a, b);
 }
 
-assert.match(html, /data-page-view="RF,EO,OU,MT"/, 'all four dedicated family pages must expose the family workspace');
-assert.match(html, /id="familyTradeWorkspace"/, 'each family page must include its own execution workspace');
-assert.match(html, /id="familyAutoArmBtn"/, 'family page must expose explicit AUTO arm');
-assert.match(html, /id="familyAutoStopBtn"/, 'family page must expose AUTO stop');
-assert.doesNotMatch(html, /scannerFamilyTradeDesk|scannerTradeFamily/, 'remove Scanner-only family selector desk');
+const familyShell = section('<section id="familyIntro"', '<section id="matchesZonePanel"');
+for (const family of ['RF', 'EO', 'OU', 'MT']) {
+  assert.match(familyShell, new RegExp('id="familyTradeDesk' + family + '"[^>]*data-page-view="' + family + '"'),
+    family + ' must have its own family trade desk mount');
+}
+assert.doesNotMatch(familyShell, /href="#bots"|in Bots|from Bots/i,
+  'family trade desk and Bubble help must not send users to Bots');
+assert.doesNotMatch(html, /id="familyTradeWorkspace"|id="familyTradeTable"/,
+  'remove the former shared family execution workspace');
+assert.match(html, /data-page-view="home,scanner,touch,threads"/,
+  'global Quick Trade bar must not appear on family pages');
+assert.doesNotMatch(html, /scannerFamilyTradeDesk|scannerTradeFamily/,
+  'remove Scanner-only family selector desk');
+
+const template = section('function familyDeskTemplate(', 'function initFamilyTradeDesks(');
+assert.match(template, /data-family-setting="tradeMode"/, 'family desk must include account mode setting');
+assert.match(template, /data-family-setting="tradeAccount"/, 'family desk must include authorized account selector');
+assert.match(template, /data-family-setting="executionStyle"/, 'family desk must include manual/auto setting');
+assert.match(template, /data-family-setting="tradeStake"/, 'family desk must include stake setting');
+assert.match(template, /data-family-setting="tradeStakeCap"/, 'family desk must include per-order cap');
+assert.match(template, /data-family-setting="tradeMartingale"/, 'family desk must include Martingale control');
+assert.match(template, /data-family-setting="tradeLossLimit"/, 'family desk must include session loss stop');
+assert.match(template, /p\+'DeskTable'/, 'each desk template must build a unique family table host');
+assert.match(template, /data-family-action="arm-account"/, 'each family desk must include its own account ARM action');
+assert.match(template, /data-family-action="arm-auto"/, 'each family desk must include its own AUTO ARM action');
+assert.match(template, /data-family-action="disarm"/, 'each family desk must include its own DISARM action');
+
+const init = section('function initFamilyTradeDesks(){', 'function showFamilyDeskError(');
+assert.match(init, /data-family-candidate-arm/, 'candidate ARM clicks must be handled in the family desk');
+assert.match(init, /data-family-trade/, 'TRADE NOW clicks must be handled in the family desk');
+assert.match(init, /tradeFamilyCandidate\(trade\.dataset\.symbol,family,trade\.dataset\.pick\)/,
+  'TRADE NOW must call the family-scoped manual execution function');
+assert.match(init, /armFamilyAccount\(family\)/, 'account ARM must stay on the current family page');
+assert.match(init, /armFamilyAutoFromDesk\(family\)/, 'family AUTO ARM must stay on the current family page');
+
+const accountArm = section('async function armFamilyAccount(', 'function armFamilyCandidate(');
+assert.match(accountArm, /syncFamilyDeskToGlobals\(family\)/, 'local family account/risk settings must be applied before ARM');
+assert.match(accountArm, /await armTrading\(\)/, 'family ARM must reuse the secured Deriv account channel');
+assert.doesNotMatch(accountArm, /location\.hash|location\.assign|openUrl/, 'family ARM must not route away');
 
 const trade = section('async function tradeFamilyCandidate(', 'function armFamilyAuto(');
-assert.match(trade, /route!==family\|\|routeFamily!==family/, 'a trade click must be restricted to its matching family page');
+assert.match(trade, /route!==family\|\|routeFamily!==family/, 'trade click must be restricted to its matching family page');
+assert.match(trade, /familyManualArmedKey!==candidateKey/, 'TRADE NOW must require ARM on that exact candidate row');
 assert.match(trade, /await executeSignal\(signal,'manual'\)/, 'TRADE NOW must call the authenticated Deriv manual order flow');
-assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade should not be hidden just because global mode is AUTO');
+assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade must not be hidden just because shared mode is AUTO');
+assert.doesNotMatch(trade, /in Bots|from Bots/i, 'family trade errors must not direct the user back to Bots');
 
-const autoArm = section('function armFamilyAuto(', 'function renderFamilyTradeTable(');
+const autoArm = section('function armFamilyAuto(', 'const FAMILY_DESK_CODES');
 assert.match(autoArm, /currentPageRoute\(\)!==family/, 'AUTO can only be armed from the matching family page');
 assert.match(autoArm, /executionStyle[^;]*auto/, 'family AUTO requires AUTO execution mode');
 assert.match(autoArm, /!tradeArmed/, 'family AUTO requires the Deriv account to be armed');
 assert.match(autoArm, /tradeSocket\.readyState!==WebSocket\.OPEN/, 'family AUTO requires a ready authenticated trading socket');
 
-const renderer = section('function renderFamilyTradeTable(', 'function renderTouchPage(');
-assert.match(renderer, /row\.s\.family===family/, 'execution table must only show the selected page family');
-assert.match(renderer, /TRADE NOW/, 'table must render a real trade action');
+const renderer = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
+assert.match(renderer, /row\.s\.family===family/, 'table must only show the current page family');
+assert.match(renderer, /data-family-candidate-arm/, 'table must render candidate ARM actions');
+assert.match(renderer, /data-family-trade/, 'table must render a real trade action');
 assert.match(renderer, /familyAutoActive===family/, 'table must show its own family AUTO state');
 
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
-assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family-page AUTO must require its exact active family latch');
-assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI-page AUTO must require its separate AI family latch');
-assert.match(auto, /if\(!aiActive&&!familyActive\)return/, 'AUTO execution must remain blocked unless one page-specific family is armed');
-assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family-page AUTO must be limited to the four family routes');
+assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
+assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
+assert.match(auto, /if\(!aiActive&&!familyActive\)return/, 'AUTO must remain blocked unless a page-specific family is armed');
+assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family AUTO must be limited to four family routes');
 
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /familyAutoActive!==route/, 'leaving a family page must stop its AUTO latch');
+assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear candidate ARM');
 
 const execute = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(execute, /Family signal changed while the proposal was open/, 'manual order must revalidate every family immediately before BUY');
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
 
-console.log('PASS: four family-specific Deriv execution tables, manual order route, one-family AUTO latch, navigation stop, and pre-BUY revalidation.');
+console.log('PASS: four independent family desk mounts, in-page settings/account ARM, candidate ARM + TRADE NOW, one-family AUTO latch, navigation stop, and pre-BUY revalidation.');
