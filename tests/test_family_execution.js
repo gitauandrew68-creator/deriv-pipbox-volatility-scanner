@@ -77,6 +77,11 @@ assert.match(trade, /await executeSignal\(signal,'manual'\)/, 'TRADE NOW must ca
 assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade must not be hidden just because shared mode is AUTO');
 assert.doesNotMatch(trade, /in Bots|from Bots/i, 'family trade errors must not direct the user back to Bots');
 
+const bubbleTrade = section('async function tradeBubbleCandidate(', 'function signalForFamily(');
+assert.match(bubbleTrade, /syncFamilyDeskToGlobals\(family\)/, 'Bubble trades must apply the matching family Trade Desk profile');
+assert.match(bubbleTrade, /in this family Trade Desk/, 'Bubble execution settings must be controlled inside its family desk');
+assert.doesNotMatch(bubbleTrade, /in Bots|from Bots/i, 'Bubble trade flow must not route the user to Bots');
+
 const autoArm = section('function armFamilyAuto(', 'const FAMILY_DESK_CODES');
 assert.match(autoArm, /currentPageRoute\(\)!==family/, 'AUTO can only be armed from the matching family page');
 assert.match(autoArm, /executionStyle[^;]*auto/, 'family AUTO requires AUTO execution mode');
