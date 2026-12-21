@@ -1240,7 +1240,8 @@ async function loadQuantLabAgentStatus(){
   renderQuantLabAgentStatus();
 }
 function renderQuantLabAgentResult(result){
-  if(!result)return;
+  if(!result||!quantAgentEnabled)return;
+  quantAgentVerifiedCandidates=(result.verified_hypotheses||[]).filter(group=>group&&group.validated===true);
   const steps=result.steps||[];
   $('quantAgentChalkboard').innerHTML=steps.length
     ?'<div class="family-strategy-card"><h3>Agent chalkboard · tool observations</h3><ol>'+steps.map(step=>'<li><b>'+esc(step.tool)+'</b> · '+esc(step.observation||'Completed')+'</li>').join('')+'</ol></div>'
@@ -1254,7 +1255,8 @@ function renderQuantLabAgentResult(result){
     ?'<h3 style="margin-top:12px">Monte Carlo validation</h3><table><thead><tr><th>Market</th><th>Contract</th><th>Timeframe</th><th>Window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>95% CI</th><th>p-value</th><th>Gate</th></tr></thead><tbody>'+verification.map(row=>'<tr><td>'+esc(row.symbol||'—')+'</td><td>'+esc(row.side||'—')+'</td><td>'+esc(row.timeframe||'—')+'</td><td>'+esc(row.window_ticks??'—')+'</td><td>'+esc(row.signals??'—')+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–'))+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'"><b>'+(row.validated?'PASS':'NOT VALIDATED')+'</b></td></tr>').join('')+'</tbody></table>'
     :'<div class="smallmuted">The agent has not completed Monte Carlo checks for a hypothesis yet.</div>';
   const saved=result.saved_reports||[];
-  $('quantAgentResults').innerHTML='<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'AI')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Execution touched:</b> NO</p></div>'+hypothesisTable+verificationTable;
+  $('quantAgentResults').innerHTML='<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'AI')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+quantAgentVerifiedCandidates.length+' · <b>Execution touched:</b> NO</p></div>'+hypothesisTable+verificationTable;
+  renderQuantLabManualTradeTable();
 }
 async function pollQuantLabAgent(runId){
   while(quantAgentBusy&&quantAgentRunId===runId){
@@ -1264,10 +1266,15 @@ async function pollQuantLabAgent(runId){
     if(!response.ok||data.status==='not_found')throw new Error(data.error||'Quant Lab agent run expired.');
     if(data.status==='complete'){
       quantAgentBusy=false;quantAgentRunId='';
+      quantAgentCompletedResult=data.result||null;
       const statusResponse=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
       quantAgentLastStatus=await statusResponse.json();
-      renderQuantLabAgentResult(data.result);
-      $('quantAgentProgress').textContent='Agent completed the research run. Review its tool observations, backtest results and validation gates below.';
+      if(quantAgentEnabled){
+        renderQuantLabAgentResult(quantAgentCompletedResult);
+        $('quantAgentProgress').textContent='Agent completed the research run. Review its tool observations, backtest results and validation gates below.';
+      }else{
+        $('quantAgentProgress').textContent='The AI was switched OFF while this run was in progress. The run finished, but its candidates remain locked until you switch the AI ON.';
+      }
       renderQuantLabAgentStatus();return;
     }
     if(data.status==='failed')throw new Error(data.error||'Quant Lab agent failed.');
@@ -1275,12 +1282,13 @@ async function pollQuantLabAgent(runId){
   }
 }
 async function runQuantLabAgent(){
+  if(!quantAgentEnabled){$('quantAgentProgress').textContent='Quant Lab AI is OFF. Switch it ON before starting calculations.';return;}
   if(quantAgentBusy)return;
   const live=quantAgentLiveCapture();
   const ready=live.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100);
   if(!quantAgentConfigured){$('quantAgentProgress').textContent='DeepSeek API key is not configured on the server.';return;}
   if(!ready.length){$('quantAgentProgress').textContent='No market has completed 20 minutes of fresh live tick capture yet. Keep Start Scan running.';renderQuantLabAgentStatus();return;}
-  quantAgentBusy=true;renderQuantLabAgentStatus();
+  quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
   $('quantAgentProgress').textContent='Sending public last-digit observations to the server-side AI research agent…';
   $('quantAgentChalkboard').innerHTML='';$('quantAgentResults').innerHTML='';
   try{
@@ -2301,6 +2309,23 @@ function applyPageRoute(){
 }
 window.addEventListener('hashchange',applyPageRoute);
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
+$('quantAgentEnableToggle')?.addEventListener('change',()=>{
+  quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
+  if(!quantAgentEnabled){
+    quantAgentArmedCandidate='';
+    $('quantAgentProgress').textContent=quantAgentBusy
+      ?'AI calculations switched OFF. The current API request may finish, but manual candidate arming is disabled.'
+      :'AI calculations switched OFF. No new research requests will be started.';
+  }else if(quantAgentCompletedResult){
+    quantAgentAutoStartAttempted=true;
+    renderQuantLabAgentResult(quantAgentCompletedResult);
+    $('quantAgentProgress').textContent='Previous research report restored. Use RUN / REFRESH RESEARCH for a new analysis.';
+  }else{
+    quantAgentAutoStartAttempted=false;
+    $('quantAgentProgress').textContent='AI calculations switched ON. Research starts automatically when a market reaches 20 minutes of fresh live tick capture.';
+  }
+  renderQuantLabAgentStatus();
+});
 restoreTradeRiskSettings();
 restoreScannerSettings();
 $('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
