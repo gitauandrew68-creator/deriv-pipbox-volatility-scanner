@@ -82,9 +82,9 @@ assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade mus
 assert.doesNotMatch(trade, /in Bots|from Bots/i, 'family trade errors must not direct the user back to Bots');
 
 const bubbleTrade = section('async function tradeBubbleCandidate(', 'function signalForFamily(');
-assert.match(bubbleTrade, /syncFamilyDeskToGlobals\(family\)/, 'Bubble trades must apply the matching family Trade Desk profile');
-assert.match(bubbleTrade, /in this family Trade Desk/, 'Bubble execution settings must be controlled inside its family desk');
-assert.doesNotMatch(bubbleTrade, /in Bots|from Bots/i, 'Bubble trade flow must not route the user to Bots');
+assert.match(bubbleTrade, /currentPageRoute\(\)!=='ai'/, 'Bubble manual execution must stay on the AI page');
+assert.match(bubbleTrade, /tradeAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble TRADE must use the shared AI account and execution confirmation flow');
+assert.doesNotMatch(bubbleTrade, /syncFamilyDeskToGlobals|family Trade Desk|in Bots|from Bots/i, 'Bubble trade must not route through another family desk or Bots');
 
 const autoArm = section('function armFamilyAuto(', 'const FAMILY_DESK_CODES');
 assert.match(autoArm, /currentPageRoute\(\)!==family/, 'AUTO can only be armed from the matching family page');
