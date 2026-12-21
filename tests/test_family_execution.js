@@ -134,6 +134,9 @@ assert.match(settlement, /sameProgression=sameAccount&&sameProgressionFamily&&sa
 assert.match(settlement, /if\(sameProgression&&martingaleEnabled\(\)\)/, 'Martingale increases must be limited to the originating/current family strategy');
 assert.match(settlement, /if\(sameProgression\)\{martingaleStep=0/, 'a delayed win must not reset another family Martingale progression');
 
+const manual = section('async function manualTrade(){', 'async function armTrading(){');
+assert.match(manual, /return \(await executeSignal\(currentSignal,'manual'\)\)===true/, 'generic manual Trade button must distinguish accepted orders from cancelled proposals');
+
 const execute = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(execute, /Family signal changed while the proposal was open/, 'manual order must revalidate every family immediately before BUY');
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
