@@ -1901,7 +1901,7 @@ function armAIAccount(){
   try{
     syncAIExecutionToGlobal();
     if($('authBadge')?.textContent!=='DERIV: AUTHORIZED')throw new Error('Connect Deriv from this AI page first.');
-    return armTrading().then(()=>{renderAIExecutionControls();renderAITradeTable();});
+    return armTrading().then(()=>{renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
   }catch(error){
     showAIExecutionError(error.message||String(error));
     return Promise.resolve(false);
@@ -1984,7 +1984,7 @@ async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
     aiManualArmedKey='';
     if(exactStrategy==='BUBBLE')bubbleManualArmedKey='';
     $('aiExecutionStatus').textContent='Deriv accepted the AI manual order. It is tracked in AI trade history until settlement.';
-    renderAITradeTable();
+    renderAITradeTable();renderBubbleStrategy();
   }catch(error){
     showAIExecutionError(error.message||String(error));
     $('aiExecutionStatus').textContent='AI order not completed: '+(error.message||String(error));
@@ -3109,7 +3109,7 @@ async function executeSignal(signal,source='manual'){
       const tickTime=Number(liveMarket?.raw?.at(-1)?.t),tickAge=Number.isFinite(tickTime)?Date.now()-tickTime*1000:Infinity;
       const liveRow=liveFamilyStrategyCandidate(signal.symbol,signal.family,signal.pick,signal.strategy||'NATIVE');
       if(!liveMarket||!liveMarket.connected||!liveMarket.liveTickSeen||tickAge < -2000||tickAge>8000||
-         expectedTick!==liveMarket.prices.length-1||!liveRow){
+         expectedTick!==liveMarket.prices.length-1||!liveRow?.s?.eligible||Number(liveRow.s.score)<75){
         throw new Error('Family signal changed while the proposal was open. No BUY sent; wait for the next fresh 75+ candidate.');
       }
       if(signal.family==='OU'){
@@ -3179,11 +3179,11 @@ async function armTrading(){
   }catch(err){disarmTrading('Could not arm execution.');showTradeError(err.message);log(`Trading authorization failed: ${err.message}`);return false;}
 }
 function autoPerformanceBrake(signal){
-  if(autoBlockedFamilies.has(signal.family)||autoBlockedMarkets.has(signal.symbol))return true;
-  const settled=paper.filter(row=>row.liveMirror&&Number.isFinite(row.actualProfit));
   const strategy=String(signal.strategy||'NATIVE');
   const strategyKey=signal.family+'|'+strategy;
-  if(autoBlockedFamilies.has(strategyKey))return true;
+  const strategyMarketKey=strategyKey+'|'+signal.symbol;
+  if(autoBlockedFamilies.has(strategyKey)||autoBlockedMarkets.has(strategyMarketKey))return true;
+  const settled=paper.filter(row=>row.liveMirror&&Number.isFinite(row.actualProfit));
   const familyRows=settled.filter(row=>row.family===signal.family&&String(row.strategy||'NATIVE')===strategy).slice(-AUTO_BRAKE_MIN_TRADES);
   if(familyRows.length>=AUTO_BRAKE_MIN_TRADES){
     const pnl=familyRows.reduce((sum,row)=>sum+row.actualProfit,0);
@@ -3193,12 +3193,12 @@ function autoPerformanceBrake(signal){
       return true;
     }
   }
-  const marketRows=settled.filter(row=>row.symbol===signal.symbol).slice(-AUTO_BRAKE_MIN_TRADES);
+  const marketRows=settled.filter(row=>row.symbol===signal.symbol&&row.family===signal.family&&String(row.strategy||'NATIVE')===strategy).slice(-AUTO_BRAKE_MIN_TRADES);
   if(marketRows.length>=AUTO_BRAKE_MIN_TRADES){
     const pnl=marketRows.reduce((sum,row)=>sum+row.actualProfit,0);
     if(pnl<=-1.00){
-      autoBlockedMarkets.add(signal.symbol);
-      log(`AUTO PAUSE · ${signal.market} paused for this page session after ${marketRows.length} Deriv-settled trades and ${pnl.toFixed(2)} net P/L.`);
+      autoBlockedMarkets.add(strategyMarketKey);
+      log(`AUTO PAUSE · ${signal.market} ${familyStrategyLabel(signal.family,strategy)} paused after ${marketRows.length} same-strategy Deriv-settled trades and ${pnl.toFixed(2)} net P/L.`);
       return true;
     }
   }
