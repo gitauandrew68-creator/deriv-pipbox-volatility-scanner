@@ -211,7 +211,7 @@
   </section>
 
   <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
-    <div class="page-titlebar"><h2>Quant Lab · Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
+    <div class="page-titlebar"><h2>Quant Lab · Autonomous Research + Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
     <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
     <div class="panel section" style="margin-top:12px">
       <div class="rowhead"><h2>Scanner data diagnostics</h2><span class="route-badge">LIVE HEALTH</span></div>
@@ -222,6 +222,25 @@
     <div id="quantSurface" class="quant-surface-wrap"></div>
     <div class="quant-surface-key"><span>Height = observed transition count</span><span>Hover a cell for count and conditional share</span></div>
     <div id="quantMatrix" class="tablewrap" style="margin-top:10px"></div>
+    <div class="panel section" id="quantAiAgentPanel" style="margin-top:14px">
+      <div class="rowhead"><h2>Autonomous Quant Research Agent</h2><span id="quantAgentBadge" class="route-badge">CHECKING AI</span></div>
+      <p class="smallmuted">ReAct + Reflexion · shared research memory · Over/Under only · live Deriv ticks · multi-window / multi-timeframe tests · Monte Carlo verification.</p>
+      <div class="pip-kpis" style="margin-top:10px">
+        <div class="kpi"><div id="quantAgentModel" class="v">—</div><div class="l">AI model</div></div>
+        <div class="kpi"><div id="quantAgentCapture" class="v">0/20m</div><div class="l">Live capture</div></div>
+        <div class="kpi"><div id="quantAgentMemory" class="v">0</div><div class="l">Shared memory notes</div></div>
+        <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
+      </div>
+      <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Checking DeepSeek connection and live tick coverage…</div>
+      <div class="rowhead" style="margin-top:12px;align-items:center">
+        <button id="quantAgentRunBtn" type="button" disabled>RUN OVER/UNDER AI RESEARCH</button>
+        <span class="smallmuted">Research only · no orders · 20-minute live sample required</span>
+      </div>
+      <div id="quantAgentProgress" class="smallmuted" style="margin-top:10px" aria-live="polite">Agent idle. Start the public scan and collect fresh live ticks.</div>
+      <div id="quantAgentChalkboard" class="tablewrap" style="margin-top:10px"></div>
+      <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
+      <p class="smallmuted" style="margin-top:10px">The agent cannot place trades or edit family strategies. It saves findings only after the server confirms multi-window, multi-timeframe and Monte Carlo validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
+    </div>
     <div class="pip-kpis" style="margin-top:12px">
       <div class="kpi"><div id="quantEdges" class="v">0</div><div class="l">Distinct transitions</div></div>
       <div class="kpi"><div id="quantTop" class="v">—</div><div class="l">Most common transition</div></div>
@@ -310,6 +329,7 @@ let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
 let matchesZoneCache=new Map();
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
+let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
 let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
@@ -1333,7 +1353,7 @@ function onTick(d){
   const previousLive=m.liveRows.at(-1);
   const duplicateLive=previousLive&&String(previousLive.time)===String(tickRow.time)&&previousLive.price===price&&previousLive.text===quoteText;
   if(!duplicateLive)m.liveRows.push(tickRow);
-  while(m.liveRows.length>1000)m.liveRows.shift();
+  while(m.liveRows.length>3600)m.liveRows.shift();
   m.decimals=decimalsFor(m.meta,quoteText);
   let appendLive=true;
   if(m.historyLoaded&&m.historyRows?.length){
