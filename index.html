@@ -129,7 +129,7 @@
     <a data-route="OU" href="#OU">Over/Under</a>
     <a data-route="MT" href="#MT">Matches</a>
   </nav>
-  <section id="quickTradeBar" class="panel section" data-page-view="all" style="margin:0 0 14px;padding:12px 14px">
+  <section id="quickTradeBar" class="panel section" data-page-view="home,RF,EO,OU,MT,scanner,touch,threads" style="margin:0 0 14px;padding:12px 14px">
     <div class="rowhead" style="margin:0;align-items:center">
       <div><b style="font-size:13px">Quick Trade · current page signal</b><div id="quickTradeSignal" class="smallmuted" style="margin-top:4px">Waiting for a qualified signal…</div></div>
       <div class="controls"><span id="quickTradeState" class="route-badge">DISARMED</span><button id="quickTradeBtn" class="btn good" disabled>Trade this signal</button><a class="navlink" href="#bots">Trade settings / Arm</a></div>
@@ -281,16 +281,56 @@
   </section>
 
   <section class="panel section" id="aiPage" data-page-view="ai">
-    <div class="page-titlebar"><h2>AI · Market Intelligence</h2><span class="route-badge">RULE-BASED RESEARCH ENGINE</span></div>
+    <div class="page-titlebar"><h2>AI · Market Intelligence + Execution</h2><span class="route-badge">LIVE FAMILY ANALYSIS</span></div>
     <div class="pip-kpis">
       <div class="kpi"><div id="aiMarkets" class="v">0</div><div class="l">Markets evaluated</div></div>
       <div class="kpi"><div id="aiCandidates" class="v">0</div><div class="l">Strategy candidates</div></div>
       <div class="kpi"><div id="aiQualified" class="v">0</div><div class="l">Evidence-qualified</div></div>
       <div class="kpi"><div id="aiTopScore" class="v">—</div><div class="l">Highest research score</div></div>
     </div>
-    <div id="aiNarrative" class="hero" style="margin-top:12px">Waiting for market data and family analysis.</div>
-    <div id="aiTable" class="tablewrap" style="margin-top:12px"></div>
-    <p class="smallmuted" style="margin-top:10px">This page reports deterministic scoring and evidence gates. It is not a connected language-model agent and does not guarantee outcomes.</p>
+    <div id="aiNarrative" class="hero" style="margin-top:12px">Waiting for live market data and family analysis.</div>
+    <div class="panel section" style="margin-top:14px">
+      <div class="rowhead"><h3 style="margin:0">AI Digit Transition Mesh · full 0–9 map</h3><span class="route-badge">SHARED LIVE DIGITS</span></div>
+      <p class="smallmuted">All 100 source-to-destination transitions are shown with observed counts and conditional percentages. Five chronological 60-digit windows are summarized below. This is a shared AI research layer; the four family execution gates remain separate.</p>
+      <div id="aiMeshStats" class="pip-kpis" style="margin-top:10px"></div>
+      <div id="aiMeshHotCold" class="smallmuted" style="margin-top:10px"></div>
+      <div id="aiMeshTable" class="tablewrap" style="margin-top:10px"></div>
+      <div id="aiMeshWindows" class="tablewrap" style="margin-top:10px"></div>
+    </div>
+    <div class="panel section" style="margin-top:14px">
+      <div class="rowhead"><h3 style="margin:0">AI account & execution controls</h3><span id="aiExecutionBadge" class="route-badge">DISARMED</span></div>
+      <p class="smallmuted">Connect, select the account, arm, and execute here without opening the Bots page. Stake, compounding, Martingale and session caps use the scanner's shared risk controls. REAL remains locked behind an extra confirmation.</p>
+      <div class="pip-setting-grid">
+        <label class="pip-field">Account type<select id="aiTradeMode"><option value="demo" selected>DEMO · virtual funds</option><option value="real">REAL · real funds</option></select></label>
+        <label class="pip-field">Authorized account<select id="aiTradeAccount"><option value="">Connect Deriv first</option></select></label>
+        <label class="pip-field">Execution style<select id="aiExecutionStyle"><option value="manual" selected>MANUAL · confirm every order</option><option value="auto">AUTO · family locked</option></select></label>
+        <label class="pip-field" id="aiRealPhraseWrap" style="display:none">REAL confirmation<input id="aiRealPhrase" type="text" autocomplete="off" placeholder="Type TRADE REAL"></label>
+      </div>
+      <div class="controls" style="margin-top:10px">
+        <button id="aiConnectDerivBtn" type="button" class="btn">Connect / Switch Deriv</button>
+        <button id="aiArmAccountBtn" type="button" class="btn good">ARM ACCOUNT</button>
+        <button id="aiDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM ACCOUNT</button>
+        <span id="aiExecutionStatus" class="smallmuted">Connect Deriv and select an account to enable execution.</span>
+      </div>
+      <div style="margin:14px 0;border-top:1px solid var(--line)"></div>
+      <div class="rowhead">
+        <h3 style="margin:0">AI execution table · one family at a time</h3>
+        <label class="pip-field" style="min-width:185px">Active family<select id="aiTradeFamily"><option value="RF" selected>Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option></select></label>
+      </div>
+      <div class="controls" style="margin:8px 0 12px">
+        <button id="aiArmAutoBtn" type="button" class="btn primary" disabled>ARM AI AUTO FOR THIS FAMILY</button>
+        <button id="aiStopAutoBtn" type="button" class="btn danger" disabled>STOP AI AUTO</button>
+        <span id="aiAutoState" class="route-badge">AI AUTO OFF</span>
+      </div>
+      <div id="aiTradeTable" class="tablewrap"><div class="smallmuted" style="padding:12px">Start Scan to build AI family candidates.</div></div>
+      <div id="aiTradeHistory" class="tablewrap" style="margin-top:10px"></div>
+      <div id="aiExecutionError" class="notice hidden" style="margin-top:10px"></div>
+    </div>
+    <div class="panel section" style="margin-top:14px">
+      <div class="rowhead"><h3 style="margin:0">AI ranked research across all families</h3><span class="route-badge">SIGNAL EVIDENCE</span></div>
+      <div id="aiTable" class="tablewrap" style="margin-top:10px"></div>
+    </div>
+    <p class="smallmuted" style="margin-top:10px">The AI page uses the shared live transition mesh as research context and the independent Rise/Fall, Even/Odd, Over/Under and Matches qualification engines for tradable candidates. A score is not a guarantee. The Quant Lab DeepSeek agent is a separate Over/Under research service and still requires its server-side API key.</p>
   </section>
 
   <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
@@ -436,6 +476,8 @@ let balanceRefreshPending=false;
 let ouArmExpiry=new Map(), bubbleOuArmExpiry=new Map(), ouLastQueuedTick=new Map();
 let bubbleManualArmedKey='';
 let familyAutoActive='';
+let aiAutoFamily='';
+let aiManualArmedKey='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
 const AUTO_MIN_GAP_MS=0; // No wall-clock wait between AUTO entries; live-tick and contract safeguards remain.
@@ -1591,11 +1633,239 @@ function renderThreadsPage(){
   $('threadsSummary').textContent=rows.length+' signal/trade records · '+pendingRows.length+' pending/open · '+records.length+' historical/resolved.';
   $('threadsTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Entry</th><th>Exit</th><th>Outcome</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+esc(familyName(x.family))+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+esc(x.score??'—')+'</td><td>'+esc(x.entryPriceText||(x.entryPrice??'—'))+'</td><td>'+esc(x.exitPriceText||(x.exitPrice??'—'))+'</td><td>'+esc(x.result||'OPEN')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">Threads appear when paper checks or Deriv-linked contracts are recorded.</div>';
 }
+function renderAIExecutionControls(){
+  const modeSelect=$('aiTradeMode'),accountSelect=$('aiTradeAccount'),styleSelect=$('aiExecutionStyle');
+  if(!modeSelect||!accountSelect||!styleSelect)return;
+  const mode=modeSelect.value==='real'?'real':'demo',old=accountSelect.value;
+  const rows=tradeAccounts.filter(account=>String(account.account_type||'').toLowerCase()===mode&&account.account_id);
+  accountSelect.innerHTML='';
+  if(!rows.length){
+    const option=document.createElement('option');option.value='';
+    option.textContent=tradeAccounts.length?'No '+mode.toUpperCase()+' Options account returned':'Connect Deriv first';
+    accountSelect.appendChild(option);accountSelect.disabled=true;
+  }else{
+    for(const account of rows){
+      const option=document.createElement('option');option.value=String(account.account_id);
+      option.textContent=(account.loginid||account.account_id)+' · '+formatAccountBalance(account)+' · '+String(account.currency||'USD').toUpperCase();
+      accountSelect.appendChild(option);
+    }
+    accountSelect.disabled=false;
+    if(rows.some(account=>String(account.account_id)===old))accountSelect.value=old;
+  }
+  $('aiRealPhraseWrap').style.display=mode==='real'?'block':'none';
+  const authorized=$('authBadge')?.textContent==='DERIV: AUTHORIZED';
+  const account=rows.find(row=>String(row.account_id)===String(accountSelect.value));
+  const globalAccount=selectedTradeAccount();
+  const styleMatches=$('executionStyle')?.value===styleSelect.value;
+  const armed=Boolean(tradeArmed&&authorized&&account&&globalAccount?.account_id===account.account_id&&tradeMode()===mode&&styleMatches);
+  $('aiExecutionBadge').textContent=armed?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED';
+  $('aiExecutionBadge').className='route-badge'+(armed?' good':'');
+  $('aiArmAccountBtn').disabled=tradeBusy||!authorized||!account||!running;
+  $('aiDisarmAccountBtn').disabled=!tradeArmed;
+  $('aiArmAutoBtn').disabled=!armed||styleSelect.value!=='auto'||!running||!['RF','EO','OU','MT'].includes($('aiTradeFamily')?.value);
+  $('aiStopAutoBtn').disabled=!aiAutoFamily;
+  $('aiAutoState').textContent=aiAutoFamily?'AI AUTO ON · '+aiAutoFamily:'AI AUTO OFF';
+  $('aiAutoState').className='route-badge'+(aiAutoFamily?' good':'');
+  $('aiExecutionStatus').textContent=!authorized?'Deriv is not authorized. Connect Deriv here; this page remains the execution workspace after authorization.':
+    !account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':
+    armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+styleSelect.value.toUpperCase()+' execution'+(aiAutoFamily?' · '+aiAutoFamily+' AUTO active':'')+'.':
+    'Select '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+' and press ARM ACCOUNT. Risk caps use the shared scanner settings.';
+}
+function syncAIExecutionToGlobal(){
+  const mode=$('aiTradeMode')?.value==='real'?'real':'demo';
+  const accountId=$('aiTradeAccount')?.value||'';
+  const style=$('aiExecutionStyle')?.value==='auto'?'auto':'manual';
+  const account=tradeAccounts.find(row=>String(row.account_id)===String(accountId)&&String(row.account_type||'').toLowerCase()===mode);
+  if(!account)throw new Error('Select an authorized '+mode.toUpperCase()+' account in this AI page first.');
+  const oldAccount=selectedTradeAccount();
+  if(tradeArmed&&(tradeMode()!==mode||oldAccount?.account_id!==account.account_id||$('executionStyle').value!==style)){
+    disarmTrading('AI execution settings changed; account was disarmed. Press ARM ACCOUNT again.');
+  }
+  $('tradeMode').value=mode;
+  $('executionStyle').value=style;
+  renderTradeAccounts();
+  $('tradeAccount').value=String(account.account_id);
+  $('realPhrase').value=$('aiRealPhrase')?.value||'';
+  if(mode==='real'&&$('realPhrase').value.trim()!=='TRADE REAL')throw new Error('Type exactly TRADE REAL in the AI REAL confirmation field before arming.');
+  return account;
+}
+function showAIExecutionError(message){
+  $('aiExecutionError').textContent=String(message||'AI execution error');
+  $('aiExecutionError').classList.remove('hidden');
+}
+function clearAIExecutionError(){
+  $('aiExecutionError').textContent='';
+  $('aiExecutionError').classList.add('hidden');
+}
+function armAIAccount(){
+  try{
+    syncAIExecutionToGlobal();
+    if($('authBadge')?.textContent!=='DERIV: AUTHORIZED')throw new Error('Connect Deriv from this AI page first.');
+    return armTrading().then(()=>{renderAIExecutionControls();renderAITradeTable();});
+  }catch(error){
+    showAIExecutionError(error.message||String(error));
+    return Promise.resolve(false);
+  }
+}
+function armAIAutoForFamily(){
+  try{
+    if(currentPageRoute()!=='ai')throw new Error('Open the AI page to arm its family-scoped AUTO.');
+    const family=$('aiTradeFamily')?.value;
+    if(!['RF','EO','OU','MT'].includes(family))throw new Error('Choose one family first.');
+    syncAIExecutionToGlobal();
+    if($('executionStyle').value!=='auto')throw new Error('Choose AUTO execution style in the AI controls first.');
+    if(!running)throw new Error('Start Scan first. AI AUTO waits for fresh live ticks.');
+    if(!tradeArmed)throw new Error('Press ARM ACCOUNT on this AI page first.');
+    const account=selectedTradeAccount(),mode=tradeMode();
+    if(!account||!tradeSocket||tradeSocket.readyState!==WebSocket.OPEN||tradeSocketKey!==mode+':'+account.account_id)throw new Error('The authorized Deriv trading channel is not ready. Press ARM ACCOUNT again.');
+    if(mode==='real'&&$('realPhrase').value.trim()!=='TRADE REAL')throw new Error('REAL confirmation is missing.');
+    aiAutoFamily=family;familyAutoActive='';
+    aiManualArmedKey='';
+    clearAIExecutionError();
+    $('aiExecutionStatus').textContent='AI AUTO armed for '+familyName(family)+' only. Other family candidates are blocked.';
+    renderAIExecutionControls();renderAITradeTable();
+    log('AI AUTO ARMED · '+familyName(family)+' only. The shared digit mesh is research context; family gates remain unchanged.');
+  }catch(error){showAIExecutionError(error.message||String(error));}
+}
+function stopAIAuto(){
+  if(aiAutoFamily){log('AI AUTO STOPPED · '+familyName(aiAutoFamily)+'.');aiAutoFamily='';}
+  renderAIExecutionControls();renderAITradeTable();
+}
+function aiCandidateKey(symbol,family,pick,strategy=''){return symbol+'|'+family+'|'+pick+'|'+strategy;}
+function aiCandidateLive(symbol,family,pick,strategy){
+  const live=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>
+    row.m.symbol===symbol&&row.s.family===family&&row.s.pick===pick&&(row.s.strategy||'')===(strategy||''));
+  if(!live)return null;
+  const market=live.m,tickEpoch=Number(market.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
+  if(!market.connected||!market.liveTickSeen||ageMs < -2000||ageMs>8000||!market.prices.length)return null;
+  if(family==='OU'){
+    if(strategy==='BUBBLE'){
+      if((bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now()||!bubbleCandidateForMarket(market,'OU',pick)?.eligible)return null;
+    }else{
+      const liveOU=bestOverUnderSetup(market);
+      if((ouArmExpiry.get(symbol+'|'+pick)||0)<=Date.now()||!liveOU?.eligible||liveOU.pick!==pick)return null;
+    }
+  }
+  return {...live,tickIndex:market.prices.length-1,tickEpoch:market.raw?.at(-1)?.t??null};
+}
+function armAICandidate(symbol,family,pick,strategy=''){
+  if(currentPageRoute()!=='ai')return;
+  const live=aiCandidateLive(symbol,family,pick,strategy);
+  if(!live){showAIExecutionError('This AI row is not trade-ready yet. It needs a 75+ family-qualified score, a fresh tick, and any required Over/Under arm.');return;}
+  aiManualArmedKey=aiCandidateKey(symbol,family,pick,strategy);
+  if(strategy==='BUBBLE')bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
+  clearAIExecutionError();
+  $('aiExecutionStatus').textContent='AI candidate selected for manual execution: '+live.m.name+' · '+familyName(family)+' · '+pick+'. No order has been sent.';
+  renderAITradeTable();
+}
+async function tradeAICandidate(symbol,family,pick,strategy=''){
+  const key=aiCandidateKey(symbol,family,pick,strategy);
+  try{
+    if(currentPageRoute()!=='ai')throw new Error('Stay on the AI page to execute an AI candidate.');
+    if($('aiTradeFamily')?.value!==family)throw new Error('Select the same family in the AI execution table first.');
+    if(aiManualArmedKey!==key)throw new Error('Press ARM on this AI row before TRADE NOW.');
+    const aiAccountId=$('aiTradeAccount')?.value||'';
+    if(!tradeArmed||String(selectedTradeAccount()?.account_id)!==String(aiAccountId)||tradeMode()!==$('aiTradeMode')?.value)throw new Error('ARM ACCOUNT on this AI page for the selected account before trading.');
+    if(tradeBusy)throw new Error('An order is already in progress.');
+    const live=aiCandidateLive(symbol,family,pick,strategy);
+    if(!live)throw new Error('The AI candidate changed, its family gate failed, or its live tick/Over-Under arm expired. No order was sent.');
+    if(strategy==='BUBBLE'&&bubbleManualArmedKey!==symbol+'|'+family+'|'+pick)throw new Error('Arm this Bubble candidate on the AI row first.');
+    const signal={...live.s,symbol:live.m.symbol,market:live.m.name,family,pick,eligible:true,
+      tickIndex:live.tickIndex,_signalTickIndex:live.tickIndex,_signalTickEpoch:live.tickEpoch,aiTrade:true};
+    clearAIExecutionError();
+    $('aiExecutionStatus').textContent='AI candidate rechecked. Opening the Deriv proposal and final order confirmation in this AI page…';
+    await executeSignal(signal,'manual');
+    aiManualArmedKey='';
+    $('aiExecutionStatus').textContent='Deriv accepted the AI manual order. It is tracked in AI trade history until settlement.';
+    renderAITradeTable();
+  }catch(error){
+    showAIExecutionError(error.message||String(error));
+    $('aiExecutionStatus').textContent='AI order not completed: '+(error.message||String(error));
+  }
+  renderAIExecutionControls();
+}
+function renderAITradeTable(){
+  const host=$('aiTradeTable');if(!host)return;
+  const family=$('aiTradeFamily')?.value||'RF';
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).filter(row=>row.s.family===family)
+    .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score)).slice(0,40);
+  const now=Date.now(),account=selectedTradeAccount();
+  const accountMatches=Boolean(tradeArmed&&account&&String(account.account_id)===String($('aiTradeAccount')?.value)&&tradeMode()===($('aiTradeMode')?.value||'demo')&&$('executionStyle')?.value===$('aiExecutionStyle')?.value);
+  if(!rows.length){
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No '+esc(familyName(family))+' candidates yet. Keep Start Scan running; the AI table refreshes from this family only.</div>';
+  }else{
+    host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Readiness</th><th>Action</th></tr></thead><tbody>'+
+      rows.map(({m,s})=>{
+        const strategy=s.strategy||'',key=aiCandidateKey(m.symbol,family,s.pick,strategy),armed=aiManualArmedKey===key;
+        const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
+        const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
+        const bubble=strategy==='BUBBLE',bubbleArmReady=!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick;
+        const ouArmReady=family!=='OU'||(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0))>now;
+        const scoreReady=Boolean(s.eligible&&Number(s.score)>=75);
+        const ready=Boolean(armed&&scoreReady&&fresh&&ouArmReady&&bubbleArmReady&&accountMatches&&!tradeBusy);
+        const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmReady?'WAITING FOR 10s ARM':!bubbleArmReady?'PRESS ARM':!armed?'PRESS ARM TO SELECT':!accountMatches?'ARM ACCOUNT HERE':tradeBusy?'ORDER IN PROGRESS':'READY · EXECUTE NOW';
+        return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—'))+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn" data-ai-arm="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(armed?'disabled':'')+'>ARM</button> <button type="button" class="btn trade" data-ai-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(ready?'':'disabled')+'>TRADE NOW</button></td></tr>';
+      }).join('')+'</tbody></table>';
+  }
+  host.querySelectorAll('[data-ai-arm]').forEach(button=>button.addEventListener('click',()=>armAICandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick,button.dataset.strategy)));
+  host.querySelectorAll('[data-ai-trade]').forEach(button=>button.addEventListener('click',()=>tradeAICandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick,button.dataset.strategy)));
+  const history=$('aiTradeHistory');
+  if(history){
+    const records=[...pending.filter(row=>row.aiTrade).map(row=>({...row,result:'OPEN'})),...paper.filter(row=>row.aiTrade)]
+      .sort((a,b)=>(Number(b.created)||0)-(Number(a.created)||0)).slice(0,50);
+    history.innerHTML=records.length
+      ?'<h4>AI execution history · Deriv settlement</h4><table><thead><tr><th>Market</th><th>Family</th><th>Pick</th><th>Contract</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+records.map(row=>'<tr><td>'+esc(row.market||row.symbol)+'</td><td>'+esc(familyName(row.family))+'</td><td>'+esc(row.pick)+'</td><td>'+esc(row.contractId||'—')+'</td><td>'+esc(row.result||'OPEN')+'</td><td>'+(Number.isFinite(row.actualProfit)?row.actualProfit.toFixed(2):'—')+'</td></tr>').join('')+'</tbody></table>'
+      :'<div class="smallmuted" style="padding:10px">AI orders accepted by Deriv will appear here until settlement.</div>';
+  }
+}
+function renderAIDigitMesh(){
+  const mesh=pooledMeshStats(),windows=pooledMeshWindowStats();
+  const count=mesh.total,marketCount=[...markets.values()].filter(m=>m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length>=MESH_LOOKBACK).length;
+  let latestMarket=null,latestTime=-Infinity;
+  for(const market of markets.values()){
+    const time=Number(market.raw?.at(-1)?.t);
+    if(market.digits.length&&Number.isInteger(market.digits.at(-1))&&Number.isFinite(time)&&time>latestTime){latestTime=time;latestMarket=market;}
+  }
+  const currentDigit=latestMarket?.digits.at(-1),next=meshNextProbabilities(currentDigit,mesh);
+  const topNext=next.probs.map((prob,digit)=>({digit,prob,count:next.counts[digit]||0})).sort((a,b)=>b.prob-a.prob)[0];
+  const hot=mesh.destinationCount.map((n,d)=>({digit:d,count:n,share:count?n/count:0})).sort((a,b)=>b.count-a.count);
+  $('aiMeshStats').innerHTML=[
+    ['Pooled transitions',count.toLocaleString()],
+    ['Markets with full 300 digits',marketCount],
+    ['Latest current digit',Number.isInteger(currentDigit)?String(currentDigit):'—'],
+    ['Top next digit',topNext&&count?String(topNext.digit)+' · '+(topNext.prob*100).toFixed(1)+'%':'—']
+  ].map(([label,value])=>'<div class="kpi"><div class="v">'+esc(String(value))+'</div><div class="l">'+esc(label)+'</div></div>').join('');
+  $('aiMeshHotCold').innerHTML=hot.length&&count
+    ?'<b>Digit frequency bubbles:</b> '+hot.map((row,index)=>'<span style="display:inline-block;margin:3px;padding:5px 8px;border:1px solid var(--line);border-radius:18px;background:var(--panel2)"><b>'+row.digit+'</b> '+row.count+' · '+(row.share*100).toFixed(1)+'%'+(index===0?' HOT':index===9?' COLD':'')+'</span>').join('')
+    :'Waiting for valid digit transitions.';
+  const matrixHead='<thead><tr><th>Current ↓ / Next →</th>'+Array.from({length:10},(_,digit)=>'<th>'+digit+'</th>').join('')+'<th>Samples</th></tr></thead>';
+  const matrixBody=Array.from({length:10},(_,from)=>{
+    const samples=mesh.fromCount[from]||0;
+    return '<tr><th>'+from+'</th>'+Array.from({length:10},(_,to)=>{
+      const n=mesh.cond[from][to],pct=samples?n/samples*100:0;
+      return '<td title="'+from+' to '+to+' · '+n+' transitions · '+pct.toFixed(2)+'%"><b>'+n+'</b><div class="smallmuted">'+(samples?pct.toFixed(1)+'%':'—')+'</div></td>';
+    }).join('')+'<td><b>'+samples+'</b></td></tr>';
+  }).join('');
+  $('aiMeshTable').innerHTML=count
+    ?'<table><caption style="text-align:left;padding:10px;color:var(--muted)">Complete 10 × 10 transition matrix · each cell shows count and percentage conditional on its current digit.</caption>'+matrixHead+'<tbody>'+matrixBody+'</tbody></table>'
+    :'<div class="smallmuted" style="padding:12px">The shared Digit Transition Mesh will fill as live market digits arrive.</div>';
+  const windowRows=windows.map((row,index)=>{
+    let bestCount=0,bestFrom=null,bestTo=null;
+    for(let from=0;from<10;from++)for(let to=0;to<10;to++){
+      if(row.cond[from][to]>bestCount){bestCount=row.cond[from][to];bestFrom=from;bestTo=to;}
+    }
+    return '<tr><td>Window '+(index+1)+'</td><td>'+row.total+'</td><td>'+(bestFrom===null?'—':bestFrom+' → '+bestTo)+'</td><td>'+(row.total?(bestCount/row.total*100).toFixed(2)+'%':'—')+'</td><td>'+(row.total?'READY':'WAITING FOR 300-DIGIT MARKET HISTORY')+'</td></tr>';
+  }).join('');
+  $('aiMeshWindows').innerHTML='<h4 style="margin:10px">Five chronological 60-digit windows · shared research coverage</h4><table><thead><tr><th>Window</th><th>Transitions</th><th>Top observed edge</th><th>Share</th><th>Status</th></tr></thead><tbody>'+windowRows+'</tbody></table>';
+}
 function renderAIPage(){
-  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).slice(0,40),qualified=rows.filter(x=>x.s.eligible).length,best=rows[0];
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).slice(0,60);
+  const qualified=rows.filter(x=>x.s.eligible&&x.s.score>=75).length;
+  const best=rows.slice().sort((a,b)=>Number(b.s.score)-Number(a.s.score))[0];
   $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
-  $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
-  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Strategy</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+  $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+familyName(best.s.family)+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
+  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+  renderAIDigitMesh();renderAIExecutionControls();renderAITradeTable();
 }
 function renderQuantLab(){
   const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
@@ -1922,6 +2192,7 @@ function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
     liveMirror:true,executionSource:source,mode,
     quantLabManual:Boolean(signal.quantLabManual),
     quantLabHypothesisId:signal.quantLabManual?String(signal.quantLabHypothesisId||''):'',
+    aiTrade:Boolean(signal.aiTrade),
     buyPriceText:bought?.buy_price!==undefined?String(bought.buy_price):String(stake),
     stake:Number(stake),contractStatus:'OPEN'
   };
@@ -1929,6 +2200,7 @@ function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
   log(`Deriv-matched verification linked to accepted contract ${contractId}: ${signal.market} ${signal.pick}. Waiting for Deriv entry/exit tick/spot values and settlement.`);
   renderPaper();
   if(pos.quantLabManual)renderQuantLabManualTradeTable();
+  if(pos.aiTrade)renderAITradeTable();
 }
 function updateLivePaperFromContract(c){
   const id=String(c?.contract_id||'');if(!id)return;
@@ -2217,6 +2489,7 @@ function renderTradeAccounts(){
   if($('realPhraseWrap'))$('realPhraseWrap').classList.toggle('hidden',mode!=='real');
   renderAccountBalances();
   updateTradeButtons();
+  renderAIExecutionControls();
 }
 function updateTradeButtons(){
   // A UI helper was referenced by renderTradeAccounts but missing from the file.
@@ -2303,7 +2576,7 @@ function updateTradeMetrics(){
   renderStakePlan();
 }
 function disarmTrading(reason='Execution disarmed.'){
-  tradeArmed=false;familyAutoActive='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
+  tradeArmed=false;familyAutoActive='';aiAutoFamily='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
   updateTradeMetrics();setTradeStatus(reason);log(reason);
   // Keep the account WebSocket open to continue receiving status for already-bought contracts.
 }
@@ -2549,11 +2822,12 @@ async function executeSignal(signal,source='manual'){
          (signal._signalTickEpoch!==null&&signal._signalTickEpoch!==undefined&&liveEpoch!==signal._signalTickEpoch)){
         throw new Error('AUTO signal is stale: the market tick changed while it was queued. No order sent; waiting for a fresh signal.');
       }
-      const liveTop=rankedFamilySignals({eligibleOnly:true,minScore:75}).filter(x=>x.m.symbol===signal.symbol)[0];
+      const liveTop=rankedFamilySignals({eligibleOnly:true,minScore:75})
+        .filter(x=>x.m.symbol===signal.symbol&&x.s.family===signal.family)[0];
       if(!liveTop||liveTop.m.symbol!==signal.symbol||liveTop.s.family!==signal.family||liveTop.s.pick!==signal.pick||(liveTop.s.strategy||'')!==(signal.strategy||'')){
         throw new Error('AUTO signal is stale; it no longer matches the top qualified setup. No order sent.');
       }
-      signal={...liveTop.s,symbol:liveTop.m.symbol,market:liveTop.m.name,_signalTickIndex:queuedTick,_signalTickEpoch:signal._signalTickEpoch,_autoKey:signal._autoKey};
+      signal={...liveTop.s,symbol:liveTop.m.symbol,market:liveTop.m.name,_signalTickIndex:queuedTick,_signalTickEpoch:signal._signalTickEpoch,_autoKey:signal._autoKey,aiTrade:Boolean(signal.aiTrade),aiAutoTrade:Boolean(signal.aiAutoTrade)};
     }
 
     const mapped=contractFromSignal(signal);
@@ -2719,8 +2993,10 @@ function maybeAutoExecute(tickedSymbol){
   // Never pile up old signals behind an in-flight buy, queue drain, or balance refresh.
   // A fresh tick after the current operation is the only candidate that may enter.
   const activeRoute=currentPageRoute();
+  const aiActive=activeRoute==='ai'&&Boolean(aiAutoFamily)&&$('aiTradeFamily')?.value===aiAutoFamily;
+  const familyActive=['RF','EO','OU','MT'].includes(activeRoute)&&familyAutoActive===activeRoute&&$('familyFilter').value===activeRoute;
   if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol||tradeBusy||autoQueueRunning||autoOrderQueue.length||balanceRefreshPending)return;
-  if(!['RF','EO','OU','MT'].includes(activeRoute)||familyAutoActive!==activeRoute||$('familyFilter').value!==activeRoute)return;
+  if(!aiActive&&!familyActive)return;
   // Enforce session safeguards before ranking/queueing. Once a configured cap
   // is reached, stop once instead of queuing repeated orders that cannot execute.
   const maxOrders=Math.max(1,Math.min(100,Number($('tradeMaxOrders').value)||10));
@@ -2748,11 +3024,12 @@ function maybeAutoExecute(tickedSymbol){
   }
   const m=markets.get(tickedSymbol);
   if(!m||!m.connected)return;
-  // AUTO follows the same cross-family rank as paper verification. Keep the
-  // established 75 score floor and every contract family's evidence gates.
-  const top=rankedFamilySignals({eligibleOnly:true,minScore:75}).filter(x=>x.m.symbol===tickedSymbol)[0];
+  // AUTO stays inside the one family explicitly selected and armed on this page.
+  const selectedAutoFamily=aiActive?aiAutoFamily:activeRoute;
+  const top=rankedFamilySignals({eligibleOnly:true,minScore:75})
+    .filter(x=>x.m.symbol===tickedSymbol&&x.s.family===selectedAutoFamily)[0];
   if(!top)return;
-  const signal={...top.s,symbol:top.m.symbol,market:top.m.name};
+  const signal={...top.s,symbol:top.m.symbol,market:top.m.name,aiTrade:Boolean(aiActive),aiAutoTrade:Boolean(aiActive)};
   if(autoPerformanceBrake(signal))return;
   const isOU=signal.family==='OU';
   const tickIndex=m.prices.length-1,key=`${signal.symbol}|${signal.family}`;
@@ -2909,6 +3186,10 @@ function currentPageRoute(){
 }
 function applyPageRoute(){
   const route=currentPageRoute(),info=PAGE_INFO[route];
+  if(aiAutoFamily&&route!=='ai'){
+    log('AI AUTO STOPPED automatically after leaving the AI page.');
+    aiAutoFamily='';
+  }
   if(familyAutoActive&&familyAutoActive!==route){
     const previousFamily=familyAutoActive;
     familyAutoActive='';
@@ -2932,6 +3213,19 @@ function applyPageRoute(){
   renderAll();
 }
 window.addEventListener('hashchange',applyPageRoute);
+$('aiConnectDerivBtn')?.addEventListener('click',beginOAuth);
+$('aiArmAccountBtn')?.addEventListener('click',armAIAccount);
+$('aiDisarmAccountBtn')?.addEventListener('click',()=>{disarmTrading('AI execution disarmed on the AI page.');renderAIExecutionControls();renderAITradeTable();});
+$('aiArmAutoBtn')?.addEventListener('click',armAIAutoForFamily);
+$('aiStopAutoBtn')?.addEventListener('click',stopAIAuto);
+$('aiTradeFamily')?.addEventListener('change',()=>{
+  aiManualArmedKey='';
+  if(aiAutoFamily&&aiAutoFamily!==$('aiTradeFamily').value)stopAIAuto();
+  renderAIExecutionControls();renderAITradeTable();
+});
+$('aiTradeMode')?.addEventListener('change',()=>{aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();});
+$('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();});
+$('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();});
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
