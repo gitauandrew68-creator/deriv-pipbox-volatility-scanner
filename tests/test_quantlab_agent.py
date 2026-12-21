@@ -11,6 +11,8 @@ from quantlab_agent import (
     _normalise_payload,
     _prefixes,
     _profile,
+    _sweep,
+    _sweep_timeframe,
 )
 
 
@@ -123,6 +125,21 @@ class QuantLabResearchTests(unittest.TestCase):
     def test_sweep_dimensions_are_the_intended_quant_lab_grid(self):
         self.assertEqual(tuple(label for label, _ in TIMEFRAMES), ("1m", "5m", "15m"))
         self.assertEqual(WINDOWS, (60, 120, 300))
+
+    def test_each_timeframe_is_swept_in_its_own_candidate_set(self):
+        now = int(time.time())
+        ticks = [(now - 1400 + i, (i * 7 + i // 11) % 10) for i in range(1401)]
+        market = {"symbol": "1HZ10V", "ticks": ticks}
+        combined, by_id = _sweep([market])
+        self.assertEqual(len(combined), len(TIMEFRAMES) * len(WINDOWS) * len(SIDES) * 2)
+        self.assertEqual(len(by_id), len(combined))
+        for label, seconds in TIMEFRAMES:
+            timeframe_rows, timeframe_by_id = _sweep_timeframe([market], label, seconds)
+            self.assertEqual(len(timeframe_rows), len(WINDOWS) * len(SIDES) * 2)
+            self.assertEqual(len(timeframe_by_id), len(timeframe_rows))
+            self.assertTrue(all(row["timeframe"] == label for row in timeframe_rows))
+            self.assertTrue(all(f"|{label}|" in key for key in timeframe_by_id))
+        self.assertEqual({row["timeframe"] for row in combined}, {label for label, _ in TIMEFRAMES})
 
 
 if __name__ == "__main__":
