@@ -46,7 +46,7 @@ assert.match(profileFunctions, /function loadFamilyDeskProfiles\(/, 'all four pr
 assert.match(profileFunctions, /function saveFamilyDeskProfile\(/, 'each family change must save only that family profile');
 assert.match(profileFunctions, /function applyFamilyDeskProfile\(/, 'the active family profile must be applied before execution');
 assert.match(profileFunctions, /Martingale progression reset/, 'family switching must not carry one family loss ladder into another');
-assert.match(profileFunctions, /Keep a saved account ID/, 'saved OAuth account choices must survive before account data loads');
+assert.match(profileFunctions, /Do not discard a saved family account identifier/, 'saved OAuth account choices must survive before account data loads');
 
 const profileRefresh = section('function refreshFamilyDeskControls(){', 'function familyDeskDefaultProfile(');
 assert.match(profileRefresh, /familyDeskProfiles\[family\]/, 'desk controls must be populated from their own stored profile');
