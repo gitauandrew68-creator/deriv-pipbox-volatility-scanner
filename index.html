@@ -936,7 +936,7 @@ function makeBubbleCandidate(stats,settings,family,pick,rawProbability,adjustedP
   const rawEdge=rawProbability-baseline,adjustedEdge=adjustedProbability-baseline;
   const score=Math.round(clamp(50+adjustedEdge*200,30,88));
   const sampleReady=stats.ready&&stats.n>=settings.lookback;
-  const edgeReady=rawEdge*100>=settings.minEdge&&adjustedEdge>0;
+  const edgeReady=rawEdge*100+1e-9>=settings.minEdge&&adjustedEdge>0;
   const eligible=sampleReady&&edgeReady&&score>=62;
   return {
     pick,family,strategy:'BUBBLE',strategyName:'Bubble Heatmap',score,
