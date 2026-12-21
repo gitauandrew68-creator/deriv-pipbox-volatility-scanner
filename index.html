@@ -252,14 +252,6 @@
     </div>
     <div id="aiNarrative" class="hero" style="margin-top:12px">Waiting for live market data and family analysis.</div>
     <div class="panel section" style="margin-top:14px">
-      <div class="rowhead"><h3 style="margin:0">AI Digit Transition Mesh · full 0–9 map</h3><span class="route-badge">SHARED LIVE DIGITS</span></div>
-      <p class="smallmuted">All 100 source-to-destination transitions are shown with observed counts and conditional percentages. Five chronological 60-digit windows are summarized below. This is a shared AI research layer; the four family execution gates remain separate.</p>
-      <div id="aiMeshStats" class="pip-kpis" style="margin-top:10px"></div>
-      <div id="aiMeshHotCold" class="smallmuted" style="margin-top:10px"></div>
-      <div id="aiMeshTable" class="tablewrap" style="margin-top:10px"></div>
-      <div id="aiMeshWindows" class="tablewrap" style="margin-top:10px"></div>
-    </div>
-    <div class="panel section" style="margin-top:14px">
       <div class="rowhead"><h3 style="margin:0">AI account & execution controls</h3><span id="aiExecutionBadge" class="route-badge">DISARMED</span></div>
       <p class="smallmuted">Connect, select the account, arm, and execute here without opening the Bots page. Stake, compounding, Martingale and session caps use the scanner's shared risk controls. REAL remains locked behind an extra confirmation.</p>
       <div class="pip-setting-grid">
@@ -311,7 +303,7 @@
       <div class="rowhead"><h3 style="margin:0">AI ranked research across all families</h3><span class="route-badge">SIGNAL EVIDENCE</span></div>
       <div id="aiTable" class="tablewrap" style="margin-top:10px"></div>
     </div>
-    <p class="smallmuted" style="margin-top:10px">The AI page uses the shared live transition mesh as research context and the independent Rise/Fall, Even/Odd, Over/Under and Matches qualification engines for tradable candidates. A score is not a guarantee. The Quant Lab DeepSeek agent is a separate Over/Under research service and still requires its server-side API key.</p>
+    <p class="smallmuted" style="margin-top:10px">The AI page contains its independent rolling Bubble Heatmap strategy and AI execution table. Matches keeps its dedicated five-window Digit Transition Mesh on the Matches page. A score is not a guarantee. The Quant Lab DeepSeek agent is a separate Over/Under research service and still requires its server-side API key.</p>
   </section>
 
   <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
@@ -1939,14 +1931,15 @@ function stopAIAuto(){
   if(aiAutoFamily){log('AI AUTO STOPPED · '+familyName(aiAutoFamily)+'.');aiAutoFamily='';}
   renderAIExecutionControls();renderAITradeTable();
 }
-function aiCandidateKey(symbol,family,pick,strategy=''){return symbol+'|'+family+'|'+pick+'|'+strategy;}
-function aiCandidateLive(symbol,family,pick,strategy){
-  const live=liveFamilyStrategyCandidate(symbol,family,pick,strategy||'NATIVE');
-  if(!live)return null;
+function aiCandidateKey(symbol,family,pick,strategy='NATIVE'){return String(symbol)+'|'+String(family)+'|'+String(pick)+'|'+String(strategy||'NATIVE');}
+function aiCandidateLive(symbol,family,pick,strategy='NATIVE'){
+  const exactStrategy=String(strategy||'NATIVE');
+  const live=liveFamilyStrategyCandidate(symbol,family,pick,exactStrategy);
+  if(!live?.s?.eligible||Number(live.s.score)<75)return null;
   const market=live.m,tickEpoch=Number(market.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
   if(!market.connected||!market.liveTickSeen||ageMs < -2000||ageMs>8000||!market.prices.length)return null;
   if(family==='OU'){
-    if(strategy==='BUBBLE'){
+    if(exactStrategy==='BUBBLE'){
       if((bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now()||!bubbleCandidateForMarket(market,'OU',pick)?.eligible)return null;
     }else{
       const liveOU=bestOverUnderSetup(market);
@@ -1955,18 +1948,24 @@ function aiCandidateLive(symbol,family,pick,strategy){
   }
   return {...live,tickIndex:market.prices.length-1,tickEpoch:market.raw?.at(-1)?.t??null};
 }
-function armAICandidate(symbol,family,pick,strategy=''){
+function armAICandidate(symbol,family,pick,strategy='NATIVE'){
+  const exactStrategy=String(strategy||'NATIVE');
   if(currentPageRoute()!=='ai')return;
-  const live=aiCandidateLive(symbol,family,pick,strategy);
+  const live=aiCandidateLive(symbol,family,pick,exactStrategy);
   if(!live){showAIExecutionError('This AI row is not trade-ready yet. It needs a 75+ family-qualified score, a fresh tick, and any required Over/Under arm.');return;}
-  aiManualArmedKey=aiCandidateKey(symbol,family,pick,strategy);
-  if(strategy==='BUBBLE')bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
+  aiManualArmedKey=aiCandidateKey(symbol,family,pick,exactStrategy);
+  if(exactStrategy==='BUBBLE'){
+    bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
+    if($('bubbleFamilySelect'))$('bubbleFamilySelect').value=family;
+    renderBubbleStrategy();
+  }
   clearAIExecutionError();
   $('aiExecutionStatus').textContent='AI candidate selected for manual execution: '+live.m.name+' · '+familyName(family)+' · '+pick+'. No order has been sent.';
   renderAITradeTable();
 }
-async function tradeAICandidate(symbol,family,pick,strategy=''){
-  const key=aiCandidateKey(symbol,family,pick,strategy);
+async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
+  const exactStrategy=String(strategy||'NATIVE');
+  const key=aiCandidateKey(symbol,family,pick,exactStrategy);
   try{
     if(currentPageRoute()!=='ai')throw new Error('Stay on the AI page to execute an AI candidate.');
     if($('aiTradeFamily')?.value!==family)throw new Error('Select the same family in the AI execution table first.');
@@ -1974,16 +1973,16 @@ async function tradeAICandidate(symbol,family,pick,strategy=''){
     const aiAccountId=$('aiTradeAccount')?.value||'';
     if(!tradeArmed||String(selectedTradeAccount()?.account_id)!==String(aiAccountId)||tradeMode()!==$('aiTradeMode')?.value||$('executionStyle')?.value!==$('aiExecutionStyle')?.value)throw new Error('ARM ACCOUNT on this AI page for the selected account and execution style before trading.');
     if(tradeBusy)throw new Error('An order is already in progress.');
-    const live=aiCandidateLive(symbol,family,pick,strategy);
+    const live=aiCandidateLive(symbol,family,pick,exactStrategy);
     if(!live)throw new Error('The AI candidate changed, its family gate failed, or its live tick/Over-Under arm expired. No order was sent.');
-    if(strategy==='BUBBLE'&&bubbleManualArmedKey!==symbol+'|'+family+'|'+pick)throw new Error('Arm this Bubble candidate on the AI row first.');
-    const signal={...live.s,symbol:live.m.symbol,market:live.m.name,family,pick,eligible:true,
+    if(exactStrategy==='BUBBLE'&&bubbleManualArmedKey!==symbol+'|'+family+'|'+pick)throw new Error('Arm this Bubble candidate on the AI row first.');
+    const signal={...live.s,symbol:live.m.symbol,market:live.m.name,family,pick,strategy:exactStrategy,eligible:true,
       tickIndex:live.tickIndex,_signalTickIndex:live.tickIndex,_signalTickEpoch:live.tickEpoch,aiTrade:true};
     clearAIExecutionError();
     $('aiExecutionStatus').textContent='AI candidate rechecked. Opening the Deriv proposal and final order confirmation in this AI page…';
     await executeSignal(signal,'manual');
     aiManualArmedKey='';
-    if(strategy==='BUBBLE')bubbleManualArmedKey='';
+    if(exactStrategy==='BUBBLE')bubbleManualArmedKey='';
     $('aiExecutionStatus').textContent='Deriv accepted the AI manual order. It is tracked in AI trade history until settlement.';
     renderAITradeTable();
   }catch(error){
@@ -2073,7 +2072,7 @@ function renderAIPage(){
   $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
   $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+familyName(best.s.family)+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
   $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
-  renderAIDigitMesh();renderAIExecutionControls();renderAITradeTable();
+  renderAIExecutionControls();renderAITradeTable();
 }
 function renderQuantLab(){
   const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
