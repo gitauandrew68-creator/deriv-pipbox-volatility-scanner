@@ -277,7 +277,7 @@
   </div>
 
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,scanner,ai"><div class="rowhead"><h2 id="signalsPanelHeading">Latest ranked signals · all families</h2><span id="signalCountLabel" class="smallmuted">No signals yet</span></div><div id="signalsTable" class="tablewrap"></div></section>
-  <section id="familyCalculationsPanel" class="panel section" data-page-view="all"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
+  <section id="familyCalculationsPanel" class="panel section" data-page-view="all"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcStrategies" class="family-strategy-logic" style="margin:10px 0" aria-live="polite"></div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,threads,bots"><div class="rowhead"><h2>Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="home,scanner,threads,bots,quant-lab"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
   <div class="footer">BUILD V4.0-PIPBOX-STYLE-WORKSPACE · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
@@ -962,19 +962,24 @@ function renderFamilyCalculations(){
   const route=currentPageRoute(),pageFamily=PAGE_INFO[route]?.filter;
   const families=pageFamily&&pageFamily!=='ALL'?[pageFamily]:['RF','EO','OU','MT'];
   const allFamilies=families.length>1;
-  const panel=$('familyCalculationsPanel');
+  const panel=$('familyCalculationsPanel'),strategyHost=$('familyCalcStrategies');
   if(!panel)return;
+  const routeBadge=panel.querySelector('.route-badge');
   if(allFamilies){
     $('familyCalcHeading').textContent=route==='touch'?'Touch research · strategy calculations':route==='quant-lab'?'Quant Lab · family calculation audit':'All contract families · live calculations';
-    $('familyCalcSummary').textContent='Each family is calculated independently. No family borrows another family’s entry gates or score.';
-    panel.querySelector('.route-badge').textContent='FOUR SEPARATE ENGINES';
-    $('familyStrategyLogic').innerHTML= '';
-    const strategyHost=$('familyStrategyLogic');
-    if(strategyHost)strategyHost.innerHTML=families.map(f=>{const spec=FAMILY_STRATEGY_DETAILS[f];return '<div class="family-strategy-card"><h3>'+esc(spec.title)+'</h3><p><b>Inputs</b><br>'+esc(spec.input)+'</p><p><b>How it calculates</b><br>'+esc(spec.formula)+'</p><p><b>Entry gates</b><br>'+esc(spec.gates)+'</p></div>';}).join('');
+    if(routeBadge)routeBadge.textContent='FOUR SEPARATE ENGINES';
+    if(strategyHost){
+      strategyHost.style.display='grid';
+      strategyHost.innerHTML=families.map(f=>{
+        const spec=FAMILY_STRATEGY_DETAILS[f];
+        return '<div class="family-strategy-card"><h3>'+esc(spec.title)+'</h3><p><b>Inputs</b><br>'+esc(spec.input)+'</p><p><b>How it calculates</b><br>'+esc(spec.formula)+'</p><p><b>Enabled picks</b><br>'+esc(spec.picks)+'</p><p><b>Entry gates</b><br>'+esc(spec.gates)+'</p></div>';
+      }).join('');
+    }
   }else{
     renderFamilyStrategyLogic(families[0]);
     $('familyCalcHeading').textContent=familyName(families[0])+' · every market calculation';
-    panel.querySelector('.route-badge').textContent='MARKET BY MARKET';
+    if(routeBadge)routeBadge.textContent='MARKET BY MARKET';
+    if(strategyHost){strategyHost.style.display='none';strategyHost.innerHTML='';}
   }
   const ranked=rankedFamilySignals({eligibleOnly:false,minScore:0});
   const rows=[];
@@ -984,7 +989,7 @@ function renderFamilyCalculations(){
     }
   }
   const building=[...markets.values()].filter(m=>m.digits.length<MIN_TICKS);
-  $('familyCalcSummary').textContent=(allFamilies?'Separate family engines · ':'')+rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO needs score ≥75 plus live execution checks.';
+  $('familyCalcSummary').textContent=(allFamilies?'Four independent family engines · ':'')+rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO score floor ≥75 plus separate live execution checks.';
   if(!rows.length){
     $('familyCalcTable').innerHTML='<div class="smallmuted" style="padding:12px">Strategy formulas remain visible above. Market-by-market numeric calculations appear after valid tick history arrives (minimum '+MIN_TICKS+' ticks per market). No signal is forced.</div>';
     return;
@@ -995,8 +1000,11 @@ function renderFamilyCalculations(){
     const entries=Object.entries(candidate.calculation||{}).map(([key,value])=>'<tr><td><b>'+esc(key)+'</b></td><td>'+esc(valueText(value))+'</td></tr>').join('');
     const reasons=(candidate.reasons||[]).map(reason=>'<li>'+esc(reason)+'</li>').join('');
     const edge=(Number(candidate.edge||0)*100).toFixed(2);
-    const familyCell='<b>'+esc(familyName(candidate.family))+'</b>';
-    return '<tr><td>'+familyCell+'</td><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b></td><td>'+candidate.score+'/100</td><td>'+edge+'% · n='+(candidate.n||0)+'</td><td class="'+(candidate.eligible?'green':'yellow')+'">'+(candidate.eligible?'QUALIFIED':'WATCH')+'<br><span class="smallmuted">'+esc((candidate.reasons||[]).slice(0,2).join('; '))+'</span></td><td><details><summary>Show '+Object.keys(candidate.calculation||{}).length+' calculations</summary><table><tbody>'+entries+'</tbody></table></details></td></tr>';
+    const autoScorePass=Boolean(candidate.eligible&&Number(candidate.score)>=75);
+    const familyGatePass=Boolean(candidate.eligible);
+    const gateLabel=autoScorePass?'AUTO SCORE PASS · execution checks pending':familyGatePass?'FAMILY GATES PASS · SCORE BELOW 75':'WATCH / BLOCKED · family gate not passed';
+    const gateClass=autoScorePass?'green':familyGatePass?'yellow':'red';
+    return '<tr><td><b>'+esc(familyName(candidate.family))+'</b></td><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b><br><span class="smallmuted">'+esc(candidate.horizon)+'-tick horizon</span></td><td><b>'+candidate.score+'/100</b></td><td>'+edge+' pp<br><span class="smallmuted">n='+esc(candidate.n||0)+'</span></td><td class="'+gateClass+'"><b>'+gateLabel+'</b></td><td><details class="calc-details"><summary>Open calculations</summary><table><tbody>'+entries+'</tbody></table><b>Engine reasons</b><ul>'+reasons+'</ul><p class="smallmuted">AUTO also requires a fresh matching tick, an armed authorized account, open-contract capacity and all session risk guards. A score pass alone does not place an order.</p></details></td></tr>';
   }).join('')+'</tbody></table>';
 }
 function renderTouchPage(){
