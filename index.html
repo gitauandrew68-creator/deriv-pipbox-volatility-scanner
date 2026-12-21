@@ -163,21 +163,12 @@
     <section id="familyTradeDeskMT" class="section family-trade-desk" data-page-view="MT"></section>
   </section>
 
-  <section id="matchesZonePanel" class="panel section hidden" data-page-view="MT">
-    <div class="rowhead"><h2>Matches · Price-zone confluence & touch</h2><span class="route-badge">MATCHES-ONLY STRATEGY</span></div>
-    <p class="smallmuted">Price pivots are clustered into horizontal support/resistance zones. Nearby pivot levels merge into stronger zones. A zone touch is an entry trigger only; the five-window Digit Transition Mesh still chooses the predicted final digit.</p>
-    <div class="pip-kpis match-zone-kpis">
-      <div class="kpi"><div id="matchesZoneMarket" class="v">—</div><div class="l">Chart market</div></div>
-      <div class="kpi"><div id="matchesZoneState" class="v">BUILDING</div><div class="l">Nearest zone state</div></div>
-      <div class="kpi"><div id="matchesZoneLevel" class="v">—</div><div class="l">Nearest zone price</div></div>
-      <div class="kpi"><div id="matchesZoneHits" class="v">—</div><div class="l">Pivot touches / confluence</div></div>
-    </div>
-    <div id="matchesZoneChart" class="matches-zone-chart"><div class="smallmuted">Waiting for enough price ticks to map Matches zones.</div></div>
-    <div id="matchesZoneReadout" class="notice">Zone detection needs enough historical price movement to confirm swing pivots.</div>
-    <div id="matchesZoneTable" class="tablewrap" style="margin-top:10px"></div>
+  <section id="matchesMeshPanel" class="panel section hidden" data-page-view="MT">
+    <div class="rowhead"><h2>Matches · Digit Transition Mesh only</h2><span class="route-badge">MESH-ONLY STRATEGY</span></div>
+    <p class="smallmuted">Matches prediction and qualification use the five-window Digit Transition Mesh only. Price movement, support/resistance, price-zone confluence, and zone-touch triggers do not participate in this family.</p>
     <div id="matchesMeshWorkspace" class="section" style="margin-top:18px">
       <div class="rowhead"><h3 style="font-size:15px;margin:0">Matches · Full Digit Transition Mesh</h3><span id="matchesMeshMarketBadge" class="route-badge">WAITING FOR MARKET</span></div>
-      <p class="smallmuted">Complete market-local transition view from the latest 300 valid digits: all 100 possible digit-to-digit pairs, every observed three-digit chain, digit frequencies, and the selected current digit's incoming/outgoing history. This is a diagnostic view; the existing five-window Matches qualification and zone-touch gates remain unchanged.</p>
+      <p class="smallmuted">Market-local Digit Transition Mesh from the latest 300 valid digits: all 100 possible digit-to-digit pairs, every observed three-digit chain, digit frequencies, and the selected current digit’s incoming/outgoing history. The five-window Mesh is the only Matches prediction and entry strategy.</p>
       <div id="matchesMeshSummary" class="smallmuted" style="margin:8px 0 12px">Waiting for a selected Matches market and valid digit history.</div>
       <div id="matchesMeshDigitBubbles" class="matches-mesh-bubbles"></div>
       <div class="matches-mesh-grid" style="margin-top:12px">
@@ -199,7 +190,6 @@
         <div id="matchesMeshChains" class="tablewrap matches-mesh-scroll"></div>
       </div>
     </div>
-    <p class="smallmuted">Matches qualification requires both the existing five-window mesh gates and a current price touch inside a detected zone with at least two confirmed pivot observations. A zone touch does not guarantee a winning digit.</p>
   </section>
 
   <div class="layout" id="topLayout" data-page-view="home,RF,EO,OU,MT,scanner,ai">
@@ -448,7 +438,6 @@ let discovered = [], markets = new Map(), historyReqs = new Map(), tickStreamSym
 let activeSymbolsReceived = false, initialScanReady=false;
 let meshRevision=0, cachedMeshRevision=-1, cachedMeshStats=null;
 let cachedMeshWindowsRevision=-1, cachedMeshWindows=null;
-let matchesZoneCache=new Map();
 let matchesMeshLastKey='';
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
@@ -734,72 +723,13 @@ function configuredDuration(signal){
   if(choice==='1'||choice==='5')return Number(choice);
   return Math.max(1,Math.min(1000,Math.round(Number(signal?.horizon)||1)));
 }
-const MATCHES_ZONE_LOOKBACK=500;
-const MATCHES_ZONE_CHART_POINTS=180;
-function matchesZoneAnalysis(m){
-  const revision=Number(m?.dataRevision)||0;
-  const cached=matchesZoneCache.get(m?.symbol);
-  if(cached&&cached.revision===revision)return cached.result;
-  const all=Array.isArray(m?.prices)?m.prices:[];
-  const prices=all.slice(-MATCHES_ZONE_LOOKBACK);
-  const current=prices.at(-1);
-  if(prices.length<35||!Number.isFinite(current)){
-    const result={ready:false,current,zones:[],nearest:null,touched:false,state:'BUILDING',tolerance:0};
-    matchesZoneCache.set(m.symbol,{revision,result});return result;
-  }
-  const changes=[];
-  for(let i=1;i<prices.length;i++){const delta=Math.abs(prices[i]-prices[i-1]);if(Number.isFinite(delta)&&delta>0)changes.push(delta);}
-  changes.sort((a,b)=>a-b);
-  const medianStep=changes.length?changes[Math.floor(changes.length/2)]:0;
-  const span=Math.max(...prices)-Math.min(...prices);
-  const scaleFloor=Math.max(Math.abs(current)*1e-8,span*1e-5,1e-10);
-  const tolerance=Math.max(medianStep*2.5,scaleFloor);
-  const pivots=[];
-  for(let i=2;i<prices.length-2;i++){
-    const v=prices[i],left=[prices[i-2],prices[i-1]],right=[prices[i+1],prices[i+2]];
-    if(!Number.isFinite(v))continue;
-    if(left.every(x=>v>x)&&right.every(x=>v>x))pivots.push({price:v,index:i,type:'RESISTANCE'});
-    else if(left.every(x=>v<x)&&right.every(x=>v<x))pivots.push({price:v,index:i,type:'SUPPORT'});
-  }
-  const sorted=pivots.slice().sort((a,b)=>a.price-b.price);
-  const groups=[];
-  for(const pivot of sorted){
-    const group=groups.at(-1);
-    if(group&&pivot.price-group.anchor<=tolerance*2.5)group.members.push(pivot);
-    else groups.push({anchor:pivot.price,members:[pivot]});
-  }
-  const zones=groups.filter(g=>g.members.length>=2).map((g,index)=>{
-    const members=g.members,levels=members.map(x=>x.price).sort((a,b)=>a-b);
-    const center=levels.length%2?levels[(levels.length-1)/2]:(levels[levels.length/2-1]+levels[levels.length/2])/2;
-    const supportCount=members.filter(x=>x.type==='SUPPORT').length;
-    const resistanceCount=members.length-supportCount;
-    const lower=Math.min(levels[0],center-tolerance*1.15);
-    const upper=Math.max(levels.at(-1),center+tolerance*1.15);
-    const distance=current<lower?lower-current:current>upper?current-upper:0;
-    const hits=members.length,confluence=supportCount>0&&resistanceCount>0;
-    const age=prices.length-1-Math.max(...members.map(x=>x.index));
-    return {id:index+1,center,lower,upper,hits,supportCount,resistanceCount,confluence,age,distance,
-      distanceSteps:distance/tolerance,type:confluence?'MIXED':supportCount>0?'SUPPORT':'RESISTANCE',
-      strength:hits+(confluence?2:0)};
-  }).sort((a,b)=>b.strength-a.strength||a.distance-b.distance||a.age-b.age);
-  const nearest=zones.slice().sort((a,b)=>a.distance-b.distance||b.strength-a.strength)[0]||null;
-  const visibleZones=zones.slice(0,8);
-  const touched=Boolean(nearest&&nearest.distance===0&&nearest.hits>=2);
-  const approaching=Boolean(nearest&&!touched&&nearest.distanceSteps<=2.5);
-  const state=!nearest?'NO CONFIRMED ZONE':touched?'ZONE TOUCHED':approaching?'APPROACHING ZONE':'WAITING FOR ZONE';
-  const result={ready:true,current,zones:visibleZones,zoneCount:zones.length,nearest,touched,approaching,state,tolerance,medianStep,pivotCount:pivots.length,
-    supportPivots:pivots.filter(x=>x.type==='SUPPORT').length,
-    resistancePivots:pivots.filter(x=>x.type==='RESISTANCE').length,
-    lookback:prices.length};
-  matchesZoneCache.set(m.symbol,{revision,result});return result;
-}
 function renderMatchesDigitMesh(m){
   const host=$('matchesMeshWorkspace');
   if(!host)return;
   if(!m){
     matchesMeshLastKey='';
     $('matchesMeshMarketBadge').textContent='WAITING FOR MARKET';
-    $('matchesMeshSummary').textContent='No Matches market with usable price-zone history is available yet.';
+    $('matchesMeshSummary').textContent='No Matches market with usable digit-transition history is available yet.';
     $('matchesMeshDigitBubbles').innerHTML='';
     $('matchesMeshMatrix').innerHTML='<div class="smallmuted" style="padding:9px">Waiting for valid market-local digit history.</div>';
     $('matchesMeshCurrentSummary').textContent='No current digit selected.';
@@ -877,55 +807,14 @@ function renderMatchesDigitMesh(m){
     :'<div class="smallmuted" style="padding:9px">At least three valid digits are needed before any three-digit chain can be shown.</div>';
 }
 
-function renderMatchesZone(){
+function renderMatchesMeshOnly(){
   if(currentPageRoute()!=='MT')return;
-  const panel=$('matchesZonePanel');if(!panel)return;
   const candidates=rankedFamilySignals({eligibleOnly:false,minScore:0})
-    .filter(x=>x.s.zoneAnalysis?.ready)
-    .map(x=>({m:x.m,s:x.s}));
-  candidates.sort((a,b)=>Number(b.s.zoneAnalysis.touched)-Number(a.s.zoneAnalysis.touched)||
-    Number(b.s.zoneAnalysis.approaching)-Number(a.s.zoneAnalysis.approaching)||
-    (a.s.zoneAnalysis.nearest?.distanceSteps??Infinity)-(b.s.zoneAnalysis.nearest?.distanceSteps??Infinity)||
-    (b.s.zoneAnalysis.nearest?.strength??0)-(a.s.zoneAnalysis.nearest?.strength??0));
-  const chosen=candidates[0];
-  if(!chosen){
-    $('matchesZoneMarket').textContent='—';$('matchesZoneState').textContent='BUILDING';
-    $('matchesZoneLevel').textContent='—';$('matchesZoneHits').textContent='—';
-    $('matchesZoneChart').innerHTML='<div class="smallmuted" style="padding:18px">Waiting for at least 35 price ticks to detect confirmed swing zones.</div>';
-    $('matchesZoneReadout').textContent='No Matches zone map is available yet.';$('matchesZoneTable').innerHTML='';renderMatchesDigitMesh(null);return;
-  }
-  const {m,s}=chosen,z=s.zoneAnalysis;
-  renderMatchesDigitMesh(m);
-  $('matchesZoneMarket').textContent=m.symbol;
-  $('matchesZoneState').textContent=z.state;
-  $('matchesZoneLevel').textContent=z.nearest?z.nearest.center.toFixed(m.decimals):'—';
-  $('matchesZoneHits').textContent=z.nearest?String(z.nearest.hits)+(z.nearest.confluence?' · mixed':''):'—';
-  const values=m.prices.slice(-MATCHES_ZONE_CHART_POINTS),lo=Math.min(...values),hi=Math.max(...values),range=hi-lo||Math.max(z.tolerance,1e-9);
-  const x=i=>36+(i/Math.max(1,values.length-1))*920;
-  const y=v=>254-((v-lo)/range)*218;
-  const points=values.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
-  const grid=[.25,.5,.75].map(q=>{const yy=(254-q*218).toFixed(1);return '<line class="zone-grid" x1="36" y1="'+yy+'" x2="956" y2="'+yy+'"/>';}).join('');
-  const shownZones=[...new Map([...z.zones,...(z.nearest?[z.nearest]:[])].map(zone=>[zone.id,zone])).values()];
-  const zoneShapes=shownZones.filter(zone=>zone.upper>=lo&&zone.lower<=hi).map(zone=>{
-    const top=Math.max(18,y(Math.min(hi,zone.upper))),bottom=Math.min(254,y(Math.max(lo,zone.lower)));
-    const height=Math.max(2,bottom-top),klass=zone.type==='MIXED'?'zone-mixed':zone.type==='SUPPORT'?'zone-support':'zone-resistance';
-    const label=zone.type+' · '+zone.hits+' pivots';
-    return '<rect class="'+klass+'" x="36" y="'+top.toFixed(1)+'" width="920" height="'+height.toFixed(1)+'" rx="3"><title>'+esc(label+' · '+zone.lower.toFixed(m.decimals)+'–'+zone.upper.toFixed(m.decimals))+'</title></rect>'+
-      '<text class="zone-label" x="44" y="'+Math.max(14,top-4).toFixed(1)+'">'+esc(label)+'</text>';
-  }).join('');
-  const currentY=y(values.at(-1)).toFixed(1);
-  $('matchesZoneChart').innerHTML='<svg viewBox="0 0 1000 290" role="img" aria-label="Matches price chart with clustered support and resistance zones">'+grid+zoneShapes+
-    '<polyline class="zone-price" points="'+points+'"/><line class="zone-current" x1="36" y1="'+currentY+'" x2="956" y2="'+currentY+'"/>'+
-    '<text class="zone-axis" x="36" y="278">Older ticks</text><text class="zone-axis" x="956" y="278" text-anchor="end">Latest tick · '+esc(values.at(-1).toFixed(m.decimals))+'</text></svg>'+
-    '<div class="zone-legend"><span><i class="zone-dot" style="background:rgba(55,190,145,.8)"></i>Support zones</span><span><i class="zone-dot" style="background:rgba(235,130,95,.8)"></i>Resistance zones</span><span><i class="zone-dot" style="background:rgba(160,135,245,.85)"></i>Mixed confluence</span></div>';
-  const nearest=z.nearest;
-  $('matchesZoneReadout').textContent=nearest?
-    m.name+' · '+z.state+' · '+nearest.type+' zone '+nearest.lower.toFixed(m.decimals)+'–'+nearest.upper.toFixed(m.decimals)+
-    ' · '+nearest.hits+' pivot observations · '+(nearest.confluence?'support and resistance confluence':'single-side pivot cluster')+
-    ' · distance '+nearest.distance.toFixed(m.decimals)+'. '+(z.touched?'Zone-touch gate PASS; the Matches digit-mesh gates must still pass.':z.approaching?'Price is approaching; no Matches entry until a live tick touches the zone.':'Waiting for price to enter a marked zone.')
-    :'No repeated pivot clusters have formed yet; the Matches zone gate remains closed.';
-  $('matchesZoneTable').innerHTML=z.zones.length?'<table><thead><tr><th>Zone</th><th>Price band</th><th>Pivot touches</th><th>Confluence</th><th>Distance</th><th>Status</th></tr></thead><tbody>'+
-    shownZones.map(zone=>'<tr><td><b>'+zone.type+'</b></td><td>'+zone.lower.toFixed(m.decimals)+' – '+zone.upper.toFixed(m.decimals)+'</td><td>'+zone.hits+' ('+zone.supportCount+' support / '+zone.resistanceCount+' resistance)</td><td>'+(zone.confluence?'MIXED':'SINGLE SIDE')+'</td><td>'+zone.distance.toFixed(m.decimals)+'</td><td>'+(zone.distance===0?'TOUCHED':zone.distanceSteps<=2.5?'NEAR':'WAIT')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No repeated swing-price clusters yet. The engine needs at least two confirmed pivots near the same price.</div>';
+    .filter(row=>row.s.family==='MT')
+    .map(row=>({m:row.m,s:row.s}))
+    .sort((a,b)=>Number(Boolean(b.s.eligible))-Number(Boolean(a.s.eligible))||
+      Number(b.s.score)-Number(a.s.score));
+  renderMatchesDigitMesh(candidates[0]?.m||null);
 }
 function bestOverUnderSetup(m){
   if(!m||!Array.isArray(m.prices)||m.prices.length<MIN_TICKS||
@@ -1193,9 +1082,6 @@ function signalForFamily(m,family){
   if(a.length<MIN_TICKS||ds.length<MIN_TICKS)return {pick:'NO EDGE',family,score:0,quality:'BUILDING',horizon:0,reasons:['Collecting sufficient tick history.'],eligible:false};
   const {stats,probs,n,current}=estimateNextProbabilities(ds);
   const indicators=calculateScannerIndicators(a);
-  // The zone engine is deliberately invoked only for MATCHES. RF, EO and OU
-  // retain their independent formulas and qualification rules.
-  const matchZone=family==='MT'?matchesZoneAnalysis(m):null;
   const rsi=calcRSI(a),reg=priceRegime(a),sr=microSR(a),fract=fractalStructure(a),bb=bollingerContext(a),tr=Object.entries(stats.edges).sort((x,y)=>y[1]-x[1]);
   const tail=a.slice(-13),diffs=tail.slice(1).map((v,i)=>v-tail[i]);
   const vol=stddev(diffs)||1e-12;
@@ -1245,39 +1131,61 @@ function signalForFamily(m,family){
   const validWindows=windowRows.filter(row=>row.n>=15);
   const meshReadyMarkets=[...markets.values()].filter(item=>item.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length>=MESH_LOOKBACK).length;
   let matches=null;
-  const zoneReady=Boolean(matchZone?.ready);
-  const zoneTouched=Boolean(matchZone?.touched&&matchZone.nearest?.hits>=2);
-  const nearestZone=matchZone?.nearest||null;
-  const zoneBonus=zoneTouched?Math.min(8,3+Math.max(0,nearestZone.hits-2)+(nearestZone.confluence?2:0)):0;
+  // MATCHES uses the five-window Digit Transition Mesh only.
+  // No price zones, price-touch trigger, confluence bonus or technical-price gate.
   for(const item of rankedDigits){
     const p=item.p,rel=meshN/(meshN+25),gap=p-(meshSecond?.p||.1);
     const meshScore=Math.round(clamp(50+(p-.1)*280*rel,30,88));
-    const score=Math.round(clamp(meshScore+zoneBonus,30,88));
+    const score=meshScore;
     const directExpected=meshN*.1;
     const agreement=validWindows.filter(row=>row.top===item.d).length;
     const countGate=item.count>=Math.ceil(directExpected)+1;
-    const meshEligible=meshN>=25&&validWindows.length===MESH_WINDOW_COUNT&&agreement>=3&&countGate&&p>=.13&&gap>=.005&&meshScore>=60;
-    const eligible=meshEligible&&zoneTouched&&score>=60;
+    const eligible=meshN>=25&&validWindows.length===MESH_WINDOW_COUNT&&agreement>=3&&
+      countGate&&p>=.13&&gap>=.005&&meshScore>=60;
     const windowSamples=windowRows.map(row=>row.n).join('/');
-    const zoneState=zoneReady?matchZone.state:'BUILDING';
-    const zoneDetails=nearestZone?
-      nearestZone.type+' '+nearestZone.lower.toFixed(m.decimals)+'–'+nearestZone.upper.toFixed(m.decimals)+
-      ' · '+nearestZone.hits+' pivots · '+(nearestZone.confluence?'mixed confluence':'single-side cluster')+
-      ' · distance '+nearestZone.distance.toFixed(m.decimals):'No repeated pivot cluster';
-    const c={pick:`MATCHES ${item.d}`,family:'MT',score,meshScore,zoneBonus,zoneTouched,zoneAnalysis:matchZone,horizon:1,edge:(p-.1)+(zoneBonus/1000),n:meshN,transition:`${current}→${item.d}`,reasons:[
-      `Shared mesh prediction: ${current}→${item.d}`,
-      `Matches price-zone state: ${zoneState} · ${zoneDetails}`,
-      `Zone touch gate: ${zoneTouched?'PASS':'FAIL'} · AUTO cannot enter before a live price touch`,
-      `Complete-history markets: ${meshReadyMarkets} · need 300 digits per market for all five windows`,
-      `Current digit ${current} sample by 60-digit window: ${windowSamples} · minimum 15/window; valid windows ${validWindows.length}/5`,
-      `Five-window agreement: ${agreement}/5 · minimum 3/5`,
-      `Destination count: ${item.count} vs baseline ${directExpected.toFixed(1)} · count gate ${countGate?'PASS':'FAIL'}`,
-      `Destination share ${(p*100).toFixed(1)}% vs 10% baseline · minimum 13%; lead over runner-up ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
-      `Mesh score ${meshScore}/100 + zone-touch/confluence bonus ${zoneBonus} = ${score}/100; AUTO floor stays 75`
-    ],eligible,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'MATCHES price lookback':String(matchZone?.lookback||0)+' ticks','Zone detection':'Confirmed five-point swing highs/lows, clustered by median tick movement','Detected zones':String(matchZone?.zoneCount||matchZone?.zones?.length||0),'Nearest zone state':zoneState,'Nearest zone band':nearestZone?nearestZone.lower.toFixed(m.decimals)+' – '+nearestZone.upper.toFixed(m.decimals):'—','Nearest zone type':nearestZone?.type||'—','Pivot observations in nearest zone':nearestZone?.hits||0,'Support pivots / resistance pivots':nearestZone?nearestZone.supportCount+' / '+nearestZone.resistanceCount:'—','Zone confluence':nearestZone?.confluence?'YES':'NO','Distance to nearest zone':nearestZone?nearestZone.distance.toFixed(m.decimals):'—','Live price inside marked zone':zoneTouched?'YES':'NO','Zone score bonus':zoneBonus,'Complete-history markets':meshReadyMarkets,'Window structure':'60 digits × 5 chronological windows','Current-digit samples by window':windowSamples,'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,'Pooled transitions from current digit':meshN,'Candidate destination digit':item.d,'Destination count':item.count,'Expected count at 10% baseline':directExpected.toFixed(2),'Destination probability':(p*100).toFixed(3)+'%','Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%','Lead over runner-up':(gap*100).toFixed(3)+' percentage points','Mesh score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)','Final score':'Mesh '+meshScore+' + zone bonus '+zoneBonus+' = '+score,'Qualification gates':'mesh sample ≥25: '+(meshN>=25?'PASS':'FAIL')+'; all windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+'; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+'; count above baseline: '+(countGate?'PASS':'FAIL')+'; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+'; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+'; mesh score ≥60: '+(meshScore>=60?'PASS':'FAIL')+'; live zone touch: '+(zoneTouched?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(score>=75?'PASS':'FAIL')+'; fresh tick, live zone touch and risk guards also required'}};
+    const c={
+      pick:`MATCHES ${item.d}`,family:'MT',score,meshScore,horizon:1,
+      edge:p-.1,n:meshN,transition:`${current}→${item.d}`,
+      reasons:[
+        `Digit Mesh prediction: ${current}→${item.d}`,
+        `Five-window agreement: ${agreement}/5 · minimum 3/5`,
+        `Current-digit samples by 60-digit window: ${windowSamples} · minimum 15 in every window`,
+        `Destination count: ${item.count} vs 10% baseline expectation ${directExpected.toFixed(1)} · ${countGate?'PASS':'FAIL'}`,
+        `Destination share: ${(p*100).toFixed(1)}% · minimum 13%`,
+        `Lead over runner-up: ${(gap*100).toFixed(1)} percentage points · minimum 0.5 pp`,
+        `Mesh score: ${meshScore}/100 · no price-zone or price-touch condition`
+      ],
+      eligible,
+      calculation:{
+        'Strategy':'MATCHES · Five-window Digit Transition Mesh only',
+        'Current digit':current,
+        'Window structure':'60 digits × 5 chronological windows',
+        'Current-digit samples by window':windowSamples,
+        'Top destination by window':windowRows.map(row=>row.top===null?'—':row.top).join(' · '),
+        'Valid windows':String(validWindows.length)+' / '+MESH_WINDOW_COUNT,
+        'Agreement for candidate':String(agreement)+' / '+MESH_WINDOW_COUNT,
+        'Pooled transitions from current digit':meshN,
+        'Candidate destination digit':item.d,
+        'Destination count':item.count,
+        'Expected count at 10% baseline':directExpected.toFixed(2),
+        'Destination probability':(p*100).toFixed(3)+'%',
+        'Runner-up probability':((meshSecond?.p||0)*100).toFixed(3)+'%',
+        'Lead over runner-up':(gap*100).toFixed(3)+' percentage points',
+        'Mesh score formula':'clamp(50 + (destination probability − 10%) × 280 × (sample ÷ (sample + 25)), 30, 88)',
+        'Final score':score,
+        'Qualification gates':'pooled sample ≥25: '+(meshN>=25?'PASS':'FAIL')+
+          '; all five windows ≥15: '+(validWindows.length===5?'PASS':'FAIL')+
+          '; agreement ≥3/5: '+(agreement>=3?'PASS':'FAIL')+
+          '; count above baseline: '+(countGate?'PASS':'FAIL')+
+          '; probability ≥13%: '+(p>=.13?'PASS':'FAIL')+
+          '; lead ≥0.5 pp: '+(gap>=.005?'PASS':'FAIL')+
+          '; mesh score ≥60: '+(meshScore>=60?'PASS':'FAIL'),
+        'Execution rule':'AUTO/manual still requires score ≥75, a fresh live tick, an armed account and risk guards. No price-zone gate.'
+      }
+    };
     if(!matches||c.score>matches.score)matches=c;
   }
-  if(matches)cand.push(matches);
+  if(matches)cand.push(matches);  if(matches)cand.push(matches);
   const eligibleFamily=cand.filter(c=>c.eligible);
   const allBest=(eligibleFamily.length?eligibleFamily:cand).sort((x,y)=>y.score-x.score)[0];
   // When one family is selected, prefer its strongest QUALIFIED candidate.
@@ -1291,7 +1199,7 @@ function signalForFamily(m,family){
   const best=familyBest||allBest;
   const eligible=Boolean(best?.eligible);
   const quality=eligible?(best.score>=76?'A':'B'):(best.score>=55?'WATCH':'NO EDGE');
-  return {...best,quality,eligible,rsi,reg,sr,fract,bb,zoneAnalysis:family==='MT'?matchZone:null,transition:best?.transition||tr[0]?.[0]||'—',reasons:best?.reasons||[],candidates:cand,dsCount:ds.length};
+  return {...best,quality,eligible,rsi,reg,sr,fract,bb,transition:best?.transition||tr[0]?.[0]||'—',reasons:best?.reasons||[],candidates:cand,dsCount:ds.length};
 }
 function signalForMarket(m){
   const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).filter(x=>x.m.symbol===m.symbol);
@@ -1451,10 +1359,10 @@ const FAMILY_STRATEGY_DETAILS={
     picks:'Native UNDER 6 / OVER 4 plus BUBBLE UNDER b / BUBBLE OVER b · 1-tick expiry.'
   },
   MT:{
-    title:'Matches · Price-zone touch + five-window digit mesh',
-    input:'Detect confirmed five-point swing highs/lows from the latest price history. Cluster nearby pivots into support, resistance or mixed confluence zones. Separately aggregate digit transitions in five chronological 60-digit windows.',
-    formula:'The zone is an entry trigger, not a digit predictor. The digit mesh ranks destinations from the current digit. Each of the five windows needs ≥15 observations from that current digit; the winning destination must agree in ≥3/5 windows.',
-    gates:'Mesh gates: pooled sample ≥25, destination share ≥13%, lead over runner-up ≥0.5 percentage points, count above the 10% baseline, and mesh score ≥60. A live price touch inside a marked zone is also mandatory. AUTO requires combined score ≥75 and risk checks.',
+    title:'Matches · Five-window Digit Transition Mesh only',
+    input:'Read the current last digit and aggregate its next-digit transitions across five chronological 60-digit windows.',
+    formula:'Rank destination digits using pooled conditional frequency with the five window leaders as confirmation. The selected destination must agree in at least 3 of 5 windows.',
+    gates:'Mesh gates only: pooled sample ≥25, at least 15 observations in every window, destination share ≥13%, lead over runner-up ≥0.5 percentage points, count above the 10% baseline, and mesh score ≥60. AUTO requires score ≥75, a fresh tick and risk checks.',
     picks:'MATCHES 0–9 · 1-tick expiry.'
   }
 };
@@ -1703,10 +1611,10 @@ function refreshFamilyDeskControls(){
   const state=$(p+'DeskAccountState'),autoState=$(p+'DeskAutoState'),status=$(p+'DeskStatus');
   if(state){state.textContent=armed?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED';state.className='route-badge'+(armed?' good':'');}
   if(autoState){autoState.textContent=auto?'AUTO ON · '+family:'FAMILY AUTO OFF';autoState.className='route-badge'+(auto?' good':'');}
-  if(status)status.textContent=!active?'Saved '+familyName(family)+' profile · activate this family page to use its settings.':!authorized?'Connect Deriv with OAuth, then select an authorized account here.':!account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+profile.executionStyle.toUpperCase()+(auto?' · '+family+' AUTO active':'')+'.':'Selected '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+'. Press ARM ACCOUNT here; no Bots-page navigation is required.';
+  if(status)status.textContent=!active?'Saved '+familyName(family)+' profile · activate this family page to use its settings.':!authorized?'Connect Deriv with OAuth, then select an authorized account here.':!account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':!running?'Account can be armed now; AUTO waits until Start Scan is running.':armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+profile.executionStyle.toUpperCase()+(auto?' · '+family+' AUTO active':'')+'.':'Selected '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+'. Press ARM ACCOUNT here; no Bots-page navigation is required.';
   const armButton=host.querySelector('[data-family-action="arm-account"]'),autoButton=host.querySelector('[data-family-action="arm-auto"]'),stopButton=host.querySelector('[data-family-action="stop-auto"]');
-  if(armButton)armButton.disabled=!active||tradeBusy||!running||!authorized||!account;
-  if(autoButton)autoButton.disabled=!active||tradeBusy||!running||!authorized||!account||profile.executionStyle!=='auto'||auto;
+  if(armButton)armButton.disabled=!active||tradeBusy;
+  if(autoButton)autoButton.disabled=!active||tradeBusy||auto;
   if(stopButton)stopButton.disabled=!auto;
  });
  if(profilesChanged)persistFamilyDeskProfiles();
@@ -1801,14 +1709,18 @@ function syncFamilyDeskToGlobals(family){
  applyFamilyDeskProfile(family);
 }
 async function armFamilyAccount(family){
- try{clearFamilyDeskError(family);syncFamilyDeskToGlobals(family);await armTrading();if(!tradeArmed)throw new Error($('tradeError')?.textContent||'Account could not be armed. Check authorization, live scan, and selected account.');renderFamilyTradeDesks();}
- catch(error){showFamilyDeskError(family,error.message||String(error));}
+ try{
+  clearFamilyDeskError(family);syncFamilyDeskToGlobals(family);
+  const armed=await armTrading();
+  if(armed!==true||!tradeArmed)throw new Error($('tradeError')?.textContent||'Account ARM did not complete. Connect Deriv, approve OAuth and select an authorized account in this family desk.');
+  renderFamilyTradeDesks();
+ }catch(error){showFamilyDeskError(family,error.message||String(error));}
 }
 async function armFamilyAutoFromDesk(family){
  try{
   clearFamilyDeskError(family);syncFamilyDeskToGlobals(family);
   if($('executionStyle').value!=='auto')throw new Error('Choose AUTO in this family Trade Desk settings first.');
-  if(!tradeArmed){await armTrading();if(!tradeArmed)throw new Error($('tradeError')?.textContent||'The selected account was not armed.');}
+  if(!tradeArmed){const armed=await armTrading();if(armed!==true||!tradeArmed)throw new Error($('tradeError')?.textContent||'The selected account was not armed.');}
   armFamilyAuto(family);
   if(familyAutoActive!==family)throw new Error('Family AUTO did not arm. Check the account socket, live scan, and risk controls.');
   renderFamilyTradeDesks();
@@ -1825,9 +1737,9 @@ function armFamilyCandidate(symbol,family,pick){
    if(live.s.strategy==='BUBBLE'){
     const expiry=bubbleOuArmExpiry.get(symbol+'|'+pick)||0;
     if(expiry<=Date.now()||!bubbleCandidateForMarket(m,'OU',pick)?.eligible)throw new Error('The Bubble Over/Under 10-second arm is not active; wait for its exact qualification.');
-    if(bubbleManualArmedKey!==symbol+'|'+family+'|'+pick)throw new Error('ARM this Bubble candidate in the Bubble Heatmap panel first.');
    }else if((ouArmExpiry.get(symbol+'|'+pick)||0)<=Date.now())throw new Error('The native Over/Under 10-second arm is not active; wait for its exact three-tick cascade.');
   }
+  if(live.s.strategy==='BUBBLE')bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
   familyManualArmedKey=symbol+'|'+family+'|'+pick;clearFamilyDeskError(family);
   log('FAMILY CANDIDATE ARMED · '+familyName(family)+' · '+symbol+' · '+pick+'.');renderFamilyTradeDesks();
  }catch(error){showFamilyDeskError(family,error.message||String(error));}
@@ -1845,11 +1757,11 @@ function renderFamilyTradeDesk(family){
  rows.map(({m,s})=>{
   const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity,fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
   const bubble=s.strategy==='BUBBLE',ouArmed=family!=='OU'||(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0))>now;
-  const bubbleManualReady=!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick,scorePass=Boolean(s.eligible&&Number(s.score)>=75);
-  const armReady=Boolean(scorePass&&fresh&&ouArmed&&bubbleManualReady&&!tradeBusy),key=m.symbol+'|'+family+'|'+s.pick,selected=familyManualArmedKey===key,ready=Boolean(armReady&&selected&&accountReady&&!tradeBusy);
-  const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s '+(bubble?'BUBBLE':'OU')+' ARM':!bubbleManualReady?'ARM IN BUBBLE PANEL':!accountReady?'ARM ACCOUNT HERE':!selected?'ARM CANDIDATE FIRST':tradeBusy?'ORDER IN PROGRESS':autoActive?'FAMILY AUTO ACTIVE · MANUAL CLICK ALSO AVAILABLE':'READY · TRADE NOW';
+  const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
+  const armReady=Boolean(scorePass&&fresh&&ouArmed&&!tradeBusy),key=m.symbol+'|'+family+'|'+s.pick,selected=familyManualArmedKey===key,ready=Boolean(armReady&&selected&&accountReady&&!tradeBusy);
+  const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s '+(bubble?'BUBBLE':'OU')+' ARM':!accountReady?'ARM ACCOUNT HERE':!selected?'ARM CANDIDATE FIRST':tradeBusy?'ORDER IN PROGRESS':autoActive?'FAMILY AUTO ACTIVE · MANUAL CLICK ALSO AVAILABLE':'READY · TRADE NOW';
   const price=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
-  return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn" data-family-candidate-arm="1" data-symbol="'+esc(m.symbol)+'" data-pick="'+esc(s.pick)+'" '+(armReady?'':'disabled')+'>'+(selected?'ARMED':'ARM')+'</button> <button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE NOW</button></td></tr>';
+  return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn" data-family-candidate-arm="1" data-symbol="'+esc(m.symbol)+'" data-pick="'+esc(s.pick)+'" '+(!tradeBusy?'':'disabled')+'>'+(selected?'ARMED':'ARM')+'</button> <button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE NOW</button></td></tr>';
  }).join('')+'</tbody></table>';
 }
 
@@ -2370,7 +2282,7 @@ function renderAll(){
   renderPaper();
   if(marketPages.includes(route))renderMesh();
   renderFamilyCalculations();
-  if(route==='MT')renderMatchesZone();
+  if(route==='MT')renderMatchesMeshOnly();
   if(route==='EO'||route==='OU')renderBubbleStrategy();
   if(route==='touch')renderTouchPage();
   if(route==='threads')renderThreadsPage();
@@ -3187,17 +3099,16 @@ async function manualTrade(){
 }
 async function armTrading(){
   clearTradeError();
-  if(location.protocol==='file:'){showTradeError('This is a downloaded HTML file. Open your hosted HTTPS scanner URL; OAuth and account trading require server routes.');return;}
-  if(!running){showTradeError('Start Scan first so the selected signal is updating from live ticks.');return;}
+  if(location.protocol==='file:'){showTradeError('This is a downloaded HTML file. Open your hosted HTTPS scanner URL; OAuth and account trading require server routes.');return false;}
   if($('authBadge').textContent!=='DERIV: AUTHORIZED'){
-    showTradeError('Connect Deriv and approve the app on the Deriv login/consent page first.');return;
+    showTradeError('Connect Deriv and approve the app on the Deriv login/consent page first.');return false;
   }
   const account=selectedTradeAccount(),mode=tradeMode();
-  if(!account){showTradeError(`No authorized ${mode.toUpperCase()} account is selected. Check the account dropdown after connecting Deriv.`);return;}
+  if(!account){showTradeError(`No authorized ${mode.toUpperCase()} account is selected. Check the account dropdown after connecting Deriv.`);return false;}
   if(mode==='real'){
-    if($('realPhrase').value.trim()!=='TRADE REAL'){showTradeError('To unlock REAL mode, type exactly TRADE REAL in the confirmation field.');return;}
-    if(!window.confirm(`ARM REAL TRADING for ${account.loginid||account.account_id}?\n\nOrders can spend real funds. Stake ${$('tradeStake').value}, cap ${$('tradeStakeCap').value} per order, max ${$('tradeMaxOrders').value} orders, session loss stop ${$('tradeLossLimit').value} ${account.currency||'account currency'}.\n\nAuto mode will place orders for qualifying signals without asking again each time. Continue?`))return;
-  }else if(!window.confirm(`Arm ${$('executionStyle').value==='auto'?'AUTO':'MANUAL'} DEMO execution for ${account.loginid||account.account_id}? No real funds are used on a DEMO account.`))return;
+    if($('realPhrase').value.trim()!=='TRADE REAL'){showTradeError('To unlock REAL mode, type exactly TRADE REAL in the confirmation field.');return false;}
+    if(!window.confirm(`ARM REAL TRADING for ${account.loginid||account.account_id}?\n\nOrders can spend real funds. Stake ${$('tradeStake').value}, cap ${$('tradeStakeCap').value} per order, max ${$('tradeMaxOrders').value} orders, session loss stop ${$('tradeLossLimit').value} ${account.currency||'account currency'}.\n\nAuto mode will place orders for qualifying signals without asking again each time. Continue?`))return false;
+  }else if(!window.confirm(`Arm ${$('executionStyle').value==='auto'?'AUTO':'MANUAL'} DEMO execution for ${account.loginid||account.account_id}? No real funds are used on a DEMO account.`))return false;
   try{
     const nextProgressionKey=mode+':'+account.account_id;
     if(progressionAccountKey&&progressionAccountKey!==nextProgressionKey)resetStakeProgression('Account changed; Martingale progression reset for the newly selected account.');
@@ -3209,7 +3120,8 @@ async function armTrading(){
     setTradeStatus(`${mode.toUpperCase()} execution is ARMED for ${account.loginid||account.account_id}. ${$('executionStyle').value==='auto'?'AUTO mode is active; qualified signals may place orders within your limits.':'Manual mode: select Trade current signal for each order.'}`);
     log(`${mode.toUpperCase()} execution ARMED for ${account.loginid||account.account_id} in ${$('executionStyle').value.toUpperCase()} mode.`);
     // AUTO will place only after a fresh live tick re-evaluates the current signal.
-  }catch(err){disarmTrading('Could not arm execution.');showTradeError(err.message);log(`Trading authorization failed: ${err.message}`);}
+    return true;
+  }catch(err){disarmTrading('Could not arm execution.');showTradeError(err.message);log(`Trading authorization failed: ${err.message}`);return false;}
 }
 function autoPerformanceBrake(signal){
   if(autoBlockedFamilies.has(signal.family)||autoBlockedMarkets.has(signal.symbol))return true;
@@ -3419,7 +3331,7 @@ const PAGE_INFO={
   RF:{filter:'RF',title:'Rise/Fall · Multi Scanner',signals:'Rise/Fall ranked setups',familyTitle:'Rise/Fall scanner',description:'Five-tick directional analysis combining normalized momentum, price regime, RSI, micro support/resistance, confirmed fractals and Bollinger context.'},
   EO:{filter:'EO',title:'Even/Odd · Digit Analysis',signals:'Even/Odd ranked setups',familyTitle:'Even/Odd scanner',description:'Parity probabilities from the current digit transition row, smoothed toward the pooled digit distribution. Every market exposes raw and adjusted probabilities plus gate results.'},
   OU:{filter:'OU',title:'Over/Under · Digit Analysis',signals:'Over/Under ranked setups',familyTitle:'Over/Under scanner',description:'Only UNDER 6 descending and OVER 4 ascending are active. Both MOST and LEAST frequency leaders must occur on the candidate side within 300 digits, with the exact latest three ticks forming a no-skip cascade. The setup arms for 10 seconds and is rechecked on fresh ticks.'},
-  MT:{filter:'MT',title:'Matches · Zone Touch + Digit Transition Mesh',signals:'Matches ranked setups',familyTitle:'Matches · Price Zones + Digit Mesh',description:'Dedicated Matches strategy: confirmed five-point swing highs/lows are clustered into horizontal zones; nearby levels merge into confluence zones. Price must touch a marked zone, then the separate five-window Digit Transition Mesh selects the predicted final digit and retains its sample, destination-share and 3/5 agreement gates. AUTO still requires score 75 or higher plus a fresh tick.'},
+  MT:{filter:'MT',title:'Matches · Five-window Digit Transition Mesh',signals:'Matches ranked setups',familyTitle:'Matches · Digit Transition Mesh',description:'Dedicated Matches strategy using only the five-window Digit Transition Mesh. The mesh selects the predicted final digit from the current digit’s historical transitions, with sample, destination-share, and 3/5 window-agreement gates. No price zones, price confluence, or price-touch trigger is used.'},
   touch:{title:'Touch / No Touch Research'},threads:{title:'Threads · Signal and Trade History'},
   scanner:{filter:'ALL',title:'Multi Scanner · Live Volatility markets',signals:'Latest ranked signals across selected family'},
   bots:{title:'Bots · Auto Trader and Risk Controls'},ai:{filter:'ALL',title:'AI · Market Intelligence',signals:'AI research ranking'},
