@@ -89,6 +89,17 @@
 #quickTradeBar{border-color:#28634f;background:linear-gradient(110deg,#102b2b,#0c1928)}#quickTradeBar .controls{align-items:center}#quickTradeBtn{min-width:150px}@media(max-width:650px){#quickTradeBar .rowhead{align-items:flex-start;flex-direction:column}#quickTradeBar .controls{width:100%}#quickTradeBtn{flex:1}}
 .family-strategy-logic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .family-strategy-card{border:1px solid var(--line,#334155);border-radius:12px;padding:12px;background:var(--panel2,rgba(127,127,127,.06));min-width:0}
+.bubble-digits-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
+.bubble-digit{min-width:0;border:1px solid #263b5a;border-radius:10px;padding:9px;background:#091525}
+.bubble-digit.hot{border-color:#c46c3d;background:linear-gradient(180deg,#3b211c,#0c1726)}
+.bubble-digit.cold{border-color:#3f6d9c;background:linear-gradient(180deg,#142a40,#0c1726)}
+.bubble-digit .bubble-label{font-size:10px;color:#9fb6d7;font-weight:800}
+.bubble-digit .bubble-count{font-size:20px;font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums}
+.bubble-digit .bubble-share{font-size:10px;color:var(--muted);margin-top:2px}
+.bubble-digit .bubble-bar{height:4px;background:#07111f;border-radius:6px;overflow:hidden;margin-top:7px}
+.bubble-digit .bubble-bar span{display:block;height:100%;background:#d78a50}
+.bubble-digit.cold .bubble-bar span{background:#68aaff}
+@media(max-width:520px){.bubble-digits-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.bubble-digit{padding:6px}.bubble-digit .bubble-count{font-size:16px}}
 .family-strategy-card h3{font-size:14px;margin:0 0 8px}
 .family-strategy-card p,.family-strategy-card li{font-size:12px;line-height:1.5;color:var(--muted,#aab4c2)}
 .family-strategy-card ul{margin:6px 0 0;padding-left:18px}
@@ -129,6 +140,24 @@
     <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
     <p id="familyPageDescription">Each contract family has its own market ranking and evidence diagnostics. The live tick engine remains shared across all pages.</p>
     <div id="familyStrategyLogic" class="family-strategy-logic" aria-live="polite"></div>
+    <section id="bubbleHeatmapPanel" class="family-strategy-card section" data-page-view="EO,OU" style="margin-top:14px">
+      <div class="rowhead"><h3 id="bubbleHeatmapHeading" style="font-size:15px;margin:0">Bubble Heatmap Strategy</h3><span id="bubbleHeatmapState" class="route-badge">WAITING FOR DATA</span></div>
+      <p class="smallmuted">Independent rolling digit-frequency strategy. HOT/COLD bubbles show the observed digit distribution. Even/Odd scores parity; Over/Under scores digits above or below the selected barrier. This strategy is separate from the native transition and cascade engines.</p>
+      <div class="pip-setting-grid" style="margin-top:10px">
+        <label class="pip-field">Market<select id="bubbleMarketSelect"><option value="">Waiting for live markets…</option></select></label>
+        <label class="pip-field">Lookback<select id="bubbleLookback"><option value="50">50 digits</option><option value="100" selected>100 digits</option><option value="200">200 digits</option><option value="300">300 digits</option></select></label>
+        <label class="pip-field">Minimum edge (%)<input id="bubbleMinEdge" type="number" min="1" max="25" step="1" value="10"></label>
+        <label class="pip-field" id="bubbleBarrierField">Over/Under barrier<select id="bubbleBarrier"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label>
+      </div>
+      <div id="bubbleHeatmapSummary" class="smallmuted" style="margin:10px 0">Waiting for enough digits to calculate the heatmap.</div>
+      <div id="bubbleHeatmapDigits" class="bubble-digits-grid"></div>
+      <div id="bubbleHeatmapStats" class="pip-kpis" style="margin-top:12px"></div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <h3>Bubble strategy candidates · selected market</h3>
+        <p class="smallmuted">ARM selects a Bubble candidate for manual review only. TRADE remains locked until the candidate is still strong, the tick is fresh, MANUAL execution is armed in Bots, and all existing Deriv/risk checks pass. AUTO can consider a Bubble candidate through the normal 75+ family ranking.</p>
+        <div id="bubbleStrategyCandidates" class="tablewrap"></div>
+      </div>
+    </section>
     <div class="section" id="familyTradeWorkspace">
       <div class="rowhead"><h3 id="familyTradeHeading" style="font-size:14px;margin:0">Family trade table</h3><span id="familyTradeStatus" class="route-badge">LIVE CANDIDATES</span></div>
       <p class="smallmuted">This table is restricted to this family’s own strategy and gates. A row can be traded manually only when its family gate, 75+ score, live-tick freshness, account authorization and risk checks all pass. Arm the account in Bots first.</p>
@@ -395,7 +424,8 @@ let martingaleStep=0, lastTradeStake=0, nextMartingaleStake=0, progressionAccoun
 let liveMatchedPaperSession=false;
 let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
 let balanceRefreshPending=false;
-let ouArmExpiry=new Map(), ouLastQueuedTick=new Map();
+let ouArmExpiry=new Map(), bubbleOuArmExpiry=new Map(), ouLastQueuedTick=new Map();
+let bubbleManualArmedKey='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
 const AUTO_MIN_GAP_MS=0; // No wall-clock wait between AUTO entries; live-tick and contract safeguards remain.
@@ -864,6 +894,246 @@ function bestOverUnderSetup(m){
   return (qualified.length?qualified:candidates).slice().sort((a,b)=>b.score-a.score)[0]||
     {family:'OU',pick:'NO EDGE',score:0,eligible:false,quality:'NO EDGE',reasons:['No Over/Under candidate available.']};
 }
+const BUBBLE_SETTINGS_KEY='pipbox.cloneBubbleSettings.v1';
+function bubbleSettings(){
+  const read=(id,fallback,min,max)=>{
+    const raw=Number($(id)?.value);
+    return Number.isFinite(raw)?clamp(raw,min,max):fallback;
+  };
+  return {
+    lookback:Math.round(read('bubbleLookback',100,50,300)),
+    minEdge:read('bubbleMinEdge',10,1,25),
+    barrier:Math.round(read('bubbleBarrier',4,1,8))
+  };
+}
+function persistBubbleSettings(){
+  try{localStorage.setItem(BUBBLE_SETTINGS_KEY,JSON.stringify(bubbleSettings()));}
+  catch(error){log('Bubble settings could not be saved: '+error.message);}
+}
+function restoreBubbleSettings(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(BUBBLE_SETTINGS_KEY)||'{}');
+    if($('bubbleLookback')&&[50,100,200,300].includes(Number(saved.lookback)))$('bubbleLookback').value=String(saved.lookback);
+    if($('bubbleMinEdge')&&Number.isFinite(Number(saved.minEdge)))$('bubbleMinEdge').value=String(clamp(Number(saved.minEdge),1,25));
+    if($('bubbleBarrier')&&Number.isInteger(Number(saved.barrier)))$('bubbleBarrier').value=String(clamp(Number(saved.barrier),1,8));
+  }catch(error){log('Saved Bubble settings could not be restored: '+error.message);}
+}
+function bubbleHeatmapStats(m,settings=bubbleSettings()){
+  const all=Array.isArray(m?.digits)?m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9):[];
+  const digits=all.slice(-settings.lookback),counts=Array(10).fill(0);
+  for(const digit of digits)counts[digit]++;
+  const n=digits.length,even=counts.reduce((sum,count,d)=>sum+(d%2===0?count:0),0);
+  const odd=n-even,barrier=settings.barrier;
+  const under=counts.reduce((sum,count,d)=>sum+(d<barrier?count:0),0);
+  const over=counts.reduce((sum,count,d)=>sum+(d>barrier?count:0),0);
+  const equal=counts[barrier]||0;
+  const hotCount=n?Math.max(...counts):0,coldCount=n?Math.min(...counts):0;
+  const hot=n?counts.map((count,d)=>count===hotCount?d:null).filter(d=>d!==null):[];
+  const cold=n?counts.map((count,d)=>count===coldCount?d:null).filter(d=>d!==null):[];
+  return {digits,counts,n,even,odd,hot,cold,hotCount,coldCount,barrier,under,over,equal,ready:n===settings.lookback};
+}
+function makeBubbleCandidate(stats,settings,family,pick,rawProbability,adjustedProbability,baseline,details){
+  const rawEdge=rawProbability-baseline,adjustedEdge=adjustedProbability-baseline;
+  const score=Math.round(clamp(50+adjustedEdge*200,30,88));
+  const sampleReady=stats.ready&&stats.n>=settings.lookback;
+  const edgeReady=rawEdge*100>=settings.minEdge&&adjustedEdge>0;
+  const eligible=sampleReady&&edgeReady&&score>=62;
+  return {
+    pick,family,strategy:'BUBBLE',strategyName:'Bubble Heatmap',score,
+    horizon:1,edge:adjustedEdge,rawEdge,n:stats.n,
+    transition:'BUBBLE '+settings.lookback+' DIGITS',
+    rawProbability,adjustedProbability,baselineProbability:baseline,
+    reasons:[
+      'Independent rolling Bubble Heatmap frequency strategy',
+      pick+' observed share '+(rawProbability*100).toFixed(2)+'% against '+(baseline*100).toFixed(2)+'% theoretical baseline',
+      'Raw historical edge '+(rawEdge*100).toFixed(2)+' pp; required '+settings.minEdge.toFixed(1)+' pp',
+      'Adjusted edge '+(adjustedEdge*100).toFixed(2)+' pp after sample-reliability shrinkage',
+      'Valid digits '+stats.n+'/'+settings.lookback+'; HOT '+(stats.hot.join(', ')||'—')+'; COLD '+(stats.cold.join(', ')||'—')
+    ],
+    eligible,
+    calculation:{
+      'Strategy':'BUBBLE HEATMAP · separate family strategy',
+      'Family':family==='EO'?'EVEN / ODD':'OVER / UNDER',
+      'Lookback digits':stats.n+' / '+settings.lookback,
+      'Digit frequencies 0–9':stats.counts.join(' · '),
+      'HOT digit(s)':stats.hot.join(', ')||'not ready',
+      'COLD digit(s)':stats.cold.join(', ')||'not ready',
+      'Raw observed probability':(rawProbability*100).toFixed(2)+'%',
+      'Theoretical baseline':(baseline*100).toFixed(2)+'%',
+      'Raw historical edge':(rawEdge*100).toFixed(2)+' percentage points',
+      'Reliability factor':stats.n+' / ('+stats.n+' + 20) = '+(stats.n/(stats.n+20||1)).toFixed(4),
+      'Adjusted probability':(adjustedProbability*100).toFixed(2)+'%',
+      'Adjusted edge':(adjustedEdge*100).toFixed(2)+' percentage points',
+      'Minimum edge setting':settings.minEdge.toFixed(1)+' percentage points',
+      'Score formula':'clamp(50 + adjusted edge percentage-points × 2, 30, 88)',
+      'Final score':score,
+      'Family qualification':'complete lookback: '+(sampleReady?'PASS':'WAIT')+'; raw edge ≥ minimum: '+(edgeReady?'PASS':'FAIL')+'; score ≥62: '+(score>=62?'PASS':'FAIL'),
+      'Execution rule':'AUTO/manual trade still requires score ≥75, live tick freshness, authorized armed account and all risk guards',
+      'Interpretation':'Historical frequency estimate, not a guaranteed win probability',
+      ...details
+    }
+  };
+}
+function bubbleFamilyCandidates(m,family,settings=bubbleSettings()){
+  if(family!=='EO'&&family!=='OU')return [];
+  const stats=bubbleHeatmapStats(m,settings),n=stats.n,reliability=n/(n+20||1);
+  if(family==='EO'){
+    const rawEven=n?stats.even/n:.5,rawOdd=n?stats.odd/n:.5;
+    const adjustedEven=.5+(rawEven-.5)*reliability,adjustedOdd=1-adjustedEven;
+    return [
+      makeBubbleCandidate(stats,settings,'EO','BUBBLE EVEN',rawEven,adjustedEven,.5,{
+        'Selected parity':'EVEN','EVEN digit count':stats.even,'ODD digit count':stats.odd
+      }),
+      makeBubbleCandidate(stats,settings,'EO','BUBBLE ODD',rawOdd,adjustedOdd,.5,{
+        'Selected parity':'ODD','EVEN digit count':stats.even,'ODD digit count':stats.odd
+      })
+    ];
+  }
+  const barrier=settings.barrier;
+  const rawOver=n?stats.over/n:(9-barrier)/10,rawUnder=n?stats.under/n:barrier/10;
+  const baselineOver=(9-barrier)/10,baselineUnder=barrier/10;
+  const adjustedOver=baselineOver+(rawOver-baselineOver)*reliability;
+  const adjustedUnder=baselineUnder+(rawUnder-baselineUnder)*reliability;
+  return [
+    makeBubbleCandidate(stats,settings,'OU','BUBBLE OVER '+barrier,rawOver,adjustedOver,baselineOver,{
+      'Contract barrier':barrier,'Winning digits':(barrier+1)+'–9',
+      'Winning digit count':stats.over,'Equal-to-barrier count (loses)':stats.equal,
+      'Theoretical baseline':'(9 − '+barrier+') / 10 = '+(baselineOver*100).toFixed(2)+'%'
+    }),
+    makeBubbleCandidate(stats,settings,'OU','BUBBLE UNDER '+barrier,rawUnder,adjustedUnder,baselineUnder,{
+      'Contract barrier':barrier,'Winning digits':'0–'+(barrier-1),
+      'Winning digit count':stats.under,'Equal-to-barrier count (loses)':stats.equal,
+      'Theoretical baseline':barrier+' / 10 = '+(baselineUnder*100).toFixed(2)+'%'
+    })
+  ];
+}
+function bubbleCandidateForMarket(m,family,pick){
+  return bubbleFamilyCandidates(m,family).find(candidate=>candidate.pick===pick)||null;
+}
+function bubbleTickIsFresh(m){
+  const epoch=Number(m?.raw?.at(-1)?.t);
+  const age=Number.isFinite(epoch)?Date.now()-epoch*1000:Infinity;
+  return Boolean(m?.connected&&m?.liveTickSeen&&age>=-2000&&age<=8000);
+}
+function updateBubbleOverUnderArm(m){
+  if(!m?.symbol)return;
+  const prefix=m.symbol+'|BUBBLE ';
+  const scope=$('familyFilter')?.value||'ALL';
+  if(scope!=='ALL'&&scope!=='OU'){
+    for(const key of [...bubbleOuArmExpiry.keys()])if(key.startsWith(prefix))bubbleOuArmExpiry.delete(key);
+    return;
+  }
+  const now=Date.now(),candidates=bubbleFamilyCandidates(m,'OU').filter(candidate=>candidate.eligible);
+  const validKeys=new Set(candidates.map(candidate=>prefix+candidate.pick));
+  for(const key of [...bubbleOuArmExpiry.keys()]){
+    if(key.startsWith(prefix)&&(!validKeys.has(key)||bubbleOuArmExpiry.get(key)<=now))bubbleOuArmExpiry.delete(key);
+  }
+  for(const candidate of candidates){
+    const key=prefix+candidate.pick,expiry=bubbleOuArmExpiry.get(key)||0;
+    if(expiry<=now){
+      bubbleOuArmExpiry.set(key,now+OU_ARM_WINDOW_MS);
+      log('BUBBLE OVER/UNDER ARMED · '+m.name+' · '+candidate.pick+' · 10 seconds · '+candidate.n+' digit sample.');
+    }
+  }
+}
+function renderBubbleStrategy(){
+  const panel=$('bubbleHeatmapPanel');
+  if(!panel)return;
+  const route=currentPageRoute(),family=route==='EO'?'EO':route==='OU'?'OU':null;
+  if(!family)return;
+  const select=$('bubbleMarketSelect'),previous=select.value;
+  const rows=[...markets.values()].sort((a,b)=>Number(Boolean(b.liveTickSeen))-Number(Boolean(a.liveTickSeen))||
+    Number(Boolean(b.connected))-Number(Boolean(a.connected))||String(a.name).localeCompare(String(b.name)));
+  select.innerHTML=rows.length?rows.map(m=>'<option value="'+esc(m.symbol)+'">'+esc(m.name+' · '+m.symbol)+'</option>').join(''):'<option value="">No markets discovered yet</option>';
+  const chosen=markets.has(previous)?previous:(rows[0]?.symbol||'');
+  select.value=chosen;
+  $('bubbleHeatmapHeading').textContent=family==='EO'?'Bubble Heatmap · Even / Odd strategy':'Bubble Heatmap · Over / Under strategy';
+  $('bubbleBarrierField').classList.toggle('hidden',family!=='OU');
+  if(!chosen||!markets.has(chosen)){
+    $('bubbleHeatmapState').textContent='WAITING FOR MARKET';
+    $('bubbleHeatmapSummary').textContent='Start Scan and wait for valid live digit data.';
+    $('bubbleHeatmapDigits').innerHTML='';$('bubbleHeatmapStats').innerHTML='';
+    $('bubbleStrategyCandidates').innerHTML='<div class="smallmuted" style="padding:10px">No live market data yet.</div>';
+    return;
+  }
+  const m=markets.get(chosen),settings=bubbleSettings(),stats=bubbleHeatmapStats(m,settings);
+  const candidates=bubbleFamilyCandidates(m,family,settings),fresh=bubbleTickIsFresh(m);
+  $('bubbleHeatmapState').textContent=!stats.ready?'BUILDING '+stats.n+'/'+settings.lookback:fresh?'LIVE · WINDOW READY':'WINDOW READY · WAITING LIVE TICK';
+  $('bubbleHeatmapSummary').textContent=m.name+' · '+stats.n+'/'+settings.lookback+' valid digits · '+stats.hot.length+' HOT leader(s) · '+stats.cold.length+' COLD leader(s) · market-local data.';
+  const max=Math.max(1,...stats.counts);
+  $('bubbleHeatmapDigits').innerHTML=Array.from({length:10},(_,digit)=>{
+    const isHot=stats.ready&&stats.hot.includes(digit),isCold=stats.ready&&stats.cold.includes(digit);
+    const cls=isHot&&isCold?'':isHot?' hot':isCold?' cold':'';
+    const label=!stats.n?'NO SAMPLE':isHot&&isCold?'TIED':isHot?'HOT':isCold?'COLD':'NORMAL';
+    const share=stats.n?stats.counts[digit]/stats.n*100:0;
+    return '<div class="bubble-digit'+cls+'"><div class="bubble-label">DIGIT '+digit+' · '+label+'</div>'+
+      '<div class="bubble-count">'+stats.counts[digit]+'</div><div class="bubble-share">'+share.toFixed(1)+'% of sample</div>'+
+      '<div class="bubble-bar"><span style="width:'+(stats.counts[digit]/max*100).toFixed(1)+'%"></span></div></div>';
+  }).join('');
+  const kpis=family==='EO'
+    ?[['EVEN RAW',stats.n?(stats.even/stats.n*100).toFixed(1)+'%':'—'],['ODD RAW',stats.n?(stats.odd/stats.n*100).toFixed(1)+'%':'—'],['HOT DIGITS',stats.hot.join(', ')||'—'],['COLD DIGITS',stats.cold.join(', ')||'—']]
+    :[['OVER '+settings.barrier,stats.n?(stats.over/stats.n*100).toFixed(1)+'%':'—'],['UNDER '+settings.barrier,stats.n?(stats.under/stats.n*100).toFixed(1)+'%':'—'],['EQUAL · LOSES',String(stats.equal)],['HOT / COLD',stats.hot.join(', ')+' / '+stats.cold.join(', ')]];
+  $('bubbleHeatmapStats').innerHTML=kpis.map(([label,value])=>'<div class="kpi"><div class="v">'+esc(value)+'</div><div class="l">'+esc(label)+'</div></div>').join('');
+  if(!stats.ready){
+    $('bubbleStrategyCandidates').innerHTML='<div class="smallmuted" style="padding:10px">Waiting for the full '+settings.lookback+'-digit window. Current observations are displayed above but are not eligible as a Bubble signal.</div>';
+    return;
+  }
+  const now=Date.now(),manual=$('executionStyle')?.value==='manual';
+  const tableRows=candidates.map(candidate=>{
+    const key=m.symbol+'|'+family+'|'+candidate.pick,armed=bubbleManualArmedKey===key;
+    const expiry=family==='OU'?(bubbleOuArmExpiry.get(m.symbol+'|'+candidate.pick)||0):Infinity;
+    const ouReady=family!=='OU'||expiry>now;
+    const canArm=candidate.eligible&&candidate.score>=75&&fresh&&ouReady&&!tradeBusy;
+    const canTrade=armed&&canArm&&manual&&tradeArmed;
+    const state=!candidate.eligible?'BUBBLE GATE BLOCKED':candidate.score<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouReady?'WAITING FOR 10s BUBBLE ARM':armed?(manual&&tradeArmed?'ARMED · MANUAL READY':'SELECT MANUAL + ARM ACCOUNT'):'STRONG · READY TO ARM';
+    const armButton=armed
+      ?'<button type="button" class="btn" data-bubble-disarm="1">DISARM</button>'
+      :'<button type="button" class="btn" data-bubble-arm="1" data-pick="'+esc(candidate.pick)+'" '+(canArm?'':'disabled')+'>ARM</button>';
+    return '<tr><td><b>'+esc(candidate.pick)+'</b></td><td>'+(candidate.rawProbability*100).toFixed(1)+'%</td><td>'+(candidate.adjustedProbability*100).toFixed(1)+'%</td><td>'+(candidate.baselineProbability*100).toFixed(1)+'%</td><td>'+(candidate.rawEdge*100).toFixed(2)+' pp</td><td>'+candidate.n+'/'+settings.lookback+'</td><td><b>'+candidate.score+'/100</b></td><td class="'+(candidate.eligible?'green':'yellow')+'">'+esc(state)+'</td><td>'+armButton+' <button type="button" class="btn trade" data-bubble-trade="1" data-pick="'+esc(candidate.pick)+'" '+(canTrade?'':'disabled')+'>TRADE</button></td></tr>';
+  }).join('');
+  $('bubbleStrategyCandidates').innerHTML='<table><thead><tr><th>Bubble pick</th><th>Raw</th><th>Adjusted</th><th>Baseline</th><th>Edge</th><th>Sample</th><th>Score</th><th>State</th><th>Manual actions</th></tr></thead><tbody>'+tableRows+'</tbody></table>';
+  $('bubbleStrategyCandidates').querySelectorAll('[data-bubble-arm]').forEach(button=>button.addEventListener('click',()=>armBubbleCandidate(m.symbol,family,button.dataset.pick)));
+  $('bubbleStrategyCandidates').querySelectorAll('[data-bubble-disarm]').forEach(button=>button.addEventListener('click',()=>disarmBubbleCandidate()));
+  $('bubbleStrategyCandidates').querySelectorAll('[data-bubble-trade]').forEach(button=>button.addEventListener('click',()=>tradeBubbleCandidate(m.symbol,family,button.dataset.pick)));
+}
+function armBubbleCandidate(symbol,family,pick){
+  if(currentPageRoute()!==family){showTradeError('Open the matching Even/Odd or Over/Under page before arming this Bubble candidate.');return;}
+  const market=markets.get(symbol),candidate=market?bubbleCandidateForMarket(market,family,pick):null;
+  if(!candidate?.eligible||candidate.score<75){showTradeError('Bubble candidate no longer passes its full-window edge gate and 75-point trade floor.');return;}
+  if(!bubbleTickIsFresh(market)){showTradeError('Bubble candidate is not based on a fresh live market tick.');return;}
+  if(family==='OU'&&(bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now()){showTradeError('Wait for the Bubble Over/Under 10-second arm on a new qualifying tick.');return;}
+  bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
+  $('bubbleHeatmapSummary').textContent='MANUAL REVIEW SELECTED · '+market.name+' · '+pick+'. This does not arm the Deriv account or place an order.';
+  renderBubbleStrategy();
+}
+function disarmBubbleCandidate(){bubbleManualArmedKey='';renderBubbleStrategy();}
+async function tradeBubbleCandidate(symbol,family,pick){
+  const key=symbol+'|'+family+'|'+pick;
+  try{
+    if(bubbleManualArmedKey!==key)throw new Error('Arm this Bubble candidate manually in the Bubble table first.');
+    if(currentPageRoute()!==family)throw new Error('Open the matching family page before trading this Bubble candidate.');
+    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in Bots before using the Bubble trade button.');
+    if(!tradeArmed)throw new Error('Deriv account execution is disarmed. Arm MANUAL execution in Bots first.');
+    if(tradeBusy)throw new Error('An order request is already in progress.');
+    const market=markets.get(symbol),candidate=market?bubbleCandidateForMarket(market,family,pick):null;
+    if(!candidate?.eligible||candidate.score<75)throw new Error('Bubble candidate changed or no longer passes the 75-point trade floor.');
+    if(!bubbleTickIsFresh(market))throw new Error('The Bubble market tick is stale. Wait for a fresh live tick.');
+    if(family==='OU'&&(bubbleOuArmExpiry.get(symbol+'|'+pick)||0)<=Date.now())throw new Error('Bubble Over/Under 10-second arm expired. Wait for a new qualifying tick.');
+    const tickIndex=market.prices.length-1,epoch=market.raw?.at(-1)?.t??null;
+    const signal={...candidate,symbol:market.symbol,market:market.name,eligible:true,tickIndex,_signalTickIndex:tickIndex,_signalTickEpoch:epoch};
+    $('tradeError')?.classList.add('hidden');
+    setTradeStatus('Bubble candidate rechecked. Opening the existing MANUAL Deriv proposal and confirmation flow…');
+    await executeSignal(signal,'manual');
+    bubbleManualArmedKey='';
+    log('Bubble manual trade flow completed: '+market.name+' · '+pick+'.');
+  }catch(error){
+    showTradeError(error.message||String(error));
+    setTradeStatus('Bubble trade not completed: '+(error.message||String(error)));
+    log('Bubble trade blocked or failed: '+(error.message||String(error)));
+  }
+  renderBubbleStrategy();
+}
+
 function signalForFamily(m,family){
   const a=m.prices, ds=m.digits.filter(Number.isInteger);
   if(a.length<MIN_TICKS||ds.length<MIN_TICKS)return {pick:'NO EDGE',family,score:0,quality:'BUILDING',horizon:0,reasons:['Collecting sufficient tick history.'],eligible:false};
@@ -896,6 +1166,9 @@ function signalForFamily(m,family){
   cand.push({pick:'EVEN',family:'EO',score:evenScore,horizon:1,edge:pEvenAdj-.5,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit even share ${(pEvenAdj*100).toFixed(1)}%`],eligible:evenScore>=62&&n>=15&&pEvenAdj>=.56,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','EVEN score formula':'clamp(50 + (adjusted EVEN probability − 50%) × 150, 35, 85)','Final EVEN score':evenScore,'Qualification':'score ≥62: '+(evenScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; EVEN probability ≥56%: '+(pEvenAdj>=.56?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(evenScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   cand.push({pick:'ODD',family:'EO',score:oddScore,horizon:1,edge:.5-pEvenAdj,n,transition:tr[0]?.[0]||'—',reasons:[`Current digit ${current}`,`${n} observed transitions from digit ${current}`,`Estimated next-digit odd share ${((1-pEvenAdj)*100).toFixed(1)}%`],eligible:oddScore>=62&&n>=15&&pEvenAdj<=.44,calculation:{...pipboxIndicatorRows(indicators),'Current digit':current,'Observed transitions from current digit':n,'Raw next-digit EVEN probability':(pEven*100).toFixed(2)+'%','Reliability factor':String(n)+' / ('+String(n)+' + 8) = '+relParity.toFixed(4),'Adjusted ODD probability':((1-pEvenAdj)*100).toFixed(2)+'%','Adjusted EVEN probability':(pEvenAdj*100).toFixed(2)+'%','ODD score formula':'clamp(50 + (adjusted ODD probability − 50%) × 150, 35, 85)','Final ODD score':oddScore,'Qualification':'score ≥62: '+(oddScore>=62?'PASS':'FAIL')+'; sample ≥15: '+(n>=15?'PASS':'FAIL')+'; ODD probability ≥56%: '+(pEvenAdj<=.44?'PASS':'FAIL'),'AUTO check':'score ≥75: '+(oddScore>=75?'PASS':'FAIL')+'; fresh tick and risk guards also required'}});
   cand.push(...overUnderCandidates(m,indicators));
+  // Bubble Heatmap contributes separate market-local EO/OU strategy candidates.
+  // It never changes the native transition/cascade formulas or the Matches mesh.
+  cand.push(...bubbleFamilyCandidates(m,'EO'),...bubbleFamilyCandidates(m,'OU'));
   // MATCHES prediction comes directly from the shared Digit Transition Mesh.
   // It aggregates the same current-digit row across all five chronological windows
   // and requires the winning destination to agree in at least three windows.
@@ -1110,18 +1383,18 @@ const FAMILY_STRATEGY_DETAILS={
     picks:'RISE or FALL · 5-tick evaluation horizon.'
   },
   EO:{
-    title:'Even/Odd · Conditional digit-transition probability',
-    input:'For each market, use its current final digit as the transition row and count the next digit observed after it. Sum probabilities for destinations 0,2,4,6,8 versus 1,3,5,7,9.',
-    formula:'n = observed transitions from current digit. Reliability = n ÷ (n + 8). Adjusted EVEN = 0.5 + (raw EVEN probability − 0.5) × reliability. EVEN/ODD scores are calculated from the adjusted share relative to 50%.',
-    gates:'EVEN: score ≥62, n ≥15 and adjusted EVEN probability ≥56%. ODD: score ≥62, n ≥15 and adjusted EVEN probability ≤44%. AUTO also needs score ≥75 and live risk checks.',
-    picks:'EVEN or ODD · 1-tick expiry.'
+    title:'Even/Odd · Transition probability + Bubble Heatmap',
+    input:'Native strategy: current-digit transition row. Bubble strategy: market-local rolling 50/100/200/300 digit frequencies, HOT/COLD digit distribution and parity share.',
+    formula:'Native: conditional next-digit parity probability, shrunk toward 50% using n/(n+8). Bubble: rolling EVEN/ODD share compared with the 50% baseline, then shrunk toward baseline using n/(n+20). Both candidates remain independently scored.',
+    gates:'Native gates remain score ≥62, n ≥15 and adjusted EVEN ≥56% / ≤44%. Bubble gates require the complete selected lookback, positive raw edge meeting the configured minimum and score ≥62. AUTO/manual execution still needs score ≥75, fresh ticks and risk checks.',
+    picks:'EVEN / ODD and BUBBLE EVEN / BUBBLE ODD · 1-tick expiry.'
   },
   OU:{
-    title:'Over/Under · 300-digit frequency + exact cascade',
-    input:'Count digits 0–9 over the latest 300 valid digits of each market. Identify every tied MOST and LEAST frequency leader, then inspect the exact latest three digits without skipping any tick.',
-    formula:'UNDER 6 side = digits 0–5 and requires a descending consecutive triple (5→4→3, 4→3→2, 3→2→1 or 2→1→0). OVER 4 side = digits 5–9 and requires an ascending consecutive triple (5→6→7, 6→7→8 or 7→8→9).',
-    gates:'Both at least one MOST leader and at least one LEAST leader must be on the candidate winning side. The exact triple must pass. A valid setup arms for 10 seconds and is rechecked on every new tick. AUTO still requires score ≥75 and risk checks.',
-    picks:'UNDER 6 or OVER 4 · 1-tick expiry.'
+    title:'Over/Under · Native frequency cascade + Bubble Heatmap',
+    input:'Native strategy: latest 300 digits, tied MOST/LEAST leaders and exact three-digit ascending/descending cascade. Bubble strategy: configurable barrier, rolling digit frequencies, HOT/COLD digits and counts above/below/equal to the barrier.',
+    formula:'Native UNDER 6 / OVER 4 keeps its existing exact cascade and frequency gates. Bubble OVER b measures digits >b; Bubble UNDER b measures digits <b; digit =b is counted separately because it loses. Probabilities are compared with each contract’s theoretical uniform-digit baseline and shrunk toward that baseline using n/(n+20).',
+    gates:'Native 10-second arm and every-tick cascade recheck remain unchanged. Bubble requires a complete selected lookback, positive raw edge meeting the configured minimum, score ≥62 and its own 10-second live-tick arm. AUTO/manual execution still requires score ≥75, fresh tick and account/risk guards.',
+    picks:'Native UNDER 6 / OVER 4 plus BUBBLE UNDER b / BUBBLE OVER b · 1-tick expiry.'
   },
   MT:{
     title:'Matches · Price-zone touch + five-window digit mesh',
@@ -1199,8 +1472,17 @@ async function tradeFamilyCandidate(symbol,family,pick){
     const m=live.m,tick=m.raw?.at(-1)?.t,tickEpoch=Number(tick),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
     if(!m.connected||!m.liveTickSeen||ageMs < -2000||ageMs>8000)throw new Error('The market tick is not fresh. Wait for a new live tick before trading.');
     if(family==='OU'){
-      const expiry=ouArmExpiry.get(symbol+'|'+pick)||0;
-      if(expiry<=Date.now())throw new Error('The Over/Under 10-second arm is not active. Wait for its exact three-tick cascade to arm again.');
+      if(live.s.strategy==='BUBBLE'){
+        const expiry=bubbleOuArmExpiry.get(symbol+'|'+pick)||0;
+        const bubble=bubbleCandidateForMarket(live.m,'OU',pick);
+        if(expiry<=Date.now()||!bubble?.eligible)throw new Error('Bubble Over/Under 10-second arm is not active or its rolling-frequency edge changed.');
+      }else{
+        const expiry=ouArmExpiry.get(symbol+'|'+pick)||0;
+        if(expiry<=Date.now())throw new Error('The Over/Under 10-second arm is not active. Wait for its exact three-tick cascade to arm again.');
+      }
+    }
+    if(live.s.strategy==='BUBBLE'&&bubbleManualArmedKey!==symbol+'|'+family+'|'+pick){
+      throw new Error('Arm this Bubble candidate in the Bubble Heatmap panel before using the family trade table.');
     }
     const tickIndex=m.prices.length-1;
     const signal={...live.s,symbol:m.symbol,market:m.name,family,pick,eligible:true,
@@ -1231,16 +1513,17 @@ function renderFamilyTradeTable(){
     host.innerHTML='<div class="smallmuted" style="padding:12px">No live candidates for '+esc(familyName(family))+' yet. The family engine will populate this table when enough market data arrives; no signal is forced.</div>';
     return;
   }
-  host.innerHTML='<table><thead><tr><th>Market</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Action</th></tr></thead><tbody>'+
+  host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Action</th></tr></thead><tbody>'+
     rows.map(({m,s})=>{
       const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
       const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
-      const ouArmed=family!=='OU'||(ouArmExpiry.get(m.symbol+'|'+s.pick)||0)>now;
+      const bubble=s.strategy==='BUBBLE',ouArmed=family!=='OU'||(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0))>now;
+      const bubbleManualReady=!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick;
       const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
-      const ready=Boolean(scorePass&&fresh&&ouArmed&&accountReady&&manual&&!tradeBusy);
-      const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s OU ARM':!tradeArmed?'ARM ACCOUNT IN BOTS':!manual?'SELECT MANUAL IN BOTS':tradeBusy?'ORDER IN PROGRESS':'READY · MANUAL TRADE';
+      const ready=Boolean(scorePass&&fresh&&ouArmed&&bubbleManualReady&&accountReady&&manual&&!tradeBusy);
+      const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s '+(bubble?'BUBBLE':'OU')+' ARM':!bubbleManualReady?'ARM IN BUBBLE PANEL':!tradeArmed?'ARM ACCOUNT IN BOTS':!manual?'SELECT MANUAL IN BOTS':tradeBusy?'ORDER IN PROGRESS':'READY · MANUAL TRADE';
       const price=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
-      return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE</button></td></tr>';
+      return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE</button></td></tr>';
     }).join('')+'</tbody></table>';
   host.querySelectorAll('[data-family-trade]').forEach(button=>button.addEventListener('click',()=>tradeFamilyCandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick)));
 }
@@ -1336,7 +1619,7 @@ function quantAgentLiveTradeCandidate(group){
   const native=bestOverUnderSetup(market);
   if(!native?.eligible||native.pick!==pick||Number(native.score)<75)return null;
   const ranked=rankedFamilySignals({eligibleOnly:true,minScore:75});
-  const row=ranked.find(x=>x.m.symbol===group.symbol&&x.s.family==='OU'&&x.s.pick===pick);
+  const row=ranked.find(x=>x.m.symbol===group.symbol&&x.s.family==='OU'&&x.s.pick===pick&&x.s.strategy!=='BUBBLE');
   if(!row)return null;
   return {market,signal:row.s,tickIndex:market.prices.length-1,expiry};
 }
@@ -1537,6 +1820,7 @@ function renderAll(){
   if(marketPages.includes(route))renderMesh();
   renderFamilyCalculations();
   if(route==='MT')renderMatchesZone();
+  if(route==='EO'||route==='OU')renderBubbleStrategy();
   if(route==='touch')renderTouchPage();
   if(route==='threads')renderThreadsPage();
   if(route==='ai')renderAIPage();
@@ -1555,6 +1839,15 @@ function maybeSchedulePaper(m,s){
   const top=rankedFamilySignals({eligibleOnly:true,minScore:75}).filter(x=>x.m.symbol===m.symbol)[0];
   if(!top)return;
   s=top.s;
+  if(s.family==='OU'){
+    if(s.strategy==='BUBBLE'){
+      const expiry=bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0;
+      if(expiry<=Date.now()||!bubbleCandidateForMarket(m,'OU',s.pick)?.eligible)return;
+    }else{
+      const expiry=ouArmExpiry.get(m.symbol+'|'+s.pick)||0;
+      if(expiry<=Date.now()||!bestOverUnderSetup(m).eligible)return;
+    }
+  }
   const entryIndex=m.prices.length-1,key=`${m.symbol}|${s.family}`;
   const nextAllowed=signalLocks.get(key)||-1;if(entryIndex<nextAllowed)return;
   // Over/Under is evaluated on every new three-tick sequence; other families retain their cooldown.
@@ -1630,10 +1923,11 @@ function updateLivePaperFromContract(c){
 function resolvesPosition(pos,m){
   const i=pos.targetIndex,exit=m.prices[i],digit=m.digits[i];if(!Number.isFinite(exit)||!Number.isInteger(digit))return null;
   let win=false;
-  if(pos.family==='RF')win=pos.pick==='RISE'?exit>pos.entryPrice:exit<pos.entryPrice;
-  else if(pos.family==='EO')win=(digit%2===0)===(pos.pick==='EVEN');
+  const normalizedPick=String(pos.pick||'').toUpperCase().replace(/^BUBBLE\s+/,'');
+  if(pos.family==='RF')win=normalizedPick==='RISE'?exit>pos.entryPrice:exit<pos.entryPrice;
+  else if(pos.family==='EO')win=(digit%2===0)===(normalizedPick==='EVEN');
   else if(pos.family==='MT')win=digit===pos.barrier;
-  else if(pos.family==='OU')win=pos.pick.startsWith('OVER')?digit>pos.barrier:digit<pos.barrier;
+  else if(pos.family==='OU')win=normalizedPick.startsWith('OVER')?digit>pos.barrier:digit<pos.barrier;
   return {time:new Date().toLocaleTimeString(),market:pos.market,symbol:pos.symbol,family:pos.family,pick:pos.pick,score:pos.score,entryPriceText:pos.entryPriceText,exitPriceText:m.quoteTexts[i]||String(exit),result:win?'WIN':'LOSS',horizon:pos.horizon,matchedAuto:Boolean(pos.matchedAuto)};
 }
 function resolvePending(m){
@@ -1795,6 +2089,7 @@ function onTick(d){
   while(m.prices.length>MAX_TICK_BUFFER){m.prices.shift();m.quoteTexts.shift();m.digits.shift();m.raw.shift();for(const p of pending)if(p.symbol===symbol){p.entryIndex--;p.targetIndex--;}}
   m.connected=true;m.error=false;meshRevision++;
   updateOverUnderArm(m);
+  updateBubbleOverUnderArm(m);
   // Queue/submit AUTO first, before paper bookkeeping and table rendering.
   // This makes the live entry path the highest-priority work on every new tick.
   if(running)maybeAutoExecute(symbol);
@@ -2114,7 +2409,7 @@ async function refreshBalancesFast(){
   return account;
 }
 function contractFromSignal(signal){
-  const pick=String(signal.pick||'').toUpperCase();let contract_type='',barrier;
+  const pick=String(signal.pick||'').toUpperCase().replace(/^BUBBLE\s+/,'');let contract_type='',barrier;
   if(signal.family==='RF')contract_type=pick==='RISE'?'CALL':pick==='FALL'?'PUT':'';
   else if(signal.family==='EO')contract_type=pick==='EVEN'?'DIGITEVEN':pick==='ODD'?'DIGITODD':'';
   else if(signal.family==='OU'){contract_type=pick.startsWith('OVER')?'DIGITOVER':pick.startsWith('UNDER')?'DIGITUNDER':'';barrier=pick.match(/\b(\d)\b/)?.[1];}
@@ -2155,11 +2450,20 @@ async function executeSignal(signal,source='manual'){
   if(!account)throw new Error('Select an authorized account first.');
   if(mode==='real'&&$('realPhrase').value.trim()!=='TRADE REAL')throw new Error('REAL mode is locked. Type exactly TRADE REAL, then arm execution again.');
   if(signal.family==='OU'){
-    const liveMarket=markets.get(signal.symbol),expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
+    const liveMarket=markets.get(signal.symbol);
     const expectedTick=Number.isInteger(signal._signalTickIndex)?signal._signalTickIndex:(Number.isInteger(signal.tickIndex)?signal.tickIndex:null);
-    const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
-    if(!expiry||Date.now()>=expiry||!liveMarket?.connected||expectedTick!==liveMarket.prices.length-1||!liveOU?.eligible||liveOU.pick!==signal.pick){
-      throw new Error('Over/Under signal is not armed or its latest three-tick cascade/frequency check is no longer current. Wait for a fresh setup.');
+    if(signal.strategy==='BUBBLE'){
+      const expiry=bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+      const liveBubble=liveMarket?bubbleCandidateForMarket(liveMarket,'OU',signal.pick):null;
+      if(!expiry||Date.now()>=expiry||!liveMarket?.connected||expectedTick!==liveMarket.prices.length-1||!liveBubble?.eligible){
+        throw new Error('Bubble Over/Under signal is not armed or its current barrier-frequency edge has changed. Wait for a fresh Bubble setup.');
+      }
+    }else{
+      const expiry=ouArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+      const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
+      if(!expiry||Date.now()>=expiry||!liveMarket?.connected||expectedTick!==liveMarket.prices.length-1||!liveOU?.eligible||liveOU.pick!==signal.pick){
+        throw new Error('Over/Under signal is not armed or its latest three-tick cascade/frequency check is no longer current. Wait for a fresh setup.');
+      }
     }
   }
   tradeBusy=true;updateTradeMetrics();clearTradeError();
@@ -2180,10 +2484,18 @@ async function executeSignal(signal,source='manual'){
     if(source==='auto'){
       const queuedTick=Number(signal._signalTickIndex),liveMarket=markets.get(signal.symbol);
       if(signal.family==='OU'){
-        const expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
-        const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
-        if(!expiry||Date.now()>=expiry||!liveOU?.eligible||liveOU.pick!==signal.pick){
-          throw new Error('Over/Under arm expired or its latest three-tick cascade/frequency check no longer passes. No BUY sent.');
+        if(signal.strategy==='BUBBLE'){
+          const expiry=bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+          const liveBubble=liveMarket?bubbleCandidateForMarket(liveMarket,'OU',signal.pick):null;
+          if(!expiry||Date.now()>=expiry||!liveBubble?.eligible){
+            throw new Error('Bubble Over/Under arm expired or its barrier-frequency edge no longer passes. No BUY sent.');
+          }
+        }else{
+          const expiry=ouArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+          const liveOU=liveMarket?bestOverUnderSetup(liveMarket):null;
+          if(!expiry||Date.now()>=expiry||!liveOU?.eligible||liveOU.pick!==signal.pick){
+            throw new Error('Over/Under arm expired or its latest three-tick cascade/frequency check no longer passes. No BUY sent.');
+          }
         }
       }
       const liveEpoch=liveMarket?.raw.at(-1)?.t??null;
@@ -2192,7 +2504,7 @@ async function executeSignal(signal,source='manual'){
         throw new Error('AUTO signal is stale: the market tick changed while it was queued. No order sent; waiting for a fresh signal.');
       }
       const liveTop=rankedFamilySignals({eligibleOnly:true,minScore:75}).filter(x=>x.m.symbol===signal.symbol)[0];
-      if(!liveTop||liveTop.m.symbol!==signal.symbol||liveTop.s.family!==signal.family||liveTop.s.pick!==signal.pick){
+      if(!liveTop||liveTop.m.symbol!==signal.symbol||liveTop.s.family!==signal.family||liveTop.s.pick!==signal.pick||(liveTop.s.strategy||'')!==(signal.strategy||'')){
         throw new Error('AUTO signal is stale; it no longer matches the top qualified setup. No order sent.');
       }
       signal={...liveTop.s,symbol:liveTop.m.symbol,market:liveTop.m.name,_signalTickIndex:queuedTick,_signalTickEpoch:signal._signalTickEpoch,_autoKey:signal._autoKey};
@@ -2366,9 +2678,15 @@ function maybeAutoExecute(tickedSymbol){
   const isOU=signal.family==='OU';
   const tickIndex=m.prices.length-1,key=`${signal.symbol}|${signal.family}`;
   if(isOU){
-    const expiry=ouArmExpiry.get(`${signal.symbol}|${signal.pick}`)||0;
-    const liveOU=bestOverUnderSetup(m);
-    if(!expiry||Date.now()>=expiry||!liveOU.eligible||liveOU.pick!==signal.pick)return;
+    if(signal.strategy==='BUBBLE'){
+      const expiry=bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+      const liveBubble=bubbleCandidateForMarket(m,'OU',signal.pick);
+      if(!expiry||Date.now()>=expiry||!liveBubble?.eligible)return;
+    }else{
+      const expiry=ouArmExpiry.get(signal.symbol+'|'+signal.pick)||0;
+      const liveOU=bestOverUnderSetup(m);
+      if(!expiry||Date.now()>=expiry||!liveOU.eligible||liveOU.pick!==signal.pick)return;
+    }
     if(tickIndex<=(ouLastQueuedTick.get(key)??-1)||autoQueuedKeys.has(key))return;
   }else{
     if(lastAutoOrderAt&&Date.now()-lastAutoOrderAt<AUTO_MIN_GAP_MS)return;
@@ -2550,6 +2868,18 @@ $('quantAgentEnableToggle')?.addEventListener('change',()=>{
 });
 restoreTradeRiskSettings();
 restoreScannerSettings();
+restoreBubbleSettings();
+$('bubbleMarketSelect')?.addEventListener('change',()=>{bubbleManualArmedKey='';renderBubbleStrategy();});
+for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
+  $(id)?.addEventListener('change',()=>{
+    persistBubbleSettings();
+    bubbleManualArmedKey='';
+    bubbleOuArmExpiry.clear();
+    rankedSignalsRevision=-1;
+    renderAll();
+    log('Bubble strategy settings applied; old Bubble O/U arms cleared and awaiting fresh qualification.');
+  });
+}
 $('pipTradeType')?.addEventListener('change',()=>{const family=$('pipTradeType').value;$('familyFilter').value=family;location.hash=family==='ALL'?'scanner':family;renderAll();});
 $('pipLotSize')?.addEventListener('change',()=>{const value=Number($('pipLotSize').value);if(Number.isFinite(value)&&value>=.35){$('tradeStake').value=value.toFixed(2);persistTradeRiskSettings();syncRiskControls();}});
 $('tradeStake')?.addEventListener('change',()=>{if($('pipLotSize'))$('pipLotSize').value=$('tradeStake').value;});
