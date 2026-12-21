@@ -945,7 +945,7 @@ function bubbleTickIsFresh(m){
 }
 function updateBubbleOverUnderArm(m){
   if(!m?.symbol)return;
-  const prefix=m.symbol+'|BUBBLE ';
+  const prefix=m.symbol+'|';
   const scope=$('familyFilter')?.value||'ALL';
   if(scope!=='ALL'&&scope!=='OU'){
     for(const key of [...bubbleOuArmExpiry.keys()])if(key.startsWith(prefix))bubbleOuArmExpiry.delete(key);
@@ -1454,6 +1454,7 @@ function renderFamilyCalculations(){
 async function tradeFamilyCandidate(symbol,family,pick,strategy='NATIVE'){
   const exactStrategy=String(strategy||'NATIVE');
   try{
+    if(exactStrategy!=='NATIVE')throw new Error('Bubble Even/Odd and Bubble Over/Under trades are placed from the AI page.');
     const route=currentPageRoute(),routeFamily=PAGE_INFO[route]?.filter;
     if(route!==family||routeFamily!==family)throw new Error('Open this family page to trade its candidates.');
     syncFamilyDeskToGlobals(family);
@@ -1461,21 +1462,14 @@ async function tradeFamilyCandidate(symbol,family,pick,strategy='NATIVE'){
     if(familyManualArmedKey!==candidateKey)throw new Error('ARM this exact strategy row before using TRADE NOW.');
     if(!tradeArmed)throw new Error('Execution is disarmed. ARM the selected Deriv account in this family Trade Desk first.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
-    const live=liveFamilyStrategyCandidate(symbol,family,pick,exactStrategy);
+    const live=liveFamilyStrategyCandidate(symbol,family,pick,'NATIVE');
     if(!live?.s?.eligible||Number(live.s.score)<75)throw new Error('This exact strategy candidate changed or no longer passes its family gate and 75-point trade floor.');
     const m=live.m,tick=m.raw?.at(-1)?.t,tickEpoch=Number(tick),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
     if(!m.connected||!m.liveTickSeen||ageMs < -2000||ageMs>8000)throw new Error('The market tick is not fresh. Wait for a new live tick before trading.');
     if(family==='OU'){
-      if(exactStrategy==='BUBBLE'){
-        const expiry=bubbleOuArmExpiry.get(symbol+'|'+pick)||0;
-        if(expiry<=Date.now()||!bubbleCandidateForMarket(m,'OU',pick)?.eligible)throw new Error('Bubble Over/Under 10-second arm is not active or its rolling-frequency edge changed.');
-      }else{
-        const expiry=ouArmExpiry.get(symbol+'|'+pick)||0,native=bestOverUnderSetup(m);
-        if(expiry<=Date.now()||!native?.eligible||native.pick!==pick)throw new Error('The exact native Over/Under 10-second cascade arm is not active. Wait for its next valid three-tick sequence.');
-      }
+      const expiry=ouArmExpiry.get(symbol+'|'+pick)||0,native=bestOverUnderSetup(m);
+      if(expiry<=Date.now()||!native?.eligible||native.pick!==pick)throw new Error('The exact native Over/Under 10-second cascade arm is not active. Wait for its next valid three-tick sequence.');
     }
-    if(exactStrategy==='BUBBLE'&&bubbleManualArmedKey!==symbol+'|'+family+'|'+pick)
-      throw new Error('ARM this exact Bubble row before TRADE NOW.');
     const tickIndex=m.prices.length-1;
     const signal={...live.s,symbol:m.symbol,market:m.name,family,pick,strategy:exactStrategy,eligible:true,
       tickIndex,_signalTickIndex:tickIndex,_signalTickEpoch:tick??null};
@@ -1485,7 +1479,8 @@ async function tradeFamilyCandidate(symbol,family,pick,strategy='NATIVE'){
     }
     clearFamilyDeskError(family);$('tradeError')?.classList.add('hidden');
     setTradeStatus('Exact family strategy rechecked. Requesting its Deriv proposal and final order confirmation…');
-    await executeSignal(signal,'manual');
+    const accepted=await executeSignal(signal,'manual');
+    if(accepted!==true){setTradeStatus('Order cancelled before BUY. Candidate remains armed for a fresh review.');return false;}
     familyManualArmedKey='';
     if(exactStrategy==='BUBBLE')bubbleManualArmedKey='';
     renderFamilyTradeDesks();
@@ -1757,25 +1752,20 @@ async function armFamilyAutoFromDesk(family){
 function armFamilyCandidate(symbol,family,pick,strategy='NATIVE'){
  try{
   const exactStrategy=String(strategy||'NATIVE');
+  if(exactStrategy!=='NATIVE')throw new Error('Bubble Even/Odd and Bubble Over/Under are armed only from the AI page.');
   if(currentPageRoute()!==family)throw new Error('Open the matching family page before arming its candidate.');
-  const live=liveFamilyStrategyCandidate(symbol,family,pick,exactStrategy);
-  if(!live?.s?.eligible||Number(live.s.score)<75)throw new Error('This exact strategy candidate must pass its family gates and the 75-point trade floor before ARM.');
+  const live=liveFamilyStrategyCandidate(symbol,family,pick,'NATIVE');
+  if(!live?.s?.eligible||Number(live.s.score)<75)throw new Error('This native family candidate must pass its own gates and the 75-point trade floor before ARM.');
   const m=live.m,tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?Date.now()-tickEpoch*1000:Infinity;
-  if(!m.connected||!m.liveTickSeen||ageMs < -2000||ageMs>8000)throw new Error('Wait for a fresh live tick before arming this strategy row.');
+  if(!m.connected||!m.liveTickSeen||ageMs < -2000||ageMs>8000)throw new Error('Wait for a fresh live tick before arming this native strategy row.');
   if(family==='OU'){
-   if(exactStrategy==='BUBBLE'){
-    const expiry=bubbleOuArmExpiry.get(symbol+'|'+pick)||0;
-    if(expiry<=Date.now()||!bubbleCandidateForMarket(m,'OU',pick)?.eligible)throw new Error('The Bubble Over/Under 10-second arm is not active; wait for its exact qualification.');
-   }else{
     const expiry=ouArmExpiry.get(symbol+'|'+pick)||0,native=bestOverUnderSetup(m);
     if(expiry<=Date.now()||!native?.eligible||native.pick!==pick)throw new Error('The native Over/Under 10-second cascade arm is not active; wait for its exact three-tick sequence.');
-   }
   }
-  if(exactStrategy==='BUBBLE')bubbleManualArmedKey=symbol+'|'+family+'|'+pick;
-  else bubbleManualArmedKey='';
-  familyManualArmedKey=familyStrategyCandidateKey(symbol,family,pick,exactStrategy);
+  bubbleManualArmedKey='';
+  familyManualArmedKey=familyStrategyCandidateKey(symbol,family,pick,'NATIVE');
   clearFamilyDeskError(family);
-  log('STRATEGY CANDIDATE ARMED · '+familyName(family)+' · '+familyStrategyLabel(family,exactStrategy)+' · '+symbol+' · '+pick+'.');
+  log('NATIVE FAMILY CANDIDATE ARMED · '+familyName(family)+' · '+symbol+' · '+pick+'.');
   renderFamilyTradeDesks();
  }catch(error){showFamilyDeskError(family,error.message||String(error));}
 }
@@ -1794,17 +1784,17 @@ function renderFamilyTradeDesk(family){
  if(!rows.length){host.innerHTML='<div class="smallmuted" style="padding:12px">No live '+esc(familyName(family))+' strategy candidates yet. Keep Start Scan running while each strategy builds enough market history; no signal is forced.</div>';return;}
  host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Strategy gate</th><th>Latest price</th><th>Live state</th><th>Strategy actions</th></tr></thead><tbody>'+
  rows.map(({m,s})=>{
-  const strategy=String(s.strategy||'NATIVE'),bubble=strategy==='BUBBLE';
+  const strategy='NATIVE';
   const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
   const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
-  const ouExpiry=family==='OU'?(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0)):Infinity;
+  const ouExpiry=family==='OU'?(ouArmExpiry.get(m.symbol+'|'+s.pick)||0):Infinity;
   const strategyArmReady=family!=='OU'||ouExpiry>now;
   const key=familyStrategyCandidateKey(m.symbol,family,s.pick,strategy);
   const selected=familyManualArmedKey===key&&(!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick);
   const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
   const armReady=Boolean(scorePass&&fresh&&strategyArmReady&&!tradeBusy);
   const ready=Boolean(armReady&&selected&&accountReady&&!tradeBusy);
-  const state=!s.eligible?'STRATEGY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!strategyArmReady?'WAITING FOR 10s '+(bubble?'BUBBLE':'NATIVE OU')+' ARM':!accountReady?'ARM THIS FAMILY ACCOUNT':!selected?'ARM THIS STRATEGY ROW':tradeBusy?'ORDER IN PROGRESS':autoActive?'FAMILY AUTO ACTIVE · THIS STRATEGY IS TRADE-READY':'READY · TRADE NOW';
+  const state=!s.eligible?'NATIVE FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!strategyArmReady?'WAITING FOR 10s NATIVE OU ARM':!accountReady?'ARM THIS FAMILY ACCOUNT':!selected?'ARM THIS NATIVE STRATEGY ROW':tradeBusy?'ORDER IN PROGRESS':autoActive?'FAMILY AUTO ACTIVE · NATIVE STRATEGY IS TRADE-READY':'READY · TRADE NOW';
   const price=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
   return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td>'+
     '<td>'+esc(s.strategyName||familyStrategyLabel(family,strategy))+'</td><td><b>'+esc(s.pick)+'</b></td>'+
@@ -1980,7 +1970,8 @@ async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
       tickIndex:live.tickIndex,_signalTickIndex:live.tickIndex,_signalTickEpoch:live.tickEpoch,aiTrade:true};
     clearAIExecutionError();
     $('aiExecutionStatus').textContent='AI candidate rechecked. Opening the Deriv proposal and final order confirmation in this AI page…';
-    await executeSignal(signal,'manual');
+    const accepted=await executeSignal(signal,'manual');
+    if(accepted!==true){$('aiExecutionStatus').textContent='Order cancelled before BUY. The candidate remains armed for review.';return false;}
     aiManualArmedKey='';
     if(exactStrategy==='BUBBLE')bubbleManualArmedKey='';
     $('aiExecutionStatus').textContent='Deriv accepted the AI manual order. It is tracked in AI trade history until settlement.';
@@ -3099,7 +3090,7 @@ async function executeSignal(signal,source='manual'){
       if(tradeOrdersCount>=maxOrders){
         disarmTrading(`Session order cap reached (${maxOrders}); AUTO stopped after ${tradeOrdersCount} accepted order(s).`);
       }
-      return;
+      return true;
     }
 
     setTradeStatus(`Requesting a price for ${signal.pick} on ${signal.market} (${mode.toUpperCase()})…`);
@@ -3111,7 +3102,7 @@ async function executeSignal(signal,source='manual'){
     if(askPrice>risk.cap+1e-8)throw new Error(`Proposal cost ${askPrice} is above your max stake/order cap ${risk.cap}. No buy request was sent.`);
     if(source==='manual'){
       const wording=`Place ${mode.toUpperCase()} order?\n\n${signal.pick}\nMarket: ${signal.market} (${signal.symbol})\nContract: ${mapped.contract_type}${mapped.barrier!==undefined?' · barrier '+mapped.barrier:''}\nDuration: ${Math.max(1,Math.round(Number(signal.horizon)||1))} tick(s)\nStake: ${askPrice} ${account.currency||'USD'}\nScore: ${signal.score}/100`;
-      if(!window.confirm(wording)){setTradeStatus('Order cancelled before the buy request.');return;}
+      if(!window.confirm(wording)){setTradeStatus('Order cancelled before the buy request.');return false;}
     }
     if(source==='manual'){
       const liveMarket=markets.get(signal.symbol);
@@ -3154,6 +3145,7 @@ async function executeSignal(signal,source='manual'){
     const subReq={proposal_open_contract:1,contract_id:Number(id),subscribe:1,req_id:tradeReqId++};
     try{tradeSocket.send(JSON.stringify(subReq));}catch(err){log(`Contract ${id} bought, but status subscription failed: ${err.message}. Check the Deriv portfolio.`);}
     if(tradeMode()==='real')$('tradeBadge').className='badge bad';
+    return true;
   }finally{tradeBusy=false;updateTradeMetrics();}
 }
 async function manualTrade(){
