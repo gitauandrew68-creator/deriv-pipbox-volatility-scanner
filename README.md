@@ -101,6 +101,13 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - The live market-data WebSocket and authenticated execution channel remain shared across pages. Navigation does not create additional market subscriptions or reset the current scanner session.
 - The backend /health build marker has been updated to V4.0. Confirm the newest Render deployment is live and /health returns V4.0-PIPBOX-STYLE-WORKSPACE before using the public site as the new workspace.
 
+## V4.2 — Scanner Family Trade Desk
+
+- Added a visible Family Trade Desk directly on the Scanner page. The user selects exactly one family at a time (Rise/Fall, Even/Odd, Over/Under, or Matches) and sees that family’s own live candidate table.
+- The Scanner desk uses the same family-native qualification gates, 75-point execution floor, live-tick check, family-specific arm, account authorization, MANUAL execution mode, and existing proposal/confirmation route as the dedicated family page.
+- The desk never mixes picks or family scoring. Switching the selected family refreshes the table for that family only; it does not change any strategy engine.
+- The existing dedicated trade table remains available on each RF, EO, OU, and Matches page.
+
 ## V4.1 — Quant Lab autonomous Over/Under research agent
 
 - Quant Lab now includes a server-side DeepSeek agent using ReAct tool calls and Reflexion-style evaluation, with shared research memory. The agent is scoped to Over/Under research only; it cannot send orders or edit the family execution engines.
