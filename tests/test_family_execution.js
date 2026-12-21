@@ -103,6 +103,13 @@ assert.match(renderer, /data-family-candidate-arm/, 'table must render candidate
 assert.match(renderer, /data-family-trade/, 'table must render a real trade action');
 assert.match(renderer, /familyAutoActive===family/, 'table must show its own family AUTO state');
 
+const nativeAggregate = section('function rankedFamilySignals(', 'function rankedFamilyStrategySignals(');
+assert.match(nativeAggregate, /candidates\.filter\(c=>c\.family===family&&String\(c\.strategy\|\|'NATIVE'\)==='NATIVE'\)/,
+  'Home and family-level rankings must never substitute Bubble for native EO/OU strategies');
+const strategyRanking = section('function rankedFamilyStrategySignals(', 'function scheduleRenderAll(');
+assert.match(strategyRanking, /for\(const candidate of evaluated\.candidates\|\|\[\]\)/,
+  'AI strategy ranking must still expose native and Bubble candidates as separate rows');
+
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
