@@ -70,6 +70,7 @@
 .indicator-line{color:#8fb5e5;font-size:10px;margin-top:5px}
 @media(max-width:900px){.pip-setting-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav .balance-chip{margin-left:0}}
 @media(max-width:520px){.pip-setting-grid,.pip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pipnav a{flex:1 1 auto;text-align:center}.tablewrap{max-width:100%}}
+#quickTradeBar{border-color:#28634f;background:linear-gradient(110deg,#102b2b,#0c1928)}#quickTradeBar .controls{align-items:center}#quickTradeBtn{min-width:150px}@media(max-width:650px){#quickTradeBar .rowhead{align-items:flex-start;flex-direction:column}#quickTradeBar .controls{width:100%}#quickTradeBtn{flex:1}}
 .family-strategy-logic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .family-strategy-card{border:1px solid var(--line,#334155);border-radius:12px;padding:12px;background:var(--panel2,rgba(127,127,127,.06));min-width:0}
 .family-strategy-card h3{font-size:14px;margin:0 0 8px}
@@ -101,6 +102,12 @@
     <a data-route="OU" href="#OU">Over/Under</a>
     <a data-route="MT" href="#MT">Matches</a>
   </nav>
+  <section id="quickTradeBar" class="panel section" data-page-view="all" style="margin:0 0 14px;padding:12px 14px">
+    <div class="rowhead" style="margin:0;align-items:center">
+      <div><b style="font-size:13px">Quick Trade · current page signal</b><div id="quickTradeSignal" class="smallmuted" style="margin-top:4px">Waiting for a qualified signal…</div></div>
+      <div class="controls"><span id="quickTradeState" class="route-badge">DISARMED</span><button id="quickTradeBtn" class="btn good" disabled>Trade this signal</button><a class="navlink" href="#bots">Trade settings / Arm</a></div>
+    </div>
+  </section>
 
   <section id="familyIntro" class="panel family-intro hidden" data-page-view="RF,EO,OU,MT">
     <div class="rowhead"><h2 id="familyPageTitle">Family scanner</h2><span class="route-badge">DEDICATED FAMILY PAGE</span></div>
@@ -867,6 +874,8 @@ function renderPrediction(){
   const item=autoRanked[0]||familyQualified[0]||familyWatch[0];
   if(!item){
     currentSignal=null;$('manualTradeBtn').disabled=true;
+    if($('quickTradeSignal'))$('quickTradeSignal').textContent='No qualified signal for this page yet.';
+    if($('quickTradeBtn'))$('quickTradeBtn').disabled=true;
     const anyMarketData=[...markets.values()].some(m=>m.prices.length>=MIN_TICKS);
     const noSymbols=!activeSymbolsReceived;
     $('predMarket').textContent=noSymbols?'Waiting for live market data':(discovered.length?'Collecting tick history':'No eligible Volatility markets returned');
@@ -875,7 +884,10 @@ function renderPrediction(){
     $('predScore').textContent='—';$('scoreMeter').style.width='0';$('predQuality').textContent='—';$('predHorizon').textContent='—';$('predRegime').textContent='—';$('predTrans').textContent='—';$('predRsi').textContent='—';$('predSr').textContent='—';
     $('predReason').textContent=!activeSymbolsReceived?'No active-symbol response has arrived. This is a connection/data state, not a signal assessment.':(!anyMarketData?'Market symbols were received, but enough tick history has not arrived to evaluate signals.':'No candidate cleared the current research gate. This is preferable to forcing a signal.');$('predStructure').textContent='—';$('predBB').textContent='—';return;
   }
-  const {m,s}=item;const autoEligible=Boolean(s.eligible&&s.score>=75);currentSignal={symbol:m.symbol,market:m.name,family:s.family,pick:s.pick,horizon:s.horizon,score:s.score,eligible:autoEligible,transition:s.transition||'—',entryPrice:m.prices.at(-1),entryDigit:m.digits.at(-1),tickIndex:m.prices.length-1};$('manualTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);$('predMarket').textContent=m.name;$('predPick').textContent=s.pick;$('predFamily').textContent=`${familyName(s.family)} · ${autoEligible?'AUTO-eligible':s.eligible?'evidence passed · below 75 AUTO floor':'WATCH · evidence gate not passed'} · ${s.horizon}-tick verification horizon`;$('predScore').textContent=String(s.score);$('scoreMeter').style.width=`${clamp(s.score,0,100)}%`;$('predQuality').textContent=autoEligible?s.quality:(s.eligible?'QUALIFIED · BELOW AUTO FLOOR':'WATCH · NOT QUALIFIED');$('predHorizon').textContent=s.horizon===5?'5 exact ticks':'1 exact tick';$('predRegime').textContent=s.reg||'—';$('predTrans').textContent=s.transition||'—';$('predRsi').textContent=Number.isFinite(s.rsi)?s.rsi.toFixed(1):'—';$('predSr').textContent=s.sr||'—';$('predStructure').textContent=s.fract?.state||'—';$('predBB').textContent=s.bb?(`${s.bb.location} · %B ${s.bb.percentB.toFixed(2)}`):'—';$('predReason').textContent=[...(s.reasons||[]),...(autoEligible?[]:[s.eligible?'AUTO requires score ≥75; no order is sent below that floor.':'Not eligible for execution yet; the reasons above show which evidence gates are still missing.'])].join(' · ');
+  const {m,s}=item;const autoEligible=Boolean(s.eligible&&s.score>=75);currentSignal={symbol:m.symbol,market:m.name,family:s.family,pick:s.pick,horizon:s.horizon,score:s.score,eligible:autoEligible,transition:s.transition||'—',entryPrice:m.prices.at(-1),entryDigit:m.digits.at(-1),tickIndex:m.prices.length-1};$('manualTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);
+  if($('quickTradeSignal'))$('quickTradeSignal').textContent=`${m.name} · ${familyName(s.family)} · ${s.pick} · score ${s.score}/100 · ${autoEligible?'QUALIFIED':'NOT TRADE-ELIGIBLE (needs score ≥75)'}`;
+  if($('quickTradeState'))$('quickTradeState').textContent=tradeArmed?'ARMED · '+tradeMode().toUpperCase():'DISARMED';
+  if($('quickTradeBtn'))$('quickTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);$('predMarket').textContent=m.name;$('predPick').textContent=s.pick;$('predFamily').textContent=`${familyName(s.family)} · ${autoEligible?'AUTO-eligible':s.eligible?'evidence passed · below 75 AUTO floor':'WATCH · evidence gate not passed'} · ${s.horizon}-tick verification horizon`;$('predScore').textContent=String(s.score);$('scoreMeter').style.width=`${clamp(s.score,0,100)}%`;$('predQuality').textContent=autoEligible?s.quality:(s.eligible?'QUALIFIED · BELOW AUTO FLOOR':'WATCH · NOT QUALIFIED');$('predHorizon').textContent=s.horizon===5?'5 exact ticks':'1 exact tick';$('predRegime').textContent=s.reg||'—';$('predTrans').textContent=s.transition||'—';$('predRsi').textContent=Number.isFinite(s.rsi)?s.rsi.toFixed(1):'—';$('predSr').textContent=s.sr||'—';$('predStructure').textContent=s.fract?.state||'—';$('predBB').textContent=s.bb?(`${s.bb.location} · %B ${s.bb.percentB.toFixed(2)}`):'—';$('predReason').textContent=[...(s.reasons||[]),...(autoEligible?[]:[s.eligible?'AUTO requires score ≥75; no order is sent below that floor.':'Not eligible for execution yet; the reasons above show which evidence gates are still missing.'])].join(' · ');
 }
 function familyName(f){return ({RF:'Rise / Fall',EO:'Even / Odd',OU:'Over / Under',MT:'Matches'})[f]||f;}
 function renderMesh(){
@@ -2002,7 +2014,7 @@ for(const id of ['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundP
   });
   el.addEventListener('input',()=>{if(id!=='tradeMartingale')renderStakePlan();});
 }
-$('armTradeBtn').addEventListener('click',armTrading);$('manualTradeBtn').addEventListener('click',manualTrade);$('stopTradeBtn').addEventListener('click',()=>disarmTrading('Stopped by user. No new orders will be sent; any open contracts remain with Deriv.'));
+$('armTradeBtn').addEventListener('click',armTrading);$('manualTradeBtn').addEventListener('click',manualTrade);$('quickTradeBtn')?.addEventListener('click',manualTrade);$('stopTradeBtn').addEventListener('click',()=>disarmTrading('Stopped by user. No new orders will be sent; any open contracts remain with Deriv.'));
 const resumeScanAfterOAuth=(()=>{const q=new URLSearchParams(location.search);return q.has('oauth_callback')||q.has('auth_error');})();
 const PAGE_INFO={
   home:{filter:'ALL',title:'Multi Scanner · Home',signals:'Live market signals across all enabled families'},
