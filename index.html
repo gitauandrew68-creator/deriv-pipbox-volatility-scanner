@@ -2569,6 +2569,19 @@ async function executeSignal(signal,source='manual'){
       const wording=`Place ${mode.toUpperCase()} order?\n\n${signal.pick}\nMarket: ${signal.market} (${signal.symbol})\nContract: ${mapped.contract_type}${mapped.barrier!==undefined?' · barrier '+mapped.barrier:''}\nDuration: ${Math.max(1,Math.round(Number(signal.horizon)||1))} tick(s)\nStake: ${askPrice} ${account.currency||'USD'}\nScore: ${signal.score}/100`;
       if(!window.confirm(wording)){setTradeStatus('Order cancelled before the buy request.');return;}
     }
+    if(signal.strategy==='BUBBLE'&&source==='manual'){
+      const liveMarket=markets.get(signal.symbol);
+      const expectedTick=Number.isInteger(signal._signalTickIndex)?signal._signalTickIndex:(Number.isInteger(signal.tickIndex)?signal.tickIndex:null);
+      const liveBubble=liveMarket?bubbleCandidateForMarket(liveMarket,signal.family,signal.pick):null;
+      if(bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick||
+         !liveMarket||!bubbleTickIsFresh(liveMarket)||expectedTick!==liveMarket.prices.length-1||
+         !liveBubble?.eligible||Number(liveBubble.score)<75){
+        throw new Error('Bubble signal changed while the proposal was open. No BUY sent; arm and review the next fresh strong Bubble signal.');
+      }
+      if(signal.family==='OU'&&(bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0)<=Date.now()){
+        throw new Error('Bubble Over/Under 10-second arm expired while the proposal was open. No BUY sent.');
+      }
+    }
     if(!tradeArmed)throw new Error('Execution was stopped before the buy request. Proposal only; no purchase request was sent.');
     setTradeStatus(`Submitting ${mode.toUpperCase()} order for ${signal.pick}…`);
     const bResponse=await tradeCall({buy:String(proposal.id),price:askPrice});
