@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import secrets
 import threading
 import time
 import urllib.error
@@ -39,6 +40,9 @@ _shared_memory: list[dict[str, Any]] = []
 _reports: list[dict[str, Any]] = []
 _agent_lock = threading.Lock()
 _memory_lock = threading.Lock()
+_runs: dict[str, dict[str, Any]] = {}
+_runs_lock = threading.Lock()
+_last_start_time = 0.0
 
 
 def public_status() -> dict[str, Any]:
@@ -218,7 +222,7 @@ def _candidate_series(
         else:
             current = digits[i - 1]
             row = trans_prefix[current]
-            transition_n = sum(row[d][i - 1] - row[d][start] for d in range(10))
+            transition_n = sum(row[d][i] - row[d][start + 1] for d in range(10))
             observed_wins = sum(row[d][i - 1] - row[d][start] for d in winning_digits)
             sample_n = transition_n
             if sample_n < 12:
@@ -392,6 +396,53 @@ def _agent_tools() -> list[dict[str, Any]]:
 
 
 class QuantLabAgent:
+    def start(self, payload: Any) -> str:
+        global _last_start_time
+        markets = _normalise_payload(payload)
+        profile = _profile(markets)
+        if not profile["sweep_ready"]:
+            raise ValueError("Quant Lab needs at least 20 minutes of live-only tick capture before it can run a research sweep.")
+        now = time.time()
+        with _runs_lock:
+            if self._has_running_job():
+                raise RuntimeError("A Quant Lab agent run is already active.")
+            if now - _last_start_time < 120:
+                raise RuntimeError("Quant Lab research has a 2-minute safety cooldown. Please retry after it expires.")
+            _last_start_time = now
+            run_id = secrets.token_urlsafe(18)
+            _runs[run_id] = {"status": "queued", "created_at": int(now), "result": None, "error": None}
+        thread = threading.Thread(target=self._run_background, args=(run_id, markets), daemon=True)
+        thread.start()
+        return run_id
+
+    @staticmethod
+    def _has_running_job() -> bool:
+        return any(row.get("status") in {"queued", "running"} for row in _runs.values())
+
+    def _run_background(self, run_id: str, markets: list[dict[str, Any]]) -> None:
+        with _runs_lock:
+            if run_id in _runs:
+                _runs[run_id]["status"] = "running"
+        try:
+            result = self.run({"markets": [
+                {"symbol": market["symbol"], "ticks": market["ticks"]} for market in markets
+            ]})
+            with _runs_lock:
+                if run_id in _runs:
+                    _runs[run_id].update({"status": "complete", "result": result, "finished_at": int(time.time())})
+        except Exception as exc:
+            with _runs_lock:
+                if run_id in _runs:
+                    _runs[run_id].update({"status": "failed", "error": str(exc)[:700], "finished_at": int(time.time())})
+
+    @staticmethod
+    def get_run(run_id: str) -> dict[str, Any]:
+        with _runs_lock:
+            row = _runs.get(run_id)
+            if not row:
+                return {"ok": False, "status": "not_found", "error": "Quant Lab run was not found or has expired."}
+            return dict(row)
+
     def run(self, payload: Any) -> dict[str, Any]:
         if not _agent_lock.acquire(blocking=False):
             raise RuntimeError("A Quant Lab agent run is already active. Wait for that run to finish.")
