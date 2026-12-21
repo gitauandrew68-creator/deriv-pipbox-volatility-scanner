@@ -1994,8 +1994,8 @@ async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
 function renderAITradeTable(){
   const host=$('aiTradeTable');if(!host)return;
   const family=$('aiTradeFamily')?.value||'RF';
-  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).filter(row=>row.s.family===family)
-    .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score)).slice(0,80);
+  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).filter(row=>row.s.family===family&&String(row.s.strategy||'NATIVE')==='NATIVE')
+    .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score)).slice(0,40);
   const now=Date.now(),account=selectedTradeAccount();
   const accountMatches=Boolean(tradeArmed&&account&&String(account.account_id)===String($('aiTradeAccount')?.value)&&tradeMode()===($('aiTradeMode')?.value||'demo')&&$('executionStyle')?.value===$('aiExecutionStyle')?.value);
   if(!rows.length){
