@@ -1,0 +1,129 @@
+import time
+import unittest
+
+from quantlab_agent import (
+    MIN_SIGNALS,
+    SIDES,
+    TIMEFRAMES,
+    WINDOWS,
+    _candidate_series,
+    _monte_carlo,
+    _normalise_payload,
+    _prefixes,
+    _profile,
+)
+
+
+class QuantLabResearchTests(unittest.TestCase):
+    def test_under_and_over_contract_baselines_are_correct(self):
+        self.assertEqual(SIDES["UNDER6"]["digits"], (0, 1, 2, 3, 4, 5))
+        self.assertAlmostEqual(SIDES["UNDER6"]["baseline"], 0.60)
+        self.assertEqual(SIDES["OVER4"]["digits"], (5, 6, 7, 8, 9))
+        self.assertAlmostEqual(SIDES["OVER4"]["baseline"], 0.50)
+
+    def test_transition_prefix_excludes_the_unseen_target_tick(self):
+        digits = [1, 2, 1, 3, 1, 9]
+        _, transition_prefix = _prefixes(digits)
+        target_index = 5
+        start = 0
+        current_digit = digits[target_index - 1]
+        row = transition_prefix[current_digit]
+        observed = sum(row[d][target_index] - row[d][start + 1] for d in range(10))
+        under_wins = sum(row[d][target_index] - row[d][start + 1] for d in SIDES["UNDER6"]["digits"])
+        self.assertEqual(observed, 2)  # 1→2 and 1→3; not the unseen 1→9 target.
+        self.assertEqual(under_wins, 2)
+
+    def test_changing_final_target_does_not_change_its_own_signal_gate(self):
+        digits_a = [i % 6 for i in range(121)]
+        digits_b = list(digits_a)
+        digits_b[-1] = 9
+        timestamps = [1_800_000_000 + i for i in range(len(digits_a))]
+        freq_a, trans_a = _prefixes(digits_a)
+        freq_b, trans_b = _prefixes(digits_b)
+
+        def candidate(digits, freq, trans):
+            return _candidate_series(
+                "1HZ10V", list(zip(timestamps, digits)), "5m", 300, 60,
+                "UNDER6", "rolling_frequency", freq, trans,
+            )
+
+        result_a = candidate(digits_a, freq_a, trans_a)
+        result_b = candidate(digits_b, freq_b, trans_b)
+        self.assertGreater(result_a["signals"], 80)
+        self.assertEqual(result_a["signals"], result_b["signals"])
+        self.assertEqual(result_a["wins"], result_b["wins"] + 1)
+
+    def test_monte_carlo_rejects_insufficient_sample(self):
+        result = _monte_carlo({
+            "id": "small-sample",
+            "baseline": 0.60,
+            "_outcomes": [1] * (MIN_SIGNALS - 1),
+        })
+        self.assertEqual(result["status"], "INSUFFICIENT_SAMPLE")
+        self.assertFalse(result.get("validated", False))
+
+    def test_monte_carlo_accepts_a_clear_repeatable_edge(self):
+        result = _monte_carlo({
+            "id": "strong-under-edge",
+            "symbol": "1HZ10V",
+            "side": "UNDER6",
+            "feature": "rolling_frequency",
+            "timeframe": "5m",
+            "window_ticks": 120,
+            "baseline": 0.60,
+            "_outcomes": [1] * 850 + [0] * 150,
+        })
+        self.assertTrue(result["validated"], result)
+        self.assertGreater(result["block_bootstrap_95_ci_pct"][0], 60.0)
+        self.assertLessEqual(result["null_monte_carlo_p_value"], 0.05)
+
+    def test_monte_carlo_rejects_no_edge(self):
+        result = _monte_carlo({
+            "id": "no-under-edge",
+            "symbol": "1HZ10V",
+            "side": "UNDER6",
+            "feature": "rolling_frequency",
+            "timeframe": "5m",
+            "window_ticks": 120,
+            "baseline": 0.60,
+            "_outcomes": [1] * 500 + [0] * 500,
+        })
+        self.assertFalse(result["validated"])
+
+    def test_stale_live_ticks_are_rejected(self):
+        now = int(time.time())
+        payload = {
+            "markets": [{
+                "symbol": "1HZ10V",
+                "ticks": [[now - 180, i % 10] for i in range(120)],
+            }]
+        }
+        with self.assertRaises(ValueError):
+            _normalise_payload(payload)
+
+    def test_unsupported_markets_are_rejected(self):
+        now = int(time.time())
+        payload = {
+            "markets": [{
+                "symbol": "BOOM1000",
+                "ticks": [[now - 1200 + i * 10, i % 10] for i in range(120)],
+            }]
+        }
+        with self.assertRaises(ValueError):
+            _normalise_payload(payload)
+
+    def test_twenty_minute_live_gate(self):
+        now = int(time.time())
+        digits = [[now - 1300 + i * 10, i % 10] for i in range(131)]
+        markets = _normalise_payload({"markets": [{"symbol": "1HZ10V", "ticks": digits}]})
+        profile = _profile(markets)
+        self.assertTrue(profile["sweep_ready"])
+        self.assertEqual(profile["markets_passing_20m_gate"], 1)
+
+    def test_sweep_dimensions_are_the_intended_quant_lab_grid(self):
+        self.assertEqual(tuple(label for label, _ in TIMEFRAMES), ("1m", "5m", "15m"))
+        self.assertEqual(WINDOWS, (60, 120, 300))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
