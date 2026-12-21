@@ -74,12 +74,13 @@ def _deepseek_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) 
     body = {
         "model": DEEPSEEK_MODEL,
         "messages": messages,
-        "tools": tools,
-        "tool_choice": "auto",
         "thinking": {"type": "enabled"},
         "max_tokens": 2200,
         "temperature": 0.15,
     }
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
     request = urllib.request.Request(
         DEEPSEEK_URL,
         data=_json_bytes(body),
