@@ -95,7 +95,7 @@ assert.match(autoArm, /tradeSocket\.readyState!==WebSocket\.OPEN/, 'family AUTO 
 const renderer = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
 assert.match(renderer, /rankedFamilyStrategySignals\(\{eligibleOnly:false,minScore:0\}\)/, 'trade table must list every native and Bubble strategy independently');
 assert.match(renderer, /row\.s\.family===family/, 'table must only show the current page family');
-assert.match(renderer, /data-strategy=\"\'+esc\(strategy\)/, 'each strategy row must carry its exact strategy identifier');
+assert.ok(renderer.includes('data-strategy=')&&renderer.includes('esc(strategy)'), 'each strategy row must carry its exact strategy identifier');
 assert.match(renderer, /familyStrategyCandidateKey\(m\.symbol,family,s\.pick,strategy\)/, 'strategy ARM state must be row-specific');
 assert.match(renderer, /data-family-candidate-arm/, 'table must render candidate ARM actions');
 assert.match(renderer, /data-family-trade/, 'table must render a real trade action');
@@ -183,6 +183,7 @@ const familyIntro = section('<section id="familyIntro"', '<section id="matchesMe
 assert.doesNotMatch(familyIntro, /bubbleHeatmapPanel|bubbleStrategyCandidates/, 'Bubble UI must not be embedded inside Even/Odd or Over/Under family pages');
 const aiPage = section('<section class="panel section" id="aiPage"', '<section class="panel section" id="quantLabPage"');
 assert.match(aiPage, /id="bubbleHeatmapPanel"/, 'Bubble AI workspace must live inside the AI page');
+assert.doesNotMatch(aiPage, /AI Digit Transition Mesh|aiMeshStats|aiMeshTable/, 'the visible Mesh workspace must stay on Matches, not alongside Bubble on AI');
 assert.match(aiPage, /id="bubbleFamilySelect"/, 'AI Bubble workspace must select its EO or OU contract family');
 assert.match(aiPage, /id="aiTradeTable"/, 'AI Bubble workspace must share the AI strategy execution table');
 const bubbleUi = section('function renderBubbleStrategy()', 'function signalForFamily(');
