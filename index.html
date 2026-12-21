@@ -1972,7 +1972,7 @@ async function tradeAICandidate(symbol,family,pick,strategy=''){
     if($('aiTradeFamily')?.value!==family)throw new Error('Select the same family in the AI execution table first.');
     if(aiManualArmedKey!==key)throw new Error('Press ARM on this AI row before TRADE NOW.');
     const aiAccountId=$('aiTradeAccount')?.value||'';
-    if(!tradeArmed||String(selectedTradeAccount()?.account_id)!==String(aiAccountId)||tradeMode()!==$('aiTradeMode')?.value)throw new Error('ARM ACCOUNT on this AI page for the selected account before trading.');
+    if(!tradeArmed||String(selectedTradeAccount()?.account_id)!==String(aiAccountId)||tradeMode()!==$('aiTradeMode')?.value||$('executionStyle')?.value!==$('aiExecutionStyle')?.value)throw new Error('ARM ACCOUNT on this AI page for the selected account and execution style before trading.');
     if(tradeBusy)throw new Error('An order is already in progress.');
     const live=aiCandidateLive(symbol,family,pick,strategy);
     if(!live)throw new Error('The AI candidate changed, its family gate failed, or its live tick/Over-Under arm expired. No order was sent.');
@@ -1983,6 +1983,7 @@ async function tradeAICandidate(symbol,family,pick,strategy=''){
     $('aiExecutionStatus').textContent='AI candidate rechecked. Opening the Deriv proposal and final order confirmation in this AI page…';
     await executeSignal(signal,'manual');
     aiManualArmedKey='';
+    if(strategy==='BUBBLE')bubbleManualArmedKey='';
     $('aiExecutionStatus').textContent='Deriv accepted the AI manual order. It is tracked in AI trade history until settlement.';
     renderAITradeTable();
   }catch(error){
@@ -2066,7 +2067,7 @@ function renderAIDigitMesh(){
   $('aiMeshWindows').innerHTML='<h4 style="margin:10px">Five chronological 60-digit windows · shared research coverage</h4><table><thead><tr><th>Window</th><th>Transitions</th><th>Top observed edge</th><th>Share</th><th>Status</th></tr></thead><tbody>'+windowRows+'</tbody></table>';
 }
 function renderAIPage(){
-  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).slice(0,60);
+  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).slice(0,100);
   const qualified=rows.filter(x=>x.s.eligible&&x.s.score>=75).length;
   const best=rows.slice().sort((a,b)=>Number(b.s.score)-Number(a.s.score))[0];
   $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
@@ -3403,7 +3404,7 @@ function applyPageRoute(){
     aiAutoFamily='';
   }
   if(familyManualArmedKey&&familyManualArmedKey.split('|')[1]!==route)familyManualArmedKey='';
-  if(bubbleManualArmedKey&&bubbleManualArmedKey.split('|')[1]!==route)bubbleManualArmedKey='';
+  if(bubbleManualArmedKey&&route!=='ai')bubbleManualArmedKey='';
   if(FAMILY_DESK_CODES.includes(route))activateFamilyDeskProfile(route);
   else if(activeFamilyDeskProfile){saveFamilyDeskProfile(activeFamilyDeskProfile);activeFamilyDeskProfile='';}
   if(familyAutoActive&&familyAutoActive!==route){
