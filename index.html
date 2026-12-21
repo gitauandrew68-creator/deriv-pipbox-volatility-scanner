@@ -442,7 +442,7 @@ let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRe
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
 let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
-let martingaleStep=0, lastTradeStake=0, nextMartingaleStake=0, progressionAccountKey='';
+let martingaleStep=0, lastTradeStake=0, nextMartingaleStake=0, progressionAccountKey='', activeProgressionStrategyKey='';
 let liveMatchedPaperSession=false;
 let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
 let balanceRefreshPending=false;
@@ -2715,6 +2715,7 @@ function accountProgressionKey(account=selectedTradeAccount()){return account?tr
 function resetStakeProgression(reason='Stake progression reset.'){
   martingaleStep=0;lastTradeStake=0;nextMartingaleStake=0;
   progressionAccountKey=accountProgressionKey();
+  activeProgressionStrategyKey='';
   if(reason)log(reason);
   renderStakePlan();
 }
@@ -2857,7 +2858,10 @@ function handleContractUpdate(c){
   // from another family must never advance the active family's Martingale.
   const settledFamily=String(contractRecord?.signal?.family||'');
   const sameProgressionFamily=!settledFamily||!activeFamilyDeskProfile||settledFamily===activeFamilyDeskProfile;
-  const sameProgression=sameAccount&&sameProgressionFamily;
+  const settledStrategy=String(contractRecord?.signal?.strategy||'NATIVE');
+  const settledProgressionOwner=contractRecord?contractRecord.mode+':'+contractRecord.accountId+':'+settledFamily+':'+settledStrategy:'';
+  const sameProgressionStrategy=!settledProgressionOwner||!activeProgressionStrategyKey||settledProgressionOwner===activeProgressionStrategyKey;
+  const sameProgression=sameAccount&&sameProgressionFamily&&sameProgressionStrategy;
   let progressionStopReason='';
   if(sameProgression&&!profitKnown){
     progressionStopReason='Deriv settlement did not include a usable profit value; stake progression is paused until reviewed.';
@@ -2979,8 +2983,14 @@ async function executeSignal(signal,source='manual'){
   }
   if(!signal||!signal.eligible||!signal.symbol||!signal.pick)throw new Error("No fresh strong signal passed the selected family's evidence checks. The scanner will wait for the next top-ranked valid setup; no weak order was sent.");
   if(tradeBusy)throw new Error('An order request is already in progress.');
-  const risk=validateTradeRisk(),account=selectedTradeAccount(),mode=tradeMode();
+  const account=selectedTradeAccount(),mode=tradeMode();
   if(!account)throw new Error('Select an authorized account first.');
+  const progressionOwner=mode+':'+account.account_id+':'+signal.family+':'+String(signal.strategy||'NATIVE');
+  if(activeProgressionStrategyKey&&activeProgressionStrategyKey!==progressionOwner){
+    resetStakeProgression('Strategy changed to '+familyStrategyLabel(signal.family,String(signal.strategy||'NATIVE'))+'; Martingale progression reset so losses never carry between strategies.');
+  }
+  activeProgressionStrategyKey=progressionOwner;
+  const risk=validateTradeRisk();
   if(mode==='real'&&$('realPhrase').value.trim()!=='TRADE REAL')throw new Error('REAL mode is locked. Type exactly TRADE REAL, then arm execution again.');
   if(signal.family==='OU'){
     const liveMarket=markets.get(signal.symbol);
