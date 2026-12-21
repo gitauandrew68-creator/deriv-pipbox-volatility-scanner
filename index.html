@@ -1083,7 +1083,7 @@ function updateBubbleOverUnderArm(m){
 function bubbleDiameterFromShare(share,maxShare){
   const ratio=Number(maxShare)>0?clamp(Number(share)/Number(maxShare),0,1):0;
   // Bubble area, rather than diameter, tracks the observed percentage.
-  return Math.round(ratio>0?Math.max(34,112*Math.sqrt(ratio)):30);
+  return Math.round(ratio>0?Math.max(48,112*Math.sqrt(ratio)):44);
 }
 function renderBubbleStrategy(){
   const panel=$('bubbleHeatmapPanel');
