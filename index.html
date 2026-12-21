@@ -328,8 +328,8 @@
         <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
       </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
-        <input id="quantAgentEnableToggle" type="checkbox" style="width:20px;height:20px;accent-color:#4f9cff">
-        <span><b>Enable AI calculations</b> <span class="smallmuted">OFF by default · turning ON starts Quant Lab research when live data is ready</span></span>
+        <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
+        <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts automatically when live data is ready</span></span>
       </label>
       <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Quant Lab AI is OFF. Switch it ON whenever you want the research agent to run.</div>
       <div class="rowhead" style="margin-top:12px;align-items:center">
@@ -340,11 +340,16 @@
       <div id="quantAgentChalkboard" class="tablewrap" style="margin-top:10px"></div>
       <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
       <div class="family-strategy-card" style="margin-top:12px">
-        <h3>Quant Lab trade table · manual arming only</h3>
-        <p>Only candidates that pass server-side multi-window, multi-timeframe and Monte Carlo validation can appear here. “Arm manually” only selects the research candidate; it does not arm the Deriv account or place an order.</p>
+        <h3>Quant Lab trade table · manual execution only</h3>
+        <p>Each candidate must pass multi-window validation separately on 1m, 5m and 15m results, then pass the cross-timeframe Monte Carlo gate. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
+        <div class="controls" style="margin-top:10px;align-items:center">
+          <button id="quantAgentArmAccountBtn" type="button" class="btn good">ARM MANUAL ACCOUNT</button>
+          <button id="quantAgentDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM ACCOUNT</button>
+          <span id="quantAgentArmAccountStatus" class="smallmuted">Uses the authorized account selected in Bots. DEMO is the default; account execution remains disarmed.</span>
+        </div>
       </div>
       <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is OFF. Validated candidates will appear here when enabled.</div>
-      <p class="smallmuted" style="margin-top:10px">To place an order, the selected candidate must also match the scanner's current live Over/Under signal (score ≥75 and the existing 10-second fresh-tick checks). Then select MANUAL execution and arm the authorized account in Bots; the final order still uses the existing proposal and confirmation flow. AUTO execution is never enabled by this agent.</p>
+      <p class="smallmuted" style="margin-top:10px">To place an order, press ARM MANUALLY on one validated row, ARM MANUAL ACCOUNT above, then TRADE MANUALLY when the same live Over/Under setup returns with score ≥75 and its fresh 10-second arm. The existing Deriv proposal and final confirmation flow remains in force. This Quant Lab desk never enables AUTO execution.</p>
       <p class="smallmuted" style="margin-top:10px">The agent cannot place trades or edit family strategies. It saves findings only after the server confirms multi-window, multi-timeframe and Monte Carlo validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
     </div>
     <div class="pip-kpis" style="margin-top:12px">
@@ -437,7 +442,7 @@ let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let rankedStrategySignalsCacheKey='', rankedStrategySignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
-let quantAgentEnabled=false,quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
+let quantAgentEnabled=true,quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
@@ -2141,6 +2146,36 @@ function quantAgentLiveTradeCandidate(group){
   if(!native?.eligible||native.pick!==pick||Number(native.score)<75)return null;
   return {market,signal:native,tickIndex:market.prices.length-1,expiry};
 }
+async function armQuantLabManualAccount(){
+  const status=$('quantAgentArmAccountStatus');
+  try{
+    const style=$('executionStyle');
+    if(style&&style.value!=='manual'){
+      style.value='manual';
+      style.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    if(tradeArmed&&$('executionStyle')?.value==='manual'){
+      if(status)status.textContent='MANUAL account is already armed. Candidate ARM is still required before each Quant Lab order.';
+      renderQuantLabAgentStatus();return true;
+    }
+    const armed=await armTrading();
+    if(armed!==true||!tradeArmed)throw new Error($('tradeError')?.textContent||'The selected account was not armed.');
+    const account=selectedTradeAccount();
+    if(status)status.textContent='MANUAL ACCOUNT ARMED · '+(account?.loginid||account?.account_id||'selected account')+'. Quant Lab still requires candidate ARM and TRADE MANUALLY.';
+    $('quantAgentProgress').textContent='Quant Lab MANUAL account armed. No order has been placed; select a validated candidate and use TRADE MANUALLY only when its live checks pass.';
+    return true;
+  }catch(error){
+    if(status)status.textContent='ACCOUNT ARM FAILED · '+String(error.message||error);
+    showTradeError(error.message||String(error));
+    return false;
+  }finally{renderQuantLabAgentStatus();}
+}
+function disarmQuantLabManualAccount(){
+  if($('executionStyle')?.value!=='manual'||!tradeArmed)return;
+  disarmTrading('Quant Lab MANUAL account disarmed. No new Quant Lab orders can be sent.');
+  if($('quantAgentArmAccountStatus'))$('quantAgentArmAccountStatus').textContent='DISARMED · no new Quant Lab orders can be sent.';
+  renderQuantLabAgentStatus();
+}
 function armQuantLabManualCandidate(hypothesisId){
   if(!quantAgentEnabled){showTradeError('Enable Quant Lab AI first.');return;}
   const group=quantAgentVerifiedCandidates.find(row=>row.hypothesis_id===hypothesisId&&row.validated);
@@ -2235,6 +2270,19 @@ function renderQuantLabAgentStatus(){
     $('quantAgentRunBtn').disabled=!quantAgentEnabled||!quantAgentConfigured||!ready||quantAgentBusy;
     $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN / REFRESH RESEARCH';
   }
+  const selectedAccount=selectedTradeAccount();
+  const manualAccountArmed=Boolean(tradeArmed&&selectedAccount&&$('executionStyle')?.value==='manual');
+  const accountArmBtn=$('quantAgentArmAccountBtn'),accountDisarmBtn=$('quantAgentDisarmAccountBtn');
+  if(accountArmBtn){
+    accountArmBtn.disabled=!selectedAccount||$('authBadge')?.textContent!=='DERIV: AUTHORIZED'||tradeBusy||manualAccountArmed;
+    accountArmBtn.textContent=manualAccountArmed?'MANUAL ACCOUNT ARMED':'ARM MANUAL ACCOUNT';
+  }
+  if(accountDisarmBtn)accountDisarmBtn.disabled=!manualAccountArmed||tradeBusy;
+  if($('quantAgentArmAccountStatus')&&manualAccountArmed){
+    $('quantAgentArmAccountStatus').textContent='MANUAL ACCOUNT ARMED · '+(selectedAccount.loginid||selectedAccount.account_id)+'. Candidate ARM and fresh live checks are still required.';
+  }else if($('quantAgentArmAccountStatus')&&selectedAccount){
+    $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Press ARM MANUAL ACCOUNT to authorize one-by-one Quant Lab orders.';
+  }
   renderQuantLabManualTradeTable();
   if(quantAgentEnabled&&quantAgentConfigured&&ready&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
     quantAgentAutoStartAttempted=true;
@@ -2262,14 +2310,26 @@ function renderQuantLabAgentResult(result){
     :'<div class="family-strategy-card">No tool observations were returned by the agent.</div>';
   const hypotheses=result.sweep?.top_hypotheses||[];
   const hypothesisTable=hypotheses.length
-    ?'<h3>Over/Under sweep · walk-forward candidates</h3><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Best edge</th><th>Tested signals</th><th>Timeframes / windows</th></tr></thead><tbody>'+hypotheses.map(row=>'<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.side)+'</td><td>'+esc(row.feature)+'</td><td>'+esc(row.best_edge_pp??'—')+' pp</td><td>'+esc(row.total_signals)+'</td><td>'+esc((row.window_timeframe_results||[]).map(x=>x.timeframe+'/'+x.window_ticks).join(' · '))+'</td></tr>').join('')+'</tbody></table>'
+    ?'<h3>Cross-timeframe hypothesis shortlist</h3><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Best edge</th><th>Tested signals</th><th>Independent timeframe / windows</th></tr></thead><tbody>'+hypotheses.map(row=>'<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.side)+'</td><td>'+esc(row.feature)+'</td><td>'+esc(row.best_edge_pp??'—')+' pp</td><td>'+esc(row.total_signals)+'</td><td>'+esc((row.window_timeframe_results||[]).map(x=>x.timeframe+'/'+x.window_ticks).join(' · '))+'</td></tr>').join('')+'</tbody></table>'
     :'<div class="smallmuted">No sweep candidates were available. Check the live sample and the agent observations.</div>';
+  const timeframeResults=result.sweep?.timeframe_results||{};
+  const timeframeTables=['1m','5m','15m'].map(timeframe=>{
+    const rows=timeframeResults[timeframe]||[];
+    const table=rows.length
+      ?'<table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Tick window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.side)+'</td><td>'+esc(row.feature)+'</td><td>'+esc(row.window_ticks)+'</td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td></tr>').join('')+'</tbody></table>'
+      :'<div class="smallmuted">No qualifying sample rows for this timeframe yet.</div>';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' calculations · independent rolling time window</h3><p>Only '+timeframe+' candidates are ranked in this section; 60, 120 and 300 tick windows are evaluated separately.</p>'+table+'</div>';
+  }).join('');
   const verification=result.verification||[];
-  const verificationTable=verification.length
-    ?'<h3 style="margin-top:12px">Monte Carlo validation</h3><table><thead><tr><th>Market</th><th>Contract</th><th>Timeframe</th><th>Window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>95% CI</th><th>p-value</th><th>Gate</th></tr></thead><tbody>'+verification.map(row=>'<tr><td>'+esc(row.symbol||'—')+'</td><td>'+esc(row.side||'—')+'</td><td>'+esc(row.timeframe||'—')+'</td><td>'+esc(row.window_ticks??'—')+'</td><td>'+esc(row.signals??'—')+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–'))+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'"><b>'+(row.validated?'PASS':'NOT VALIDATED')+'</b></td></tr>').join('')+'</tbody></table>'
-    :'<div class="smallmuted">The agent has not completed Monte Carlo checks for a hypothesis yet.</div>';
+  const verificationTables=['1m','5m','15m'].map(timeframe=>{
+    const rows=verification.filter(row=>row.timeframe===timeframe);
+    const table=rows.length
+      ?'<table><thead><tr><th>Market</th><th>Contract</th><th>Window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>95% CI</th><th>p-value</th><th>Gate</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.symbol||'—')+'</td><td>'+esc(row.side||'—')+'</td><td>'+esc(row.window_ticks??'—')+'</td><td>'+esc(row.signals??'—')+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–'))+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'"><b>'+(row.validated?'PASS':'NOT VALIDATED')+'</b></td></tr>').join('')+'</tbody></table>'
+      :'<div class="smallmuted">No Monte Carlo verification rows for '+timeframe+' yet.</div>';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' Monte Carlo validation</h3>'+table+'</div>';
+  }).join('');
   const saved=result.saved_reports||[];
-  $('quantAgentResults').innerHTML='<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'AI')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+quantAgentVerifiedCandidates.length+' · <b>Execution touched:</b> NO</p></div>'+hypothesisTable+verificationTable;
+  $('quantAgentResults').innerHTML='<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'AI')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+quantAgentVerifiedCandidates.length+' · <b>Execution touched:</b> NO</p></div>'+hypothesisTable+'<h3 style="margin-top:14px">Separate timeframe calculations</h3>'+timeframeTables+'<h3 style="margin-top:14px">Separate timeframe Monte Carlo checks</h3>'+verificationTables;
   renderQuantLabManualTradeTable();
 }
 async function pollQuantLabAgent(runId){
@@ -2785,6 +2845,7 @@ function updateTradeMetrics(){
 function disarmTrading(reason='Execution disarmed.'){
   tradeArmed=false;familyAutoActive='';aiAutoFamily='';familyManualArmedKey='';bubbleManualArmedKey='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
   updateTradeMetrics();setTradeStatus(reason);log(reason);
+  if(typeof renderQuantLabAgentStatus==='function')renderQuantLabAgentStatus();
   // Keep the account WebSocket open to continue receiving status for already-bought contracts.
 }
 function apiError(payload){return payload?.error||payload?.errors?.[0]?.message||payload?.detail||'Unknown Deriv API error';}
@@ -3183,6 +3244,7 @@ async function armTrading(){
     updateTradeMetrics();
     setTradeStatus(`${mode.toUpperCase()} execution is ARMED for ${account.loginid||account.account_id}. ${$('executionStyle').value==='auto'?'AUTO mode is active; qualified signals may place orders within your limits.':'Manual mode: select Trade current signal for each order.'}`);
     log(`${mode.toUpperCase()} execution ARMED for ${account.loginid||account.account_id} in ${$('executionStyle').value.toUpperCase()} mode.`);
+    if(typeof renderQuantLabAgentStatus==='function')renderQuantLabAgentStatus();
     // AUTO will place only after a fresh live tick re-evaluates the current signal.
     return true;
   }catch(err){disarmTrading('Could not arm execution.');showTradeError(err.message);log(`Trading authorization failed: ${err.message}`);return false;}
@@ -3457,6 +3519,8 @@ $('aiTradeMode')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManua
 $('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
+$('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount);
+$('quantAgentDisarmAccountBtn')?.addEventListener('click',disarmQuantLabManualAccount);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
   if(!quantAgentEnabled){
@@ -3506,7 +3570,7 @@ $('autoScanToggle')?.addEventListener('change',()=>{if($('autoScanToggle').check
 $('tradeCloudChange')?.addEventListener('change',persistScannerSettings);
 $('applyScannerSettings')?.addEventListener('click',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();log('Scanner settings applied; KAMA/ALMA diagnostics refreshed.');});
 for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])$(id)?.addEventListener('change',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();});
-quantAgentEnabled=false;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=false;
+quantAgentEnabled=true;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=true;
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
