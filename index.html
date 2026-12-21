@@ -938,7 +938,254 @@ function renderPaper(){
   const rows=[...openRows,...visiblePaper.slice(-100).reverse()];
   $('paperTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Execution</th><th>Entry tick / spot</th><th>Exit tick / spot</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+familyName(x.family)+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+ (Number.isFinite(x.score)?x.score:'—') +'</td><td>'+(x.liveMirror?(String(x.mode||'').toUpperCase()+' '+String(x.executionSource||'').toUpperCase()+' · Deriv'):'Paper only')+'</td><td>'+esc(x.entryPriceText||'—')+'</td><td>'+esc(x.exitPriceText||'—')+'</td><td class="'+(x.result==='WIN'?'green':x.result==='LOSS'?'red':'yellow')+'"><b>'+esc(x.result)+'</b></td><td>'+ (x.liveMirror&&Number.isFinite(x.actualProfit)?((x.actualProfit>=0?'+':'')+x.actualProfit.toFixed(2)):'—') +'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">'+(familyPage?'No '+esc(familyName(family))+' trades or paper checks recorded yet.':'Paper-only rows use simulated ticks. Accepted Demo/Real orders are mirrored using Deriv contract entry/exit values and settlement.')+'</div>';
 }
-
+const FAMILY_STRATEGY_DETAILS={
+  RF:{
+    title:'Rise/Fall · Five-tick directional momentum',
+    input:'Latest 13 prices; last five price changes; recent change volatility; RSI(14); trend regime; micro support/resistance; confirmed fractals; Bollinger position; KAMA/ALMA values are reported as diagnostics.',
+    formula:'Z = sum(last 5 price changes) ÷ (standard deviation of recent changes × √5). Base RISE = clamp(50 + 10Z); base FALL = clamp(50 − 10Z). Trend, support/resistance, RSI, fractal and Bollinger adjustments are then applied.',
+    gates:'Family qualification: selected direction score ≥62 and lead over the opposite direction ≥7 points. AUTO also needs score ≥75, a fresh tick, an armed account and risk checks.',
+    picks:'RISE or FALL · 5-tick evaluation horizon.'
+  },
+  EO:{
+    title:'Even/Odd · Conditional digit-transition probability',
+    input:'For each market, use its current final digit as the transition row and count the next digit observed after it. Sum probabilities for destinations 0,2,4,6,8 versus 1,3,5,7,9.',
+    formula:'n = observed transitions from current digit. Reliability = n ÷ (n + 8). Adjusted EVEN = 0.5 + (raw EVEN probability − 0.5) × reliability. EVEN/ODD scores are calculated from the adjusted share relative to 50%.',
+    gates:'EVEN: score ≥62, n ≥15 and adjusted EVEN probability ≥56%. ODD: score ≥62, n ≥15 and adjusted EVEN probability ≤44%. AUTO also needs score ≥75 and live risk checks.',
+    picks:'EVEN or ODD · 1-tick expiry.'
+  },
+  OU:{
+    title:'Over/Under · 300-digit frequency + exact cascade',
+    input:'Count digits 0–9 over the latest 300 valid digits of each market. Identify every tied MOST and LEAST frequency leader, then inspect the exact latest three digits without skipping any tick.',
+    formula:'UNDER 6 side = digits 0–5 and requires a descending consecutive triple (5→4→3, 4→3→2, 3→2→1 or 2→1→0). OVER 4 side = digits 5–9 and requires an ascending consecutive triple (5→6→7, 6→7→8 or 7→8→9).',
+    gates:'Both at least one MOST leader and at least one LEAST leader must be on the candidate winning side. The exact triple must pass. A valid setup arms for 10 seconds and is rechecked on every new tick. AUTO still requires score ≥75 and risk checks.',
+    picks:'UNDER 6 or OVER 4 · 1-tick expiry.'
+  },
+  MT:{
+    title:'Matches · Price-zone touch + five-window digit mesh',
+    input:'Detect confirmed five-point swing highs/lows from the latest price history. Cluster nearby pivots into support, resistance or mixed confluence zones. Separately aggregate digit transitions in five chronological 60-digit windows.',
+    formula:'The zone is an entry trigger, not a digit predictor. The digit mesh ranks destinations from the current digit. Each of the five windows needs ≥15 observations from that current digit; the winning destination must agree in ≥3/5 windows.',
+    gates:'Mesh gates: pooled sample ≥25, destination share ≥13%, lead over runner-up ≥0.5 percentage points, count above the 10% baseline, and mesh score ≥60. A live price touch inside a marked zone is also mandatory. AUTO requires combined score ≥75 and risk checks.',
+    picks:'MATCHES 0–9 · 1-tick expiry.'
+  }
+};
+function renderFamilyStrategyLogic(family){
+  const panel=$('familyStrategyLogic'),spec=FAMILY_STRATEGY_DETAILS[family];
+  if(!panel||!spec)return;
+  panel.innerHTML=
+    '<div class="family-strategy-card"><h3>'+esc(spec.title)+'</h3><p><b>Inputs</b><br>'+esc(spec.input)+'</p><p><b>How it calculates</b><br>'+esc(spec.formula)+'</p></div>'+
+    '<div class="family-strategy-card"><h3>Contract and qualification rules</h3><p><b>Enabled picks</b><br>'+esc(spec.picks)+'</p><p><b>Entry gates</b><br>'+esc(spec.gates)+'</p></div>';
+}
+function renderFamilyCalculations(){
+  const route=currentPageRoute(),pageFamily=PAGE_INFO[route]?.filter;
+  const families=pageFamily&&pageFamily!=='ALL'?[pageFamily]:['RF','EO','OU','MT'];
+  const allFamilies=families.length>1;
+  const panel=$('familyCalculationsPanel'),strategyHost=$('familyCalcStrategies');
+  if(!panel)return;
+  const routeBadge=panel.querySelector('.route-badge');
+  if(allFamilies){
+    $('familyCalcHeading').textContent=route==='touch'?'Touch research · strategy calculations':route==='quant-lab'?'Quant Lab · family calculation audit':'All contract families · live calculations';
+    if(routeBadge)routeBadge.textContent='FOUR SEPARATE ENGINES';
+    if(strategyHost){
+      strategyHost.style.display='grid';
+      strategyHost.innerHTML=families.map(f=>{
+        const spec=FAMILY_STRATEGY_DETAILS[f];
+        return '<div class="family-strategy-card"><h3>'+esc(spec.title)+'</h3><p><b>Inputs</b><br>'+esc(spec.input)+'</p><p><b>How it calculates</b><br>'+esc(spec.formula)+'</p><p><b>Enabled picks</b><br>'+esc(spec.picks)+'</p><p><b>Entry gates</b><br>'+esc(spec.gates)+'</p></div>';
+      }).join('');
+    }
+  }else{
+    renderFamilyStrategyLogic(families[0]);
+    $('familyCalcHeading').textContent=familyName(families[0])+' · every market calculation';
+    if(routeBadge)routeBadge.textContent='MARKET BY MARKET';
+    if(strategyHost){strategyHost.style.display='none';strategyHost.innerHTML='';}
+  }
+  const ranked=rankedFamilySignals({eligibleOnly:false,minScore:0});
+  const rows=[];
+  for(const {m,s} of ranked){
+    for(const candidate of (s.candidates||[]).filter(c=>families.includes(c.family))){
+      rows.push({market:m.name,symbol:m.symbol,ticks:m.digits.length,candidate});
+    }
+  }
+  const building=[...markets.values()].filter(m=>m.digits.length<MIN_TICKS);
+  $('familyCalcSummary').textContent=(allFamilies?'Four independent family engines · ':'')+rows.length+' candidate calculations across '+new Set(rows.map(row=>row.symbol)).size+' evaluated markets · '+building.length+' markets still building history · AUTO score floor ≥75 plus separate live execution checks.';
+  if(!rows.length){
+    $('familyCalcTable').innerHTML='<div class="smallmuted" style="padding:12px">Strategy formulas remain visible above. Market-by-market numeric calculations appear after valid tick history arrives (minimum '+MIN_TICKS+' ticks per market). No signal is forced.</div>';
+    return;
+  }
+  rows.sort((a,b)=>families.indexOf(a.candidate.family)-families.indexOf(b.candidate.family)||Number(b.candidate.eligible)-Number(a.candidate.eligible)||b.candidate.score-a.candidate.score||a.symbol.localeCompare(b.symbol));
+  const valueText=value=>Array.isArray(value)?value.join(' · '):(value&&typeof value==='object'?JSON.stringify(value):String(value??'—'));
+  $('familyCalcTable').innerHTML='<table><thead><tr><th>Family</th><th>Market</th><th>Contract</th><th>Score</th><th>Edge / sample</th><th>Gate result</th><th>Calculation details</th></tr></thead><tbody>'+rows.map(({market,symbol,ticks,candidate})=>{
+    const entries=Object.entries(candidate.calculation||{}).map(([key,value])=>'<tr><td><b>'+esc(key)+'</b></td><td>'+esc(valueText(value))+'</td></tr>').join('');
+    const reasons=(candidate.reasons||[]).map(reason=>'<li>'+esc(reason)+'</li>').join('');
+    const edge=(Number(candidate.edge||0)*100).toFixed(2);
+    const autoScorePass=Boolean(candidate.eligible&&Number(candidate.score)>=75);
+    const familyGatePass=Boolean(candidate.eligible);
+    const gateLabel=autoScorePass?'AUTO SCORE PASS · execution checks pending':familyGatePass?'FAMILY GATES PASS · SCORE BELOW 75':'WATCH / BLOCKED · family gate not passed';
+    const gateClass=autoScorePass?'green':familyGatePass?'yellow':'red';
+    return '<tr><td><b>'+esc(familyName(candidate.family))+'</b></td><td><b>'+esc(market)+'</b><br><span class="smallmuted">'+esc(symbol)+' · '+ticks+' digit ticks</span></td><td><b>'+esc(candidate.pick)+'</b><br><span class="smallmuted">'+esc(candidate.horizon)+'-tick horizon</span></td><td><b>'+candidate.score+'/100</b></td><td>'+edge+' pp<br><span class="smallmuted">n='+esc(candidate.n||0)+'</span></td><td class="'+gateClass+'"><b>'+gateLabel+'</b></td><td><details class="calc-details"><summary>Open calculations</summary><table><tbody>'+entries+'</tbody></table><b>Engine reasons</b><ul>'+reasons+'</ul><p class="smallmuted">AUTO also requires a fresh matching tick, an armed authorized account, open-contract capacity and all session risk guards. A score pass alone does not place an order.</p></details></td></tr>';
+  }).join('')+'</tbody></table>';
+}
+function renderTouchPage(){
+  const rows=[...markets.values()].map(m=>{
+    const prices=m.prices.slice(-20),last=prices.at(-1);
+    if(prices.length<2)return {m,last,high:null,low:null,avgMove:null,highMoves:null,lowMoves:null,state:'BUILDING'};
+    const high=Math.max(...prices),low=Math.min(...prices),moves=prices.slice(1).map((v,i)=>Math.abs(v-prices[i])),avgMove=mean(moves);
+    const highMoves=avgMove>0?(high-last)/avgMove:0,lowMoves=avgMove>0?(last-low)/avgMove:0;
+    return {m,last,high,low,avgMove,highMoves,lowMoves,state:highMoves<=1?'NEAR RECENT HIGH':lowMoves<=1?'NEAR RECENT LOW':'MID-RANGE'};
+  });
+  $('touchSummary').textContent=rows.length+' markets · last 20 ticks · distance is shown in average tick moves; no TOUCH hit probability is claimed.';
+  $('touchTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Last price</th><th>20-tick high</th><th>20-tick low</th><th>Avg move</th><th>Moves to high</th><th>Moves to low</th><th>Position</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r.m.name)+'</b><br><span class="mini">'+esc(r.m.symbol)+'</span></td><td>'+esc(r.last??'—')+'</td><td>'+esc(r.high??'—')+'</td><td>'+esc(r.low??'—')+'</td><td>'+esc(r.avgMove?.toFixed(6)??'—')+'</td><td>'+esc(r.highMoves?.toFixed(2)??'—')+'</td><td>'+esc(r.lowMoves?.toFixed(2)??'—')+'</td><td>'+esc(r.state)+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">Waiting for live market history.</div>';
+}
+function renderThreadsPage(){
+  const records=[...paper].slice(-100).reverse();
+  const pendingRows=pending.filter(p=>p.liveMirror||p.result!=='CANCELLED').map(p=>({...p,result:p.result||'OPEN',time:new Date(p.created).toLocaleTimeString()}));
+  const rows=[...pendingRows,...records];
+  $('threadsSummary').textContent=rows.length+' signal/trade records · '+pendingRows.length+' pending/open · '+records.length+' historical/resolved.';
+  $('threadsTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Entry</th><th>Exit</th><th>Outcome</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+esc(familyName(x.family))+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+esc(x.score??'—')+'</td><td>'+esc(x.entryPriceText||(x.entryPrice??'—'))+'</td><td>'+esc(x.exitPriceText||(x.exitPrice??'—'))+'</td><td>'+esc(x.result||'OPEN')+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">Threads appear when paper checks or Deriv-linked contracts are recorded.</div>';
+}
+function renderAIPage(){
+  const rows=rankedFamilySignals({eligibleOnly:false,minScore:0}).slice(0,40),qualified=rows.filter(x=>x.s.eligible).length,best=rows[0];
+  $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
+  $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
+  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Strategy</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+}
+function renderQuantLab(){
+  const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
+  const marketRows=[...markets.values()];
+  const complete=marketRows.filter(m=>m.digits.filter(Number.isInteger).length>=MESH_LOOKBACK).length;
+  const historyReady=marketRows.filter(m=>m.historyLoaded&&m.prices.length>=MIN_TICKS).length;
+  const liveSeen=marketRows.filter(m=>m.liveTickSeen).length;
+  const validDigits=marketRows.reduce((sum,m)=>sum+m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length,0);
+  const publicOpen=Boolean(ws&&ws.readyState===WebSocket.OPEN);
+  $('quantRuntimeStatus').textContent=
+    'Scanner: '+(running?'RUNNING':'STOPPED')+' · Public WS: '+(publicOpen?'CONNECTED':'OFFLINE')+
+    ' · Active symbols: '+discovered.length+'/'+MAX_MARKETS+' · Usable histories: '+historyReady+'/'+marketRows.length+
+    ' · Live tick streams seen: '+liveSeen+'/'+marketRows.length+' · Valid digit ticks: '+validDigits+
+    ' · History requests pending: '+historyReqs.size+'.';
+  $('quantMarketDiagnostics').innerHTML=marketRows.length?
+    '<table><thead><tr><th>Market</th><th>History rows</th><th>Prices</th><th>Valid digits</th><th>Live tick</th><th>Status / error</th></tr></thead><tbody>'+
+    marketRows.map(m=>{
+      const digitCount=m.digits.filter(d=>Number.isInteger(d)&&d>=0&&d<=9).length;
+      const status=m.error?'ERROR':m.historyLoaded?'HISTORY READY':m.liveTickSeen?'LIVE · HISTORY WAITING':'WAITING';
+      const reason=m.errorMessage||(!m.historyLoaded?'Waiting for ticks_history response':!m.liveTickSeen?'Waiting for first live tick':'OK');
+      return '<tr><td><b>'+esc(m.symbol)+'</b></td><td>'+((m.historyRows||[]).length)+'</td><td>'+m.prices.length+'</td><td>'+digitCount+'</td><td>'+(m.liveTickSeen?'YES':'NO')+'</td><td>'+esc(status+' · '+reason)+'</td></tr>';
+    }).join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No market objects have been received from Deriv yet.</div>';
+  $('quantSummary').textContent=mesh.total+' pooled transitions across '+markets.size+' markets · '+complete+' markets with complete '+MESH_LOOKBACK+'-digit history for five windows.';
+  $('quantEdges').textContent=String(Object.keys(mesh.edges).length);
+  const top=Object.entries(mesh.edges).sort((a,b)=>b[1]-a[1])[0];$('quantTop').textContent=top?top[0]:'—';$('quantSample').textContent=String(mesh.total);
+  $('quantCoverage').textContent=windows.filter(w=>w.total>0).length+'/'+MESH_WINDOW_COUNT;
+  const surface=Array.from({length:10},(_,from)=>Array.from({length:10},(_,to)=>{
+    const count=mesh.cond[from][to],share=(mesh.fromCount[from]||0)?count/mesh.fromCount[from]:0;
+    const height=Math.max(4,Math.round(count/max*82)),opacity=count?(.18+.72*count/max):.045;
+    return '<div class="quant-surface-cell" title="'+from+' → '+to+' · '+count+' observations · '+(share*100).toFixed(2)+'% from digit '+from+'" style="height:'+height+'px;background:rgba(70,155,235,'+opacity.toFixed(3)+' )"></div>';
+  }).join('')).join('');
+  $('quantSurface').innerHTML='<div class="quant-surface">'+surface+'</div>';
+  const head='<thead><tr><th>From / To</th>'+Array.from({length:10},(_,d)=>'<th>'+d+'</th>').join('')+'<th>Total</th></tr></thead>';
+  const body=Array.from({length:10},(_,from)=>{
+    const n=mesh.fromCount[from]||0;
+    return '<tr><th>'+from+'</th>'+Array.from({length:10},(_,to)=>{
+      const count=mesh.cond[from][to],pct=n?count/n*100:0,opacity=count?(.12+.78*count/max):.035;
+      return '<td><span class="quant-cell" title="'+count+' observed transitions · '+pct.toFixed(2)+'%" style="background:rgba(62,143,220,'+opacity.toFixed(3)+')">'+(n?pct.toFixed(1)+'%':'—')+'</span></td>';
+    }).join('')+'<td>'+n+'</td></tr>';
+  }).join('');
+  $('quantMatrix').innerHTML='<table class="quant-matrix">'+head+'<tbody>'+body+'</tbody></table>';
+}
+function renderTopBalance(){
+  const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
+  if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
+}
+function renderAll(){
+  const route=currentPageRoute();
+  const marketPages=['home','RF','EO','OU','MT','scanner','quant-lab'];
+  renderMarkets();
+  renderPrediction();
+  renderSignals();
+  renderPaper();
+  if(marketPages.includes(route))renderMesh();
+  renderFamilyCalculations();
+  if(route==='MT')renderMatchesZone();
+  if(route==='touch')renderTouchPage();
+  if(route==='threads')renderThreadsPage();
+  if(route==='ai')renderAIPage();
+  if(route==='quant-lab')renderQuantLab();
+  renderTopBalance();
+}
+function maybeSchedulePaper(m,s){
+  if(!running)return;
+  // Once AUTO is armed, do not create a parallel stream of pretend paper orders.
+  // Each accepted AUTO buy below creates its own paired verification row instead.
+  // After this page has accepted an AUTO buy, keep samples matched while AUTO is
+  // selected—even after the session cap disarms it—rather than letting paper
+  // checks continue past the configured live-order limit.
+  if(tradeArmed||liveMatchedPaperSession)return;
+  // Paper-only mode uses the same cross-family qualified ranking and 75 score floor.
+  const top=rankedFamilySignals({eligibleOnly:true,minScore:75}).filter(x=>x.m.symbol===m.symbol)[0];
+  if(!top)return;
+  s=top.s;
+  const entryIndex=m.prices.length-1,key=`${m.symbol}|${s.family}`;
+  const nextAllowed=signalLocks.get(key)||-1;if(entryIndex<nextAllowed)return;
+  // Over/Under is evaluated on every new three-tick sequence; other families retain their cooldown.
+  signalLocks.set(key,entryIndex+(s.family==='OU'?1:Math.max(5,Number(s.horizon)||1)+4));
+  pending.push({symbol:m.symbol,market:m.name,family:s.family,pick:s.pick,score:s.score,horizon:s.horizon,entryIndex,targetIndex:entryIndex+s.horizon,entryPrice:m.prices[entryIndex],entryPriceText:m.quoteTexts.at(-1)||String(m.prices[entryIndex]),entryDigit:m.digits.at(-1),barrier:Number(s.pick.split(' ').at(-1)),created:Date.now()});
+  log(`Top-signal paper check queued: ${m.name} ${s.pick} · score ${s.score}/100 · ${s.horizon} tick(s).`);
+  renderPaper();
+}
+function liveContractPrice(c,side){
+  const keys=side==='entry'?['entry_tick_display_value','entry_tick','entry_spot']:['exit_tick_display_value','exit_tick','exit_spot'];
+  for(const key of keys){const value=c?.[key];if((typeof value==='string'||typeof value==='number')&&String(value).trim()!=='')return String(value);}
+  return null;
+}
+function scheduleMatchedLivePaper(signal,contractId,bought,source,mode,stake){
+  if(!contractId)return;
+  // Link to the accepted contract, not a later public-scanner tick.
+  if(!liveMatchedPaperSession){
+    liveMatchedPaperSession=true;
+    pending=pending.filter(x=>x.liveMirror);
+  }
+  const horizon=Math.max(1,Math.round(Number(signal.horizon)||1));
+  const pos={
+    contractId:String(contractId),symbol:signal.symbol,market:signal.market,
+    family:signal.family,pick:signal.pick,score:signal.score,horizon,
+    entryIndex:-1,targetIndex:-1,entryPrice:null,
+    entryPriceText:liveContractPrice(bought,'entry')||'Waiting for Deriv entry tick/spot…',
+    exitPriceText:liveContractPrice(bought,'exit')||'—',
+    entryDigit:null,barrier:Number(signal.pick.split(' ').at(-1)),created:Date.now(),
+    liveMirror:true,executionSource:source,mode,
+    buyPriceText:bought?.buy_price!==undefined?String(bought.buy_price):String(stake),
+    stake:Number(stake),contractStatus:'OPEN'
+  };
+  pending.push(pos);
+  log(`Deriv-matched verification linked to accepted contract ${contractId}: ${signal.market} ${signal.pick}. Waiting for Deriv entry/exit tick/spot values and settlement.`);
+  renderPaper();
+}
+function updateLivePaperFromContract(c){
+  const id=String(c?.contract_id||'');if(!id)return;
+  const index=pending.findIndex(x=>x.liveMirror&&x.contractId===id);
+  if(index<0)return;
+  const pos=pending[index],oldEntry=pos.entryPriceText,oldExit=pos.exitPriceText,oldStatus=pos.contractStatus;
+  // Spot columns show actual underlying spots reported by Deriv only.
+  if(c.entry_spot!==undefined&&c.entry_spot!==null&&String(c.entry_spot)!=='')pos.entryPriceText=String(c.entry_spot);
+  if(c.exit_spot!==undefined&&c.exit_spot!==null&&String(c.exit_spot)!=='')pos.exitPriceText=String(c.exit_spot);
+  if(c.status!==undefined&&c.status!==null)pos.contractStatus=String(c.status);
+  if(c.buy_price!==undefined&&c.buy_price!==null)pos.buyPriceText=String(c.buy_price);
+  if(c.sell_price!==undefined&&c.sell_price!==null)pos.sellPriceText=String(c.sell_price);
+  if(Number(c.is_sold)!==1){
+    if(oldEntry!==pos.entryPriceText||oldExit!==pos.exitPriceText||oldStatus!==pos.contractStatus)renderPaper();
+    return;
+  }
+  pending.splice(index,1);
+  const profit=Number(c.profit),status=String(c.status||'').toLowerCase();
+  const result=status==='won'?'WIN':status==='lost'?'LOSS':profit>0?'WIN':profit<0?'LOSS':'VOID';
+  const row={
+    ...pos,time:new Date().toLocaleTimeString(),result,
+    entryPriceText:pos.entryPriceText||'—',exitPriceText:pos.exitPriceText||'—',
+    liveMirror:true,actualProfit:Number.isFinite(profit)?profit:null,
+    buyPriceText:c.buy_price!==undefined?String(c.buy_price):pos.buyPriceText,
+    sellPriceText:c.sell_price!==undefined?String(c.sell_price):pos.sellPriceText
+  };
+  paper.push(row);if(paper.length>500)paper=paper.slice(-500);
+  log(`Deriv contract ${id} mirrored to verification: ${result} · entry tick/spot ${row.entryPriceText} · exit tick/spot ${row.exitPriceText} · P/L ${Number.isFinite(profit)?profit.toFixed(2):'unavailable'}.`);
+  renderPaper();
+}
 function resolvesPosition(pos,m){
   const i=pos.targetIndex,exit=m.prices[i],digit=m.digits[i];if(!Number.isFinite(exit)||!Number.isInteger(digit))return null;
   let win=false;
