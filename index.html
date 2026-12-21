@@ -159,8 +159,17 @@
       </div>
     </section>
     <div class="section" id="familyTradeWorkspace">
-      <div class="rowhead"><h3 id="familyTradeHeading" style="font-size:14px;margin:0">Family trade table</h3><span id="familyTradeStatus" class="route-badge">LIVE CANDIDATES</span></div>
-      <p class="smallmuted">This table is restricted to this family’s own strategy and gates. A row can be traded manually only when its family gate, 75+ score, live-tick freshness, account authorization and risk checks all pass. Arm the account in Bots first.</p>
+      <div class="rowhead">
+        <h3 id="familyTradeHeading" style="font-size:14px;margin:0">Family execution table</h3>
+        <span id="familyTradeStatus" class="route-badge">ACCOUNT DISARMED</span>
+      </div>
+      <p class="smallmuted">This is the execution table for this family only. TRADE NOW sends one Deriv order through proposal review and final confirmation. AUTO must be separately armed for this family and stops when you leave its page. Both use this family’s own strategy and risk checks.</p>
+      <div class="controls" style="margin:10px 0 12px">
+        <button id="familyAutoArmBtn" type="button" class="btn primary">ARM AUTO FOR THIS FAMILY</button>
+        <button id="familyAutoStopBtn" type="button" class="btn danger" disabled>STOP THIS FAMILY AUTO</button>
+        <span id="familyAutoState" class="route-badge">FAMILY AUTO OFF</span>
+        <a class="navlink" href="#bots">Bots · account, DEMO / REAL and risk settings</a>
+      </div>
       <div id="familyTradeTable" class="tablewrap"><div class="smallmuted" style="padding:10px">Waiting for live family candidates…</div></div>
     </div>
   </section>
@@ -255,25 +264,6 @@
     </div>
     <div id="indicatorSettingStatus" class="smallmuted" style="margin-top:8px">KAMA/ALMA values appear on every market card and family calculation.</div>
     <div class="touch-note" style="margin-top:12px">When enabled, Rise/Fall manual and AUTO orders require a fresh KAMA/ALMA crossover in the same direction. The usual family evidence gates, fresh-tick check and risk limits still apply.</div>
-  </section>
-
-  <section class="panel section" id="scannerFamilyTradeDesk" data-page-view="scanner">
-    <div class="page-titlebar"><h2>Family Trade Desk</h2><span class="route-badge">ONE FAMILY AT A TIME</span></div>
-    <p class="smallmuted">Choose one contract family and trade only candidates produced by that family’s own engine. The table refreshes with live ticks and uses the same family-specific gates as its dedicated page.</p>
-    <div class="controls" style="margin:10px 0 12px">
-      <label class="pip-field" style="min-width:210px">Select family
-        <select id="scannerTradeFamily">
-          <option value="RF">Rise / Fall</option>
-          <option value="EO">Even / Odd</option>
-          <option value="OU">Over / Under</option>
-          <option value="MT">Matches</option>
-        </select>
-      </label>
-      <a class="navlink" href="#bots">Open Bots · select DEMO / MANUAL and arm account</a>
-    </div>
-    <div class="rowhead"><h3 id="scannerFamilyTradeHeading" style="font-size:14px;margin:0">Rise / Fall · live trade candidates</h3><span id="scannerFamilyTradeStatus" class="route-badge">ACCOUNT DISARMED</span></div>
-    <p class="smallmuted">TRADE is enabled only when this family’s gate passes, score is at least 75, the market tick is fresh, its required family arm is active, and a Deriv account is authorized and armed in MANUAL mode. No other family’s signal can be sent from this table.</p>
-    <div id="scannerFamilyTradeTable" class="tablewrap"><div class="smallmuted" style="padding:10px">Waiting for live family candidates…</div></div>
   </section>
 
   <section class="panel section" id="touchPage" data-page-view="touch">
@@ -445,6 +435,7 @@ let closedContractIds=new Set(), autoCooldowns=new Map(), lastAutoOrderAt=0;
 let balanceRefreshPending=false;
 let ouArmExpiry=new Map(), bubbleOuArmExpiry=new Map(), ouLastQueuedTick=new Map();
 let bubbleManualArmedKey='';
+let familyAutoActive='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
 const AUTO_MIN_GAP_MS=0; // No wall-clock wait between AUTO entries; live-tick and contract safeguards remain.
@@ -1482,10 +1473,7 @@ function renderFamilyCalculations(){
 async function tradeFamilyCandidate(symbol,family,pick){
   try{
     const route=currentPageRoute(),routeFamily=PAGE_INFO[route]?.filter;
-    const scannerDeskSelection=$('scannerTradeFamily')?.value||'RF';
-    const fromScannerDesk=route==='scanner'&&scannerDeskSelection===family;
-    if(!fromScannerDesk&&(route!==family||routeFamily!==family))throw new Error('Select this same family in the Scanner Family Trade Desk or open its dedicated family page before trading.');
-    if($('executionStyle')?.value!=='manual')throw new Error('Select MANUAL execution in Bots before using a family-table Trade button.');
+    if(route!==family||routeFamily!==family)throw new Error('Open this family page to trade its candidates.');
     if(!tradeArmed)throw new Error('Execution is disarmed. Connect Deriv, select the intended account and arm MANUAL execution in Bots.');
     if(tradeBusy)throw new Error('An order request is already in progress.');
     const live=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>row.m.symbol===symbol&&row.s.family===family&&row.s.pick===pick);
@@ -1508,8 +1496,12 @@ async function tradeFamilyCandidate(symbol,family,pick){
     const tickIndex=m.prices.length-1;
     const signal={...live.s,symbol:m.symbol,market:m.name,family,pick,eligible:true,
       tickIndex,_signalTickIndex:tickIndex,_signalTickEpoch:tick??null};
+    if(familyAutoActive===family){
+      familyAutoActive='';
+      log('FAMILY AUTO STOPPED before a manual '+familyName(family)+' table order.');
+    }
     $('tradeError')?.classList.add('hidden');
-    setTradeStatus('Family-table candidate rechecked. Opening the existing MANUAL Deriv proposal and confirmation flow…');
+    setTradeStatus('Family candidate rechecked. Opening the Deriv proposal and final order confirmation…');
     await executeSignal(signal,'manual');
     renderFamilyTradeTable();
   }catch(error){
@@ -1519,38 +1511,65 @@ async function tradeFamilyCandidate(symbol,family,pick){
     renderFamilyTradeTable();
   }
 }
+function armFamilyAuto(family){
+  try{
+    if(currentPageRoute()!==family||$('familyFilter')?.value!==family)throw new Error('Open the family page you want to run. Only that one family can be armed.');
+    if($('executionStyle')?.value!=='auto')throw new Error('Set Execution style to AUTO in Bots first.');
+    if(!running)throw new Error('Start Scan first so AUTO can react only to fresh live ticks.');
+    if(!tradeArmed)throw new Error('Connect Deriv, select the intended account and arm AUTO execution in Bots first.');
+    const account=selectedTradeAccount(),mode=tradeMode();
+    if(!account)throw new Error('Select an authorized Deriv account before arming this family.');
+    if(!tradeSocket||tradeSocket.readyState!==WebSocket.OPEN||tradeSocketKey!==mode+':'+account.account_id)throw new Error('The authenticated Deriv trading channel is not ready. Re-arm execution in Bots.');
+    if(mode==='real'&&$('realPhrase')?.value.trim()!=='TRADE REAL')throw new Error('REAL mode confirmation is missing. Re-arm REAL execution in Bots.');
+    familyAutoActive=family;
+    $('tradeError')?.classList.add('hidden');
+    setTradeStatus(mode.toUpperCase()+' AUTO is armed for '+familyName(family)+' only. It waits for the next fresh, qualified family signal.');
+    log('FAMILY AUTO ARMED · '+familyName(family)+' only. Other family strategies are blocked from AUTO execution.');
+    renderFamilyTradeTable();
+  }catch(error){
+    showTradeError(error.message||String(error));
+    setTradeStatus('Family AUTO not armed: '+(error.message||String(error)));
+  }
+}
+function stopFamilyAuto(family){
+  if(familyAutoActive===family){
+    familyAutoActive='';
+    log('FAMILY AUTO STOPPED · '+familyName(family)+'.');
+    setTradeStatus(familyName(family)+' AUTO stopped. The Deriv account connection remains available.');
+  }
+  renderFamilyTradeTable();
+}
 function renderFamilyTradeTable(){
-  const route=currentPageRoute();
-  const familyRoutes=['RF','EO','OU','MT'];
-  const scannerDesk=route==='scanner';
-  const family=scannerDesk?($('scannerTradeFamily')?.value||'RF'):PAGE_INFO[route]?.filter;
-  const host=$(scannerDesk?'scannerFamilyTradeTable':'familyTradeTable');
-  const heading=$(scannerDesk?'scannerFamilyTradeHeading':'familyTradeHeading');
-  const statusBadge=$(scannerDesk?'scannerFamilyTradeStatus':'familyTradeStatus');
-  if(!host||!['RF','EO','OU','MT'].includes(family)||(!scannerDesk&&!familyRoutes.includes(route)))return;
+  const route=currentPageRoute(),family=PAGE_INFO[route]?.filter,host=$('familyTradeTable');
+  if(!host||!['RF','EO','OU','MT'].includes(route)||family!==route)return;
   const rows=rankedFamilySignals({eligibleOnly:false,minScore:0})
     .filter(row=>row.s.family===family)
     .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score))
     .slice(0,40);
-  const now=Date.now(),manual=$('executionStyle')?.value==='manual';
-  const accountReady=Boolean(tradeArmed&&selectedTradeAccount());
-  if(heading)heading.textContent=familyName(family)+' · live trade candidates';
-  if(statusBadge)statusBadge.textContent=accountReady?(manual?'MANUAL ACCOUNT ARMED':'SWITCH TO MANUAL'):'ACCOUNT DISARMED';
+  const now=Date.now(),accountReady=Boolean(tradeArmed&&selectedTradeAccount());
+  const autoActive=familyAutoActive===family,mode=$('executionStyle')?.value||'manual';
+  $('familyTradeHeading').textContent=familyName(family)+' · live execution candidates';
+  $('familyTradeStatus').textContent=autoActive?'AUTO ARMED · '+family:(accountReady?'ACCOUNT ARMED · '+mode.toUpperCase():'ACCOUNT DISARMED');
+  $('familyAutoArmBtn').disabled=autoActive||!accountReady||mode!=='auto'||!running;
+  $('familyAutoArmBtn').textContent=autoActive?'AUTO ARMED FOR '+family:'ARM AUTO FOR THIS FAMILY';
+  $('familyAutoStopBtn').disabled=!autoActive;
+  $('familyAutoState').textContent=autoActive?'AUTO ON · '+family:'FAMILY AUTO OFF';
+  $('familyAutoState').className='route-badge'+(autoActive?' good':'');
   if(!rows.length){
     host.innerHTML='<div class="smallmuted" style="padding:12px">No live '+esc(familyName(family))+' candidates yet. Keep the scan running while this family builds enough market history; no signal is forced.</div>';
     return;
   }
-  host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Action</th></tr></thead><tbody>'+
+  host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Live state</th><th>Execution</th></tr></thead><tbody>'+
     rows.map(({m,s})=>{
       const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
       const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
       const bubble=s.strategy==='BUBBLE',ouArmed=family!=='OU'||(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0))>now;
       const bubbleManualReady=!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick;
       const scorePass=Boolean(s.eligible&&Number(s.score)>=75);
-      const ready=Boolean(scorePass&&fresh&&ouArmed&&bubbleManualReady&&accountReady&&manual&&!tradeBusy);
-      const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s '+(bubble?'BUBBLE':'OU')+' ARM':!bubbleManualReady?'ARM IN BUBBLE PANEL':!tradeArmed?'ARM ACCOUNT IN BOTS':!manual?'SELECT MANUAL IN BOTS':tradeBusy?'ORDER IN PROGRESS':'READY · MANUAL TRADE';
+      const ready=Boolean(scorePass&&fresh&&ouArmed&&bubbleManualReady&&accountReady&&!tradeBusy);
+      const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmed?'WAITING FOR 10s '+(bubble?'BUBBLE':'OU')+' ARM':!bubbleManualReady?'ARM IN BUBBLE PANEL':!tradeArmed?'ARM ACCOUNT IN BOTS':tradeBusy?'ORDER IN PROGRESS':autoActive?'FAMILY AUTO ACTIVE · MANUAL CLICK ALSO AVAILABLE':'READY · CLICK TO EXECUTE';
       const price=m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—');
-      return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE</button></td></tr>';
+      return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(price)+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn trade" data-family-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" '+(ready?'':'disabled')+'>TRADE NOW</button></td></tr>';
     }).join('')+'</tbody></table>';
   host.querySelectorAll('[data-family-trade]').forEach(button=>button.addEventListener('click',()=>tradeFamilyCandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick)));
 }
@@ -2284,7 +2303,7 @@ function updateTradeMetrics(){
   renderStakePlan();
 }
 function disarmTrading(reason='Execution disarmed.'){
-  tradeArmed=false;$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
+  tradeArmed=false;familyAutoActive='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
   updateTradeMetrics();setTradeStatus(reason);log(reason);
   // Keep the account WebSocket open to continue receiving status for already-bought contracts.
 }
@@ -2596,17 +2615,35 @@ async function executeSignal(signal,source='manual'){
       const wording=`Place ${mode.toUpperCase()} order?\n\n${signal.pick}\nMarket: ${signal.market} (${signal.symbol})\nContract: ${mapped.contract_type}${mapped.barrier!==undefined?' · barrier '+mapped.barrier:''}\nDuration: ${Math.max(1,Math.round(Number(signal.horizon)||1))} tick(s)\nStake: ${askPrice} ${account.currency||'USD'}\nScore: ${signal.score}/100`;
       if(!window.confirm(wording)){setTradeStatus('Order cancelled before the buy request.');return;}
     }
-    if(signal.strategy==='BUBBLE'&&source==='manual'){
+    if(source==='manual'){
       const liveMarket=markets.get(signal.symbol);
       const expectedTick=Number.isInteger(signal._signalTickIndex)?signal._signalTickIndex:(Number.isInteger(signal.tickIndex)?signal.tickIndex:null);
-      const liveBubble=liveMarket?bubbleCandidateForMarket(liveMarket,signal.family,signal.pick):null;
-      if(bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick||
-         !liveMarket||!bubbleTickIsFresh(liveMarket)||expectedTick!==liveMarket.prices.length-1||
-         !liveBubble?.eligible||Number(liveBubble.score)<75){
-        throw new Error('Bubble signal changed while the proposal was open. No BUY sent; arm and review the next fresh strong Bubble signal.');
+      const tickTime=Number(liveMarket?.raw?.at(-1)?.t),tickAge=Number.isFinite(tickTime)?Date.now()-tickTime*1000:Infinity;
+      const liveRow=rankedFamilySignals({eligibleOnly:true,minScore:75}).find(row=>
+        row.m.symbol===signal.symbol&&row.s.family===signal.family&&row.s.pick===signal.pick&&
+        (row.s.strategy||'')===(signal.strategy||''));
+      if(!liveMarket||!liveMarket.connected||!liveMarket.liveTickSeen||tickAge < -2000||tickAge>8000||
+         expectedTick!==liveMarket.prices.length-1||!liveRow){
+        throw new Error('Family signal changed while the proposal was open. No BUY sent; wait for the next fresh 75+ candidate.');
       }
-      if(signal.family==='OU'&&(bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0)<=Date.now()){
-        throw new Error('Bubble Over/Under 10-second arm expired while the proposal was open. No BUY sent.');
+      if(signal.family==='OU'){
+        if(signal.strategy==='BUBBLE'){
+          if((bubbleOuArmExpiry.get(signal.symbol+'|'+signal.pick)||0)<=Date.now()){
+            throw new Error('Bubble Over/Under 10-second arm expired while the proposal was open. No BUY sent.');
+          }
+        }else{
+          const liveOU=bestOverUnderSetup(liveMarket);
+          if((ouArmExpiry.get(signal.symbol+'|'+signal.pick)||0)<=Date.now()||!liveOU?.eligible||liveOU.pick!==signal.pick){
+            throw new Error('Native Over/Under 10-second arm or three-tick cascade changed while the proposal was open. No BUY sent.');
+          }
+        }
+      }
+      if(signal.strategy==='BUBBLE'){
+        const liveBubble=bubbleCandidateForMarket(liveMarket,signal.family,signal.pick);
+        if(bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick||
+           !liveBubble?.eligible||Number(liveBubble.score)<75){
+          throw new Error('Bubble signal changed while the proposal was open. No BUY sent; arm and review the next fresh strong Bubble signal.');
+        }
       }
     }
     if(!tradeArmed)throw new Error('Execution was stopped before the buy request. Proposal only; no purchase request was sent.');
@@ -2681,7 +2718,9 @@ function autoPerformanceBrake(signal){
 function maybeAutoExecute(tickedSymbol){
   // Never pile up old signals behind an in-flight buy, queue drain, or balance refresh.
   // A fresh tick after the current operation is the only candidate that may enter.
+  const activeRoute=currentPageRoute();
   if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol||tradeBusy||autoQueueRunning||autoOrderQueue.length||balanceRefreshPending)return;
+  if(!['RF','EO','OU','MT'].includes(activeRoute)||familyAutoActive!==activeRoute||$('familyFilter').value!==activeRoute)return;
   // Enforce session safeguards before ranking/queueing. Once a configured cap
   // is reached, stop once instead of queuing repeated orders that cannot execute.
   const maxOrders=Math.max(1,Math.min(100,Number($('tradeMaxOrders').value)||10));
@@ -2840,7 +2879,7 @@ async function beginOAuth(){
 }
 $('startBtn').addEventListener('click',startScan);$('stopBtn').addEventListener('click',stopScan);$('connectBtn').addEventListener('click',beginOAuth);$('logoutBtn').addEventListener('click',()=>{disarmTrading('Disconnected from Deriv.');if(location.protocol!=='file:')window.location.assign(new URL('/logout',location.origin).href);});$('familyFilter').addEventListener('change',()=>{renderAll();log(`Signal view changed to ${$('familyFilter').selectedOptions[0].textContent}.`);});
 $('tradeMode').addEventListener('change',()=>{disarmTrading('Account type changed; arm again to continue.');$('realPhraseWrap').classList.toggle('hidden',$('tradeMode').value!=='real');if($('tradeMode').value!=='real')$('realPhrase').value='';renderTradeAccounts();resetStakeProgression('Account type changed; Martingale progression reset.');});
-$('executionStyle').addEventListener('change',()=>{if(tradeArmed)disarmTrading('Execution style changed; review and arm again.');persistTradeRiskSettings();});
+$('executionStyle').addEventListener('change',()=>{familyAutoActive='';if(tradeArmed)disarmTrading('Execution style changed; review and arm again.');persistTradeRiskSettings();renderFamilyTradeTable();});
 $('tradeAccount').addEventListener('change',()=>{disarmTrading('Account changed; arm again to continue.');resetStakeProgression('Account changed; Martingale progression reset.');});
 for(const id of ['tradeStake','tradeStakeCap','tradeCompounding','tradeCompoundPct','tradeMartingale','tradeMartingaleMult','tradeMartingaleMaxSteps','tradeMaxOrders','tradeMaxOpen','tradeLossLimit','tradeLossStreak']){
   const el=$(id);
@@ -2870,6 +2909,11 @@ function currentPageRoute(){
 }
 function applyPageRoute(){
   const route=currentPageRoute(),info=PAGE_INFO[route];
+  if(familyAutoActive&&familyAutoActive!==route){
+    const previousFamily=familyAutoActive;
+    familyAutoActive='';
+    log('FAMILY AUTO STOPPED automatically after leaving '+familyName(previousFamily)+'.');
+  }
   $('familyFilter').value=info.filter||'ALL';
   document.body.dataset.page=route;
   document.querySelectorAll('[data-page-view]').forEach(el=>{
@@ -2909,6 +2953,8 @@ $('quantAgentEnableToggle')?.addEventListener('change',()=>{
 restoreTradeRiskSettings();
 restoreScannerSettings();
 restoreBubbleSettings();
+$('familyAutoArmBtn')?.addEventListener('click',()=>armFamilyAuto(currentPageRoute()));
+$('familyAutoStopBtn')?.addEventListener('click',()=>stopFamilyAuto(currentPageRoute()));
 $('bubbleMarketSelect')?.addEventListener('change',()=>{bubbleManualArmedKey='';renderBubbleStrategy();});
 for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
   $(id)?.addEventListener('change',()=>{
