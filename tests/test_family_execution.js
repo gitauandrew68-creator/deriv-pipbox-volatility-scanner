@@ -60,8 +60,10 @@ const init = section('function initFamilyTradeDesks(){', 'function showFamilyDes
 assert.match(init, /loadFamilyDeskProfiles\(\)/, 'profiles must initialize before the family desks render');
 assert.match(init, /data-family-candidate-arm/, 'candidate ARM clicks must be handled in the family desk');
 assert.match(init, /data-family-trade/, 'TRADE NOW clicks must be handled in the family desk');
-assert.match(init, /tradeFamilyCandidate\(trade\.dataset\.symbol,family,trade\.dataset\.pick\)/,
-  'TRADE NOW must call the family-scoped manual execution function');
+assert.match(init, /tradeFamilyCandidate\(trade\.dataset\.symbol,family,trade\.dataset\.pick,trade\.dataset\.strategy\|\|'NATIVE'\)/,
+  'TRADE NOW must pass the exact family strategy row to manual execution');
+assert.match(init, /armFamilyCandidate\(arm\.dataset\.symbol,family,arm\.dataset\.pick,arm\.dataset\.strategy\|\|'NATIVE'\)/,
+  'candidate ARM must pass the exact family strategy row');
 assert.match(init, /armFamilyAccount\(family\)/, 'account ARM must stay on the current family page');
 assert.match(init, /armFamilyAutoFromDesk\(family\)/, 'family AUTO ARM must stay on the current family page');
 
@@ -72,6 +74,8 @@ assert.doesNotMatch(accountArm, /location\.hash|location\.assign|openUrl/, 'fami
 
 const trade = section('async function tradeFamilyCandidate(', 'function armFamilyAuto(');
 assert.match(trade, /route!==family\|\|routeFamily!==family/, 'trade click must be restricted to its matching family page');
+assert.match(trade, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'TRADE NOW must use a strategy-specific candidate key');
+assert.match(trade, /liveFamilyStrategyCandidate\(symbol,family,pick,exactStrategy\)/, 'TRADE NOW must re-evaluate the exact strategy rather than the strongest family aggregate');
 assert.match(trade, /familyManualArmedKey!==candidateKey/, 'TRADE NOW must require ARM on that exact candidate row');
 assert.match(trade, /await executeSignal\(signal,'manual'\)/, 'TRADE NOW must call the authenticated Deriv manual order flow');
 assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade must not be hidden just because shared mode is AUTO');
@@ -89,7 +93,10 @@ assert.match(autoArm, /!tradeArmed/, 'family AUTO requires the Deriv account to 
 assert.match(autoArm, /tradeSocket\.readyState!==WebSocket\.OPEN/, 'family AUTO requires a ready authenticated trading socket');
 
 const renderer = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
+assert.match(renderer, /rankedFamilyStrategySignals\(\{eligibleOnly:false,minScore:0\}\)/, 'trade table must list every native and Bubble strategy independently');
 assert.match(renderer, /row\.s\.family===family/, 'table must only show the current page family');
+assert.match(renderer, /data-strategy=\"\'+esc\(strategy\)/, 'each strategy row must carry its exact strategy identifier');
+assert.match(renderer, /familyStrategyCandidateKey\(m\.symbol,family,s\.pick,strategy\)/, 'strategy ARM state must be row-specific');
 assert.match(renderer, /data-family-candidate-arm/, 'table must render candidate ARM actions');
 assert.match(renderer, /data-family-trade/, 'table must render a real trade action');
 assert.match(renderer, /familyAutoActive===family/, 'table must show its own family AUTO state');
@@ -98,6 +105,10 @@ const auto = section('function maybeAutoExecute(', 'async function drainAutoOrde
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
 assert.match(auto, /if\(!aiActive&&!familyActive\)return/, 'AUTO must remain blocked unless a page-specific family is armed');
+const autoDispatch = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
+assert.match(autoDispatch, /rankedFamilyStrategySignals\(\{eligibleOnly:true,minScore:75\}\)/, 'AUTO must select among the separate strategies inside the active family');
+const executeAuto = section('async function executeSignal(', 'async function manualTrade(');
+assert.match(executeAuto, /rankedFamilyStrategySignals\(\{eligibleOnly:true,minScore:75\}\)[\s\S]{0,350}signal\.strategy/, 'AUTO must revalidate the exact strategy before sending a buy');
 assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family AUTO must be limited to four family routes');
 
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
@@ -151,11 +162,19 @@ assert.match(armControls, /armButton\.disabled=!active\|\|tradeBusy/, 'account A
 assert.match(armControls, /autoButton\.disabled=!active\|\|tradeBusy\|\|auto/, 'AUTO ARM must remain clickable to display its exact missing precondition');
 
 const candidateArm = section('function armFamilyCandidate(', 'function renderFamilyTradeDesks(');
-assert.match(candidateArm, /if\(live\.s\.strategy==='BUBBLE'\)bubbleManualArmedKey=/, 'family table ARM must arm its own selected Bubble candidate');
+assert.match(candidateArm, /liveFamilyStrategyCandidate\(symbol,family,pick,exactStrategy\)/, 'family table ARM must validate the exact selected strategy');
+assert.match(candidateArm, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'family table ARM must arm the exact strategy key');
+assert.match(candidateArm, /if\(exactStrategy==='BUBBLE'\)bubbleManualArmedKey=/, 'family table ARM must arm its own selected Bubble candidate');
 assert.doesNotMatch(candidateArm, /ARM this Bubble candidate in the Bubble Heatmap panel first/, 'Bubble family-table ARM must not require a second hidden arming step');
 assert.match(candidateArm, /The native Over\/Under 10-second arm is not active/, 'native Over/Under candidate ARM must preserve its exact 10-second cascade check');
 
 const armDeskRows = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
 assert.match(armDeskRows, /data-family-candidate-arm[\s\S]{0,220}\(!tradeBusy\?'':'disabled'\)/, 'candidate ARM buttons must be clickable so gate failures can be explained');
 
-console.log('PASS: four independent family desk mounts, in-page settings/account ARM, candidate ARM + TRADE NOW, one-family AUTO latch, navigation stop, and pre-BUY revalidation.');
+assert.match(html, /function rankedFamilyStrategySignals\(/, 'independent strategy ranking must exist');
+assert.match(html, /rankedStrategySignalsCacheKey/, 'strategy cache must refresh when Bubble settings or live ticks change');
+assert.match(html, /function familyStrategyCandidateKey\(/, 'each strategy candidate must have its own ARM identity');
+assert.match(html, /<th>Strategy<\\/th>/, 'family calculations must display a separate strategy column');
+assert.equal((html.match(/if\(matches\)cand\.push\(matches\);/g)||[]).length,1, 'Matches Mesh candidate must not be duplicated');
+
+console.log('PASS: independent family/strategy calculations, exact per-strategy ARM and MANUAL/AUTO execution, family-only routing, Bubble readiness, and Matches Mesh-only gates.');
