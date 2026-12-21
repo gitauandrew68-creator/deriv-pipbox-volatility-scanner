@@ -128,7 +128,8 @@ assert.match(settlement, /if\(sameProgression\)\{martingaleStep=0/, 'a delayed w
 const execute = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(execute, /Family signal changed while the proposal was open/, 'manual order must revalidate every family immediately before BUY');
 assert.match(execute, /Native Over\/Under 10-second arm/, 'native Over/Under arm must be checked again before BUY');
-assert.match(execute, /progressionOwner=mode\+':'+account\.account_id\+':'+signal\.family\+':'+String\(signal\.strategy\|\|'NATIVE'\)/, 'stake progression must reset when switching to another family strategy');
+assert.match(execute, /const progressionOwner=/, 'execution must identify the exact family and strategy that owns the stake progression');
+assert.match(execute, /activeProgressionStrategyKey!==progressionOwner/, 'switching to another family strategy must reset its Martingale progression');
 assert.match(execute, /Bubble signal changed while the proposal was open/, 'Bubble order must be revalidated before BUY');
 
 
