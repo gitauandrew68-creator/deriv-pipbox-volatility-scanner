@@ -100,3 +100,14 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Bots contains the existing Deriv OAuth accounts, DEMO/REAL selector, balance display, compounding, Martingale 1.20 controls, session risk limits, disarmed-by-default execution, P/L and trade verification.
 - The live market-data WebSocket and authenticated execution channel remain shared across pages. Navigation does not create additional market subscriptions or reset the current scanner session.
 - The backend /health build marker has been updated to V4.0. Confirm the newest Render deployment is live and /health returns V4.0-PIPBOX-STYLE-WORKSPACE before using the public site as the new workspace.
+
+## V4.1 — Quant Lab autonomous Over/Under research agent
+
+- Quant Lab now includes a server-side DeepSeek agent using ReAct tool calls and Reflexion-style evaluation, with shared research memory. The agent is scoped to Over/Under research only; it cannot send orders or edit the family execution engines.
+- Set the secret environment variable `DEEPSEEK_API_KEY` in Render → Environment. Never commit the key, paste it into the browser, or add it to index.html. The agent uses the official DeepSeek Chat Completions endpoint and the `deepseek-flash` model.
+- The research button remains unavailable until at least one market has 20 minutes of fresh live tick capture. Historical `ticks_history` rows do not count toward that live-capture gate. Live tick retention is capped at 3,600 rows per market.
+- The fixed walk-forward sweep evaluates Under 6 (digits 0–5) and Over 4 (digits 5–9), rolling tick windows of 60/120/300, 1m/5m/15m time windows, and two predeclared features: rolling-side frequency and current-digit conditional transitions.
+- Monte Carlo verification uses 1,000 simulations, a moving-block bootstrap confidence interval, and a baseline-null simulation. A window passes only with at least 80 signals, at least 1.5 percentage points of measured edge, a 95% bootstrap lower bound above its baseline, and a null Monte Carlo p-value no greater than 0.05.
+- A research hypothesis is saved only when at least two tick windows pass in each of at least two timeframes for the same market, side, and feature. Failed hypotheses remain visible as unvalidated and are not promoted into live trading logic.
+- Shared memory and reports are held in the running service process. They are shared across Quant Lab runs while that process stays alive, but clear when Render restarts or redeploys unless persistent storage is added separately.
+- Quant Lab analysis is evidence for research, not a guarantee of future outcomes. The existing family strategies, paper verification, account authorization, AUTO/Manual order paths, and execution risk controls are not changed by this AI module.
