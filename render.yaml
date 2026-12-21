@@ -3,7 +3,7 @@ services:
     name: deriv-pipbox-volatility-scanner
     runtime: python
     plan: free
-    buildCommand: python -m py_compile server.py
+    buildCommand: python -m py_compile server.py quantlab_agent.py
     startCommand: python server.py
     healthCheckPath: /health
     envVars:
