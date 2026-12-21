@@ -86,22 +86,29 @@ assert.equal(barrierOne.find(row => row.pick === 'BUBBLE OVER 1').baselineProbab
 assert.equal(barrierOne.find(row => row.pick === 'BUBBLE UNDER 1').baselineProbability, 0.1);
 
 // Bubble display prefixes map to the existing Deriv contract types and barrier field.
-assert.equal(JSON.stringify(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE EVEN' })), JSON.stringify({
-  contract_type: 'DIGITEVEN',
-  barrier: undefined
-});
-assert.equal(JSON.stringify(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE ODD' })), JSON.stringify({
-  contract_type: 'DIGITODD',
-  barrier: undefined
-});
-assert.equal(JSON.stringify(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE OVER 4' })), JSON.stringify({
-  contract_type: 'DIGITOVER',
-  barrier: '4'
-});
-assert.equal(JSON.stringify(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE UNDER 4' })), JSON.stringify({
-  contract_type: 'DIGITUNDER',
-  barrier: '4'
-});
+function assertJsonEqual(actual, expected, label) {
+  assert.equal(JSON.stringify(actual), JSON.stringify(expected), label);
+}
+assertJsonEqual(
+  context.contractFromSignal({ family: 'EO', pick: 'BUBBLE EVEN' }),
+  { contract_type: 'DIGITEVEN' },
+  'BUBBLE EVEN maps to DIGITEVEN'
+);
+assertJsonEqual(
+  context.contractFromSignal({ family: 'EO', pick: 'BUBBLE ODD' }),
+  { contract_type: 'DIGITODD' },
+  'BUBBLE ODD maps to DIGITODD'
+);
+assertJsonEqual(
+  context.contractFromSignal({ family: 'OU', pick: 'BUBBLE OVER 4' }),
+  { contract_type: 'DIGITOVER', barrier: '4' },
+  'BUBBLE OVER barrier maps to DIGITOVER'
+);
+assertJsonEqual(
+  context.contractFromSignal({ family: 'OU', pick: 'BUBBLE UNDER 4' }),
+  { contract_type: 'DIGITUNDER', barrier: '4' },
+  'BUBBLE UNDER barrier maps to DIGITUNDER'
+);
 
 // Equality must lose for both strict Over and strict Under barriers.
 const basePosition = { targetIndex: 0, entryPrice: 100, entryPriceText: '100', market: 'Test', symbol: 'TEST', score: 80, horizon: 1, barrier: 4 };
