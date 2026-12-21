@@ -86,19 +86,19 @@ assert.equal(barrierOne.find(row => row.pick === 'BUBBLE OVER 1').baselineProbab
 assert.equal(barrierOne.find(row => row.pick === 'BUBBLE UNDER 1').baselineProbability, 0.1);
 
 // Bubble display prefixes map to the existing Deriv contract types and barrier field.
-assert.deepEqual(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE EVEN' }), {
+assert.equal(JSON.stringify(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE EVEN' })), JSON.stringify({
   contract_type: 'DIGITEVEN',
   barrier: undefined
 });
-assert.deepEqual(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE ODD' }), {
+assert.equal(JSON.stringify(context.contractFromSignal({ family: 'EO', pick: 'BUBBLE ODD' })), JSON.stringify({
   contract_type: 'DIGITODD',
   barrier: undefined
 });
-assert.deepEqual(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE OVER 4' }), {
+assert.equal(JSON.stringify(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE OVER 4' })), JSON.stringify({
   contract_type: 'DIGITOVER',
   barrier: '4'
 });
-assert.deepEqual(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE UNDER 4' }), {
+assert.equal(JSON.stringify(context.contractFromSignal({ family: 'OU', pick: 'BUBBLE UNDER 4' })), JSON.stringify({
   contract_type: 'DIGITUNDER',
   barrier: '4'
 });
