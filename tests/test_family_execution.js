@@ -75,7 +75,8 @@ assert.doesNotMatch(accountArm, /location\.hash|location\.assign|openUrl/, 'fami
 const trade = section('async function tradeFamilyCandidate(', 'function armFamilyAuto(');
 assert.match(trade, /route!==family\|\|routeFamily!==family/, 'trade click must be restricted to its matching family page');
 assert.match(trade, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'TRADE NOW must use a strategy-specific candidate key');
-assert.match(trade, /liveFamilyStrategyCandidate\(symbol,family,pick,exactStrategy\)/, 'TRADE NOW must re-evaluate the exact strategy rather than the strongest family aggregate');
+assert.match(trade, /exactStrategy!=='NATIVE'/, 'family trade must reject Bubble strategies and keep them on AI page');
+assert.match(trade, /liveFamilyStrategyCandidate\(symbol,family,pick,'NATIVE'\)/, 'TRADE NOW must re-evaluate the exact native family candidate');
 assert.match(trade, /familyManualArmedKey!==candidateKey/, 'TRADE NOW must require ARM on that exact candidate row');
 assert.match(trade, /await executeSignal\(signal,'manual'\)/, 'TRADE NOW must call the authenticated Deriv manual order flow');
 assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade must not be hidden just because shared mode is AUTO');
