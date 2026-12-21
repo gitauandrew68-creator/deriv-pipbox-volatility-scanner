@@ -1039,8 +1039,10 @@ function renderBubbleStrategy(){
 }
 function armBubbleCandidate(symbol,family,pick){
   if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to arm a Bubble strategy candidate.');return;}
+  if(aiAutoFamily&&aiAutoFamily!==family)stopAIAuto();
   if($('aiTradeFamily')?.value!==family){
     $('aiTradeFamily').value=family;
+    aiManualArmedKey='';
     renderAIExecutionControls();renderAITradeTable();
   }
   armAICandidate(symbol,family,pick,'BUBBLE');
@@ -1053,7 +1055,8 @@ function disarmBubbleCandidate(){
 }
 async function tradeBubbleCandidate(symbol,family,pick){
   if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to trade a Bubble candidate.');return;}
-  if($('aiTradeFamily')?.value!==family)$('aiTradeFamily').value=family;
+  if(aiAutoFamily&&aiAutoFamily!==family)stopAIAuto();
+  if($('aiTradeFamily')?.value!==family){$('aiTradeFamily').value=family;aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();}
   await tradeAICandidate(symbol,family,pick,'BUBBLE');
   renderBubbleStrategy();
 }
@@ -1891,7 +1894,11 @@ function armAIAccount(){
   try{
     syncAIExecutionToGlobal();
     if($('authBadge')?.textContent!=='DERIV: AUTHORIZED')throw new Error('Connect Deriv from this AI page first.');
-    return armTrading().then(()=>{renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
+    return armTrading().then(armed=>{
+      renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();
+      if(armed!==true)showAIExecutionError($('tradeError')?.textContent||'AI account ARM was cancelled or did not complete.');
+      return armed;
+    });
   }catch(error){
     showAIExecutionError(error.message||String(error));
     return Promise.resolve(false);
@@ -3485,7 +3492,7 @@ $('bubbleFamilySelect')?.addEventListener('change',()=>{
 for(const id of ['bubbleLookback','bubbleMinEdge','bubbleBarrier']){
   $(id)?.addEventListener('change',()=>{
     persistBubbleSettings();
-    bubbleManualArmedKey='';
+    bubbleManualArmedKey='';aiManualArmedKey='';
     bubbleOuArmExpiry.clear();
     rankedSignalsRevision=-1;
     renderAll();
