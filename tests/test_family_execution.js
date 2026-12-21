@@ -33,7 +33,7 @@ assert.match(template, /data-family-setting="tradeStake"/, 'family desk must inc
 assert.match(template, /data-family-setting="tradeStakeCap"/, 'family desk must include per-order cap');
 assert.match(template, /data-family-setting="tradeMartingale"/, 'family desk must include Martingale control');
 assert.match(template, /data-family-setting="tradeLossLimit"/, 'family desk must include session loss stop');
-assert.match(template, /p\+'DeskTable'/, 'each desk template must build a unique family table host');
+assert.match(template, /DeskTable.*family-desk-table/, 'each desk template must build a unique family table host');
 assert.match(template, /data-family-action="arm-account"/, 'each family desk must include its own account ARM action');
 assert.match(template, /data-family-action="arm-auto"/, 'each family desk must include its own AUTO ARM action');
 assert.match(template, /data-family-action="disarm"/, 'each family desk must include its own DISARM action');
