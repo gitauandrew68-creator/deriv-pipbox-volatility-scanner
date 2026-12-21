@@ -341,6 +341,7 @@ let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
 let quantAgentEnabled=false,quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
+let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
 let tradeOrdersCount=0, tradeSessionPnL=0, tradeLossStreakCount=0;
@@ -1122,14 +1123,18 @@ function renderQuantLab(){
   if(!quantAgentStatusChecked)loadQuantLabAgentStatus();
   renderQuantLabAgentStatus();
 }
-function quantAgentLiveCapture(){
-  return [...markets.values()].map(m=>{
+function quantAgentLiveCapture(force=false){
+  const now=Date.now();
+  if(!force&&now-quantAgentCaptureCacheAt<1000)return quantAgentCaptureCache;
+  quantAgentCaptureCacheAt=now;
+  quantAgentCaptureCache=[...markets.values()].map(m=>{
     const ticks=(m.liveRows||[]).map(row=>[Number(row.time),lastDigit(m,row.text)])
       .filter(row=>Number.isFinite(row[0])&&row[0]>0&&Number.isInteger(row[1])&&row[1]>=0&&row[1]<=9)
       .slice(-3600);
     const span=ticks.length>1?Math.max(0,ticks.at(-1)[0]-ticks[0][0]):0;
     return {symbol:m.symbol,ticks,liveMinutes:span/60};
   }).filter(row=>row.ticks.length>=100);
+  return quantAgentCaptureCache;
 }
 function quantAgentSidePick(group){
   return group?.side==='UNDER6'?'UNDER 6':group?.side==='OVER4'?'OVER 4':'';
@@ -1184,7 +1189,10 @@ async function tradeQuantLabManualCandidate(hypothesisId){
   }
   renderQuantLabManualTradeTable();
 }
-function renderQuantLabManualTradeTable(){
+function renderQuantLabManualTradeTable(force=false){
+  const now=Date.now();
+  if(!force&&now-quantAgentManualTableRenderAt<1000)return;
+  quantAgentManualTableRenderAt=now;
   const host=$('quantAgentTradeTable');if(!host)return;
   const tradeRows=[
     ...pending.filter(row=>row.quantLabManual).map(row=>({...row,result:'OPEN'})),
