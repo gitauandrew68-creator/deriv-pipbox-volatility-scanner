@@ -166,7 +166,7 @@ assert.match(candidateArm, /liveFamilyStrategyCandidate\(symbol,family,pick,exac
 assert.match(candidateArm, /familyStrategyCandidateKey\(symbol,family,pick,exactStrategy\)/, 'family table ARM must arm the exact strategy key');
 assert.match(candidateArm, /if\(exactStrategy==='BUBBLE'\)bubbleManualArmedKey=/, 'family table ARM must arm its own selected Bubble candidate');
 assert.doesNotMatch(candidateArm, /ARM this Bubble candidate in the Bubble Heatmap panel first/, 'Bubble family-table ARM must not require a second hidden arming step');
-assert.match(candidateArm, /The native Over\/Under 10-second arm is not active/, 'native Over/Under candidate ARM must preserve its exact 10-second cascade check');
+assert.match(candidateArm, /The native Over\/Under 10-second cascade arm is not active/, 'native Over/Under candidate ARM must preserve its exact 10-second cascade check');
 
 const armDeskRows = section('function renderFamilyTradeDesk(family)', 'function renderTouchPage(');
 assert.match(armDeskRows, /data-family-candidate-arm[\s\S]{0,220}\(!tradeBusy\?'':'disabled'\)/, 'candidate ARM buttons must be clickable so gate failures can be explained');
