@@ -1618,10 +1618,7 @@ function quantAgentLiveTradeCandidate(group){
   if(expiry<=Date.now())return null;
   const native=bestOverUnderSetup(market);
   if(!native?.eligible||native.pick!==pick||Number(native.score)<75)return null;
-  const ranked=rankedFamilySignals({eligibleOnly:true,minScore:75});
-  const row=ranked.find(x=>x.m.symbol===group.symbol&&x.s.family==='OU'&&x.s.pick===pick&&x.s.strategy!=='BUBBLE');
-  if(!row)return null;
-  return {market,signal:row.s,tickIndex:market.prices.length-1,expiry};
+  return {market,signal:native,tickIndex:market.prices.length-1,expiry};
 }
 function armQuantLabManualCandidate(hypothesisId){
   if(!quantAgentEnabled){showTradeError('Enable Quant Lab AI first.');return;}
@@ -2444,6 +2441,9 @@ async function executeSignal(signal,source='manual'){
     if(!indicators?.cloudChanged||indicators.cloudDirection!==expectedCloud)throw new Error('Trade-on-cloud-change is enabled: wait for a fresh KAMA/ALMA crossover in the same direction as the Rise/Fall signal.');
   }
   if(!tradeArmed)throw new Error('Execution is disarmed. Press Connect account & arm execution first.');
+  if(signal?.strategy==='BUBBLE'&&source==='manual'&&bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick){
+    throw new Error('Arm this Bubble candidate in the Bubble Heatmap panel before placing a manual order.');
+  }
   if(!signal||!signal.eligible||!signal.symbol||!signal.pick)throw new Error("No fresh strong signal passed the selected family's evidence checks. The scanner will wait for the next top-ranked valid setup; no weak order was sent.");
   if(tradeBusy)throw new Error('An order request is already in progress.');
   const risk=validateTradeRisk(),account=selectedTradeAccount(),mode=tradeMode();
