@@ -326,20 +326,35 @@
     <div class="page-titlebar"><h2>Quant Lab · Autonomous Research + Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
     <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
     <section id="weeklyAIPanel" class="panel section" style="margin-top:12px">
-      <div class="rowhead"><h2>AI Writing Board · One-week Family Sweep</h2><span id="weeklyAIState" class="route-badge">CAPTURING</span></div>
-      <p class="smallmuted">The AI stores public live ticks locally in this browser for a rolling seven-day window. It then splits that window into 1m, 5m, 15m, 1h, 4h, 1d and 1w calculation windows, runs each family’s own native strategy, and ranks the best candidate answers from rank 1 down. Scores are research heuristics, not guaranteed win rates.</p>
+      <div class="rowhead"><h2>AI Writing Board · Adjustable Timeframe Family Sweep</h2><span id="weeklyAIState" class="route-badge">CAPTURING</span></div>
+      <p class="smallmuted">Choose the calculation lookback before running. 5m is the quick default; longer selections fetch only the history needed for that lookback and its walk-forward checks. Each family and strategy stays separate. Heuristic scores are not win probabilities.</p>
       <div class="pip-setting-grid" style="margin-top:10px">
+        <label class="smallmuted" for="weeklyTimeframeSelect">Calculation timeframe
+          <select id="weeklyTimeframeSelect" style="display:block;margin-top:6px;padding:9px;border-radius:8px;min-width:180px">
+            <option value="1m">1m · fastest</option>
+            <option value="5m" selected>5m · quick default</option>
+            <option value="15m">15m</option>
+            <option value="1h">1h</option>
+            <option value="4h">4h</option>
+            <option value="1d">1d</option>
+            <option value="1w">1w · longest lookback</option>
+            <option value="ALL">ALL · calculate all seven splits</option>
+          </select>
+        </label>
         <label class="pip-toggle"><input id="weeklyCaptureToggle" type="checkbox" checked> Capture live ticks automatically</label>
-        <label class="pip-toggle"><input id="weeklyAutoToggle" type="checkbox"> Auto-run when a complete 7-day sample is available (OFF on each site opening)</label>
+        <label class="pip-toggle"><input id="weeklyAutoToggle" type="checkbox"> Auto-run selected timeframe when its history is ready (OFF on each site opening)</label>
       </div>
-      <div id="weeklyAICoverage" class="smallmuted" style="margin:10px 0">Opening local weekly market history…</div>
+      <div id="weeklyAICoverage" class="smallmuted" style="margin:10px 0">Opening local market history…</div>
       <div class="controls">
-        <button id="weeklyRefreshBtn" type="button" class="btn">REFRESH WEEK DATA</button>
+        <button id="weeklyRefreshBtn" type="button" class="btn">REFRESH SELECTED HISTORY</button>
         <button id="weeklySweepBtn" type="button" class="btn primary">RUN FAMILY SWEEP</button>
         <span id="weeklySweepUpdated" class="smallmuted">No sweep completed yet.</span>
       </div>
-      <div id="weeklyAIStatus" class="family-desk-status" aria-live="polite">Recent history and live ticks are captured while scanning. Press RUN FAMILY SWEEP once to look back seven days for all configured markets, then calculate.</div>
-      <div id="weeklyAIWritingBoard" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">The writing board will rank Rise/Fall, Even/Odd, Over/Under, Matches and Differs independently after there is sufficient saved data.</div></div>
+      <div id="weeklyAIStatus" class="family-desk-status" aria-live="polite">Recent ticks are used first. The selected historical lookback is filled from Deriv only where needed, while the live feed continues updating.</div>
+      <div id="weeklyAIWritingBoard" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">The writing board will rank each selected timeframe's Rise/Fall, Even/Odd, Over/Under, Matches and Differs candidates independently.</div></div>
+      <div class="rowhead" style="margin-top:14px"><h3>AI Walk-forward Performance</h3><span class="route-badge">HISTORICAL OUTCOME CHECK</span></div>
+      <p class="smallmuted">This replays the same family gates at earlier points and checks the next real ticks. It reports hit rate and sample size, not profit or a guaranteed future win rate.</p>
+      <div id="weeklyAIPerformance" class="tablewrap"><div class="smallmuted" style="padding:10px">Run a timeframe sweep to calculate historical outcome performance.</div></div>
     </section>
     <div class="panel section" style="margin-top:12px">
       <div class="rowhead"><h2>Scanner data diagnostics</h2><span class="route-badge">LIVE HEALTH</span></div>
@@ -3908,6 +3923,21 @@ const WEEKLY_AI_TIMEFRAMES=[
   {label:'1m',seconds:60},{label:'5m',seconds:300},{label:'15m',seconds:900},
   {label:'1h',seconds:3600},{label:'4h',seconds:14400},{label:'1d',seconds:86400},{label:'1w',seconds:604800}
 ];
+function weeklySelectedTimeframes(){
+  const selected=String($('weeklyTimeframeSelect')?.value||localStorage.getItem('pipbox.weeklyTimeframe')||'5m');
+  if(selected==='ALL')return WEEKLY_AI_TIMEFRAMES.slice();
+  const match=WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===selected);
+  return match.length?match:WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label==='5m');
+}
+function weeklySelectedLookbackSeconds(){
+  return Math.max(...weeklySelectedTimeframes().map(tf=>tf.seconds),60);
+}
+function weeklyRequiredLookbackSeconds(){
+  const selected=weeklySelectedLookbackSeconds();
+  // Three selected windows allow a few independent historical checkpoints.
+  // The longest request remains capped at the rolling seven-day local dataset.
+  return Math.min(WEEKLY_AI_SECONDS,Math.max(selected,selected*3+120));
+}
 let weeklyAIDbPromise=null,weeklyAIBuffers=new Map(),weeklyAISequence=0;
 let weeklyAIDataBySymbol=new Map(),weeklyAIDataLoadedAt=0,weeklyAIStatusLoading=false;
 let weeklyAIResults=[],weeklyAILastSweepAt=0,weeklyAIAutoRunning=false;
@@ -3917,7 +3947,7 @@ let weeklyAISessionId=localStorage.getItem('pipbox.weekCacheSession')||Math.rand
 try{localStorage.setItem('pipbox.weekCacheSession',weeklyAISessionId);}catch(_){};
 let weeklyAIHistoryReqs=new Map(),weeklyAIBackfillStates=new Map();
 let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0,weeklyAIBackfillPreparing=false,weeklyAIBackfillRefreshTimer=null;
-let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='',weeklyAIBackfillLastRequestAt=0;
+let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='',weeklyAIBackfillLastRequestAt=0,weeklyAIBackfillLookbackSeconds=0;
 let weeklyAIBackfillWaiters=[],weeklyAIBackfillCurrentSymbol='',weeklyAISweepBusy=false;
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
@@ -4015,9 +4045,11 @@ async function storeWeeklyAIHistoryPage(symbol,rows){
   });
   return saved;
 }
-async function loadWeeklyAIWindow(){
+async function loadWeeklyAIWindow(requiredSeconds=WEEKLY_AI_SECONDS){
   await flushWeeklyAIBuffers();
-  const db=await weeklyAIDb(),nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-WEEKLY_AI_SECONDS;
+  const db=await weeklyAIDb(),nowSec=Math.floor(Date.now()/1000);
+  const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
+  const cutoff=nowSec-lookbackSeconds,retentionCutoff=nowSec-WEEKLY_AI_SECONDS;
   const cacheCutoff=Date.now()-WEEKLY_AI_CACHE_TTL_MS;
   const bySymbol=new Map();
   let earliest=Infinity,latest=0,totalTicks=0;
@@ -4028,8 +4060,12 @@ async function loadWeeklyAIWindow(){
       const cur=cursor.result;
       if(!cur)return;
       const row=cur.value,cachedAt=Number(row.cachedAt);
-      if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.lastTime)<cutoff){
+      if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.lastTime)<retentionCutoff){
         cur.delete();
+      }else if(Number(row.lastTime)<cutoff){
+        // Keep older chunks inside the seven-day rolling cache for a later, longer selection.
+        cur.continue();
+        return;
       }else{
         let packed=null;
         if(row.ticksPacked instanceof Float64Array)packed=row.ticksPacked;
@@ -4071,7 +4107,9 @@ async function loadWeeklyAIWindow(){
         if(timestamp>last)last=timestamp;
       }
     }
-    const ready=count>=MIN_TICKS&&first<=cutoff+120&&last>=nowSec-300;
+    const minimumReadyTicks=Math.min(MIN_TICKS,Math.max(12,Math.floor(lookbackSeconds*.5)));
+    const freshnessTolerance=Math.min(300,Math.max(10,Math.floor(lookbackSeconds*.1)));
+    const ready=count>=minimumReadyTicks&&first<=cutoff+120&&last>=nowSec-freshnessTolerance;
     marketCoverage[symbol]={first:Number.isFinite(first)?first:0,last,count,ready};
     if(ready)completeMarkets++;
   }
@@ -4080,24 +4118,25 @@ async function loadWeeklyAIWindow(){
   return {
     bySymbol,earliest,latest,markets:bySymbol.size,totalTicks,
     coverageSeconds:Math.max(0,latest-earliest),
-    completeMarkets,requiredMarkets:requiredSymbols.length,marketCoverage,
-    completeWeek:requiredSymbols.length>0&&completeMarkets===requiredSymbols.length
+    completeMarkets,requiredMarkets:requiredSymbols.length,marketCoverage,lookbackSeconds,
+    completeLookback:requiredSymbols.length>0&&completeMarkets===requiredSymbols.length,
+    completeWeek:lookbackSeconds===WEEKLY_AI_SECONDS&&requiredSymbols.length>0&&completeMarkets===requiredSymbols.length
   };
 }
 function updateWeeklyAIBackfillProgress(){
   const state=$('weeklyAIState'),coverage=$('weeklyAICoverage'),status=$('weeklyAIStatus');
   const states=[...weeklyAIBackfillStates.values()],done=states.filter(item=>item.complete).length;
   const failed=states.filter(item=>item.failed).length,total=states.length;
-  if(state&&weeklyAIBackfillActive)state.textContent='FETCHING 7-DAY HISTORY';
+  if(state&&weeklyAIBackfillActive)state.textContent='FETCHING SELECTED HISTORY';
   if(coverage&&total){
     coverage.textContent='Historical backfill '+done+'/'+total+' markets complete · '+weeklyAIBackfillTicks.toLocaleString()+
       ' ticks received · '+weeklyAIBackfillPages+' pages · current '+(weeklyAIBackfillCurrentSymbol||'preparing')+
       ' · '+(weeklyAICaptureEnabled?'rolling week cache ON':'capture OFF')+'.';
   }
   if(status){
-    if(weeklyAIBackfillActive)status.textContent='Quant Lab is paging older public ticks for the previous 7 days while live ticks continue updating. '+done+'/'+total+
+    if(weeklyAIBackfillActive)status.textContent='Quant Lab is paging older public ticks for the selected timeframe lookback while live ticks continue updating. '+done+'/'+total+
       ' markets complete; '+failed+' market(s) need retry or have an API history error. Backfill is paced to protect the public WebSocket limit.';
-    else if(total&&done===total)status.textContent='Historical backfill reached the 7-day boundary for all '+total+' markets. The sweep can now evaluate the seven time splits against this cached sample.';
+    else if(total&&done===total)status.textContent='Historical backfill reached the selected lookback boundary for all '+total+' markets. The sweep can now evaluate the seven time splits against this cached sample.';
     else if(failed)status.textContent='Historical backfill paused with '+failed+' market(s) incomplete. Latest available data remains usable for provisional timeframe calculations.';
   }
 }
@@ -4158,13 +4197,13 @@ async function refreshWeeklyAIBackfill(){
     weeklyAIBackfillStates.clear();
     weeklyAIBackfillPages=0;weeklyAIBackfillTicks=0;weeklyAIBackfillIndex=0;
     weeklyAIBackfillActive=false;
-    await startWeeklyAIBackfill(discovered.map(item=>item.symbol));
+    await startWeeklyAIBackfill(discovered.map(item=>item.symbol),weeklyRequiredLookbackSeconds());
   }catch(error){
     weeklyAIBackfillLastError=error.message||String(error);
     weeklyAIBackfillRefreshTimer=setTimeout(refreshWeeklyAIBackfill,60*60*1000);
   }
 }
-function startWeeklyAIBackfill(symbols){
+function startWeeklyAIBackfill(symbols,requiredSeconds=weeklyRequiredLookbackSeconds()){
   return new Promise(resolve=>{
     weeklyAIBackfillWaiters.push(resolve);
     if(!weeklyAICaptureEnabled){
@@ -4179,22 +4218,26 @@ function startWeeklyAIBackfill(symbols){
     weeklyAIBackfillPreparing=true;
     (async()=>{
       try{
-        // Recent ticks are already in IndexedDB from onHistory() and live capture.
-        // Resume each market from just before its oldest cached tick.
-        const meta=await loadWeeklyAIWindow();
-        const cutoff=Math.floor(Date.now()/1000)-WEEKLY_AI_SECONDS;
+        const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
+        if(weeklyAIBackfillLookbackSeconds!==lookbackSeconds){
+          weeklyAIBackfillStates.clear();weeklyAIBackfillPages=0;weeklyAIBackfillTicks=0;weeklyAIBackfillIndex=0;
+          weeklyAIBackfillLookbackSeconds=lookbackSeconds;
+        }
+        // Reuse recent history already saved; backfill only the selected missing range.
+        const meta=await loadWeeklyAIWindow(lookbackSeconds);
+        const cutoff=Math.floor(Date.now()/1000)-lookbackSeconds;
         for(const symbol of symbols||[]){
           const cached=meta.marketCoverage?.[symbol]||null;
           let state=weeklyAIBackfillStates.get(symbol);
           const resumeEnd=cached?.first?Math.max(0,Math.floor(cached.first)-1):'latest';
           if(!state){
             state={
-              symbol,cutoff,end:resumeEnd,complete:Boolean(cached?.ready),
+              symbol,cutoff,lookbackSeconds,end:resumeEnd,complete:Boolean(cached?.ready),
               failed:false,retries:0,noProgress:0,pages:0,ticks:0,lastOldest:0,error:''
             };
             weeklyAIBackfillStates.set(symbol,state);
           }else{
-            state.cutoff=cutoff;
+            state.cutoff=cutoff;state.lookbackSeconds=lookbackSeconds;
             if(cached?.ready){
               state.complete=true;state.failed=false;state.error='';
             }else{
@@ -4384,44 +4427,47 @@ function renderWeeklyAIBoardStatus(){
   if(!state||!coverage||!status)return;
   if($('weeklyCaptureToggle'))$('weeklyCaptureToggle').checked=weeklyAICaptureEnabled;
   if($('weeklyAutoToggle'))$('weeklyAutoToggle').checked=weeklyAIAutoEnabled;
+  if($('weeklyTimeframeSelect')){
+    const saved=localStorage.getItem('pipbox.weeklyTimeframe')||'5m';
+    if([...$('weeklyTimeframeSelect').options].some(option=>option.value===saved))$('weeklyTimeframeSelect').value=saved;
+  }
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
+  const selected=weeklySelectedTimeframes(),requiredSeconds=weeklyRequiredLookbackSeconds();
   const bufferCount=[...weeklyAIBuffers.values()].reduce((sum,row)=>sum+row.rows.length,0);
   const now=Date.now();
-  if(!weeklyAIStatusLoading&&now-weeklyAIDataLoadedAt>3600000){
+  if(!weeklyAIStatusLoading&&(!weeklyAIDataLoadedAt||now-weeklyAIDataLoadedAt>3600000)){
     weeklyAIStatusLoading=true;
-    loadWeeklyAIWindow().then(meta=>{
-      const days=meta.coverageSeconds/86400;
-      state.textContent=weeklyAIBackfillActive?'FETCHING 7-DAY HISTORY':(meta.completeWeek?'7-DAY SAMPLE READY':(meta.totalTicks?'PROVISIONAL WEEK':'WAITING FOR TICKS'));
-      coverage.textContent=meta.totalTicks.toLocaleString()+' cached ticks · '+meta.markets+'/'+meta.requiredMarkets+' markets · '+meta.completeMarkets+'/'+meta.requiredMarkets+' markets cover seven days · '+days.toFixed(2)+' / 7 days span · '+(scannerLive?'scanner live':'scanner stopped')+' · rolling 7-day cache retained locally.';
+    loadWeeklyAIWindow(requiredSeconds).then(meta=>{
+      const days=meta.coverageSeconds/86400,selectedLabel=selected.map(tf=>tf.label).join(', ');
+      state.textContent=weeklyAIBackfillActive?'FETCHING SELECTED HISTORY':(meta.completeLookback?'SELECTED HISTORY READY':(meta.totalTicks?'PROVISIONAL DATA':'WAITING FOR TICKS'));
+      coverage.textContent=meta.totalTicks.toLocaleString()+' cached ticks · '+meta.markets+'/'+meta.requiredMarkets+' markets · '+meta.completeMarkets+'/'+meta.requiredMarkets+' cover selected lookback · '+days.toFixed(2)+' days span · selected '+selectedLabel+' · '+(scannerLive?'scanner live':'scanner stopped')+'.';
       status.textContent=weeklyAIBackfillActive
-        ?'The seven-day history collection is in progress. RUN FAMILY SWEEP will finish collecting the missing older ticks, merge recent live updates, then calculate.'
-        :(meta.completeWeek
-          ?'All configured markets have a seven-day historical sample. The sweep compares native families across seven separate time splits. Cached feed data is kept in the rolling local cache; only data older than the seven-day window is pruned.'
-          :'A complete seven-day sample is not ready yet. Press RUN FAMILY SWEEP once to collect the missing previous history for all '+meta.requiredMarkets+' markets before calculations. Keep Start Scan running. The cache is retained as a rolling seven-day history; only ticks outside the lookback window are pruned.');
+        ?'The selected history is being filled from the oldest missing tick while recent live ticks continue updating.'
+        :(meta.completeLookback
+          ?'Selected timeframe history is ready. RUN FAMILY SWEEP reuses this cached data and calculates only '+selectedLabel+'.'
+          :'Recent data is available. RUN FAMILY SWEEP fetches only the missing '+Math.round(requiredSeconds/60)+' minute(s) for '+selectedLabel+'; it does not wait for a new week of live ticks.');
       if($('weeklySweepBtn'))$('weeklySweepBtn').disabled=!scannerLive||weeklyAISweepBusy||weeklyAIBackfillActive;
-      if(meta.completeWeek&&weeklyAIAutoEnabled&&currentPageRoute()==='ai'&&!weeklyAIAutoRunning&&now-weeklyAILastSweepAt>3600000){
+      if(meta.completeLookback&&weeklyAIAutoEnabled&&currentPageRoute()==='ai'&&!weeklyAIAutoRunning&&now-weeklyAILastSweepAt>3600000){
         weeklyAIAutoRunning=true;runWeeklyAISweep(true).finally(()=>{weeklyAIAutoRunning=false;});
       }
     }).catch(error=>{
-      state.textContent='LOCAL STORAGE UNAVAILABLE';
-      coverage.textContent='Weekly capture could not open browser storage.';
+      state.textContent='LOCAL STORAGE UNAVAILABLE';coverage.textContent='Weekly capture could not open browser storage.';
       status.textContent=error.message||String(error);
       if($('weeklySweepBtn'))$('weeklySweepBtn').disabled=true;
     }).finally(()=>{weeklyAIStatusLoading=false;});
   }
   if(!weeklyAIDataLoadedAt){
-    state.textContent=weeklyAIBackfillActive?'FETCHING 7-DAY HISTORY':'CAPTURING';
+    state.textContent=weeklyAIBackfillActive?'FETCHING SELECTED HISTORY':'CAPTURING';
     coverage.textContent='Local history is being prepared…';
     status.textContent='Live capture is '+(weeklyAICaptureEnabled?'ON':'OFF')+'; the scanner '+(scannerLive?'is running':'is not currently connected')+'. '+bufferCount+' tick(s) are waiting to be written.';
   }
-  if(weeklyAIResults.length&&$('weeklyAIWritingBoard')){
-    $('weeklyAIWritingBoard').innerHTML=weeklyAIResults;
-  }
+  if(weeklyAIResults.length&&$('weeklyAIWritingBoard'))$('weeklyAIWritingBoard').innerHTML=weeklyAIResults;
   if(weeklyAIBackfillActive)updateWeeklyAIBackfillProgress();
 }
 function weeklySnapshot(symbol,chunks,from,latest){
   let count=0,first=Infinity,last=0,lastKey='';
   for(const chunk of chunks){
+    if(Number(chunk.lastTime)<from||Number(chunk.firstTime)>latest)continue;
     const packed=chunk.packed;
     for(let i=0;i+2<packed.length;i+=3){
       const timestamp=Number(packed[i]);
@@ -4435,9 +4481,10 @@ function weeklySnapshot(symbol,chunks,from,latest){
       if(timestamp>last)last=timestamp;
     }
   }
-  const prices=new Float64Array(count),digits=new Uint8Array(count);
+  const prices=new Float64Array(count),digits=new Uint8Array(count),times=new Float64Array(count);
   let cursor=0;lastKey='';
   for(const chunk of chunks){
+    if(Number(chunk.lastTime)<from||Number(chunk.firstTime)>latest)continue;
     const packed=chunk.packed;
     for(let i=0;i+2<packed.length;i+=3){
       const timestamp=Number(packed[i]);
@@ -4446,38 +4493,136 @@ function weeklySnapshot(symbol,chunks,from,latest){
       if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
       const key=String(timestamp)+'|'+String(price);
       if(key===lastKey)continue;
-      lastKey=key;prices[cursor]=price;digits[cursor]=digit;cursor++;
+      lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
     }
   }
   return {
-    symbol,name:symbol,prices,digits,quoteTexts:[],raw:[],
+    symbol,name:symbol,prices,digits,times,quoteTexts:[],raw:[],
     connected:true,liveTickSeen:true,historyLoaded:true,dataRevision:digits.length,
     _firstTick:Number.isFinite(first)?first:0,_lastTick:last
   };
+}
+function weeklyUpperBound(times,target){
+  let low=0,high=times.length;
+  while(low<high){const middle=(low+high)>>1;if(times[middle]<=target)low=middle+1;else high=middle;}
+  return low-1;
+}
+function weeklyPerformanceWin(family,pick,entryPrice,exitPrice,exitDigit){
+  const normalized=String(pick||'').toUpperCase().replace(/^BUBBLE\s+/,'');
+  if(family==='RF')return normalized==='RISE'?exitPrice>entryPrice:exitPrice<entryPrice;
+  if(family==='EO')return (exitDigit%2===0)===(normalized==='EVEN');
+  const barrier=Number(normalized.split(/\s+/).at(-1));
+  if(!Number.isInteger(barrier))return null;
+  if(family==='OU')return normalized.startsWith('OVER')?exitDigit>barrier:exitDigit<barrier;
+  if(family==='MT')return exitDigit===barrier;
+  if(family==='DF')return exitDigit!==barrier;
+  return null;
+}
+function runWeeklyAIWalkForwardPerformance(meta,timeframes){
+  const result=[],symbols=[...SCAN_SYMBOLS];
+  for(const tf of timeframes){
+    const marketRanges=symbols.map(symbol=>meta.marketCoverage?.[symbol]).filter(row=>row&&row.ready);
+    if(marketRanges.length!==symbols.length){
+      result.push({timeframe:tf.label,insufficient:true,reason:'All markets must have the selected history before walk-forward testing.'});
+      continue;
+    }
+    const commonStart=Math.max(...marketRanges.map(row=>row.first));
+    const commonEnd=Math.min(...marketRanges.map(row=>row.last));
+    const evaluationStart=commonStart+tf.seconds;
+    const evaluationEnd=commonEnd-30;
+    if(evaluationEnd-evaluationStart<30){
+      result.push({timeframe:tf.label,insufficient:true,reason:tf.label==='1w'
+        ?'A one-week signal needs more than seven days of history to create an earlier training window and a later unseen outcome.'
+        :'Need more than one full timeframe of history plus future ticks for an honest walk-forward check.'});
+      continue;
+    }
+    const anchors=[.2,.5,.8].map(fraction=>Math.floor(evaluationStart+(evaluationEnd-evaluationStart)*fraction));
+    const uniqueAnchors=[...new Set(anchors)],stats=new Map();
+    for(const anchor of uniqueAnchors){
+      const evaluationMarkets=[],fullBySymbol=new Map();
+      for(const symbol of symbols){
+        const chunks=meta.bySymbol.get(symbol)||[];
+        const full=weeklySnapshot(symbol,chunks,anchor-tf.seconds,anchor+120);
+        if(!full.times.length)continue;
+        const endIndex=weeklyUpperBound(full.times,anchor);
+        if(endIndex<MIN_TICKS-1)continue;
+        const marketHistory={
+          ...full,
+          prices:full.prices.subarray(0,endIndex+1),
+          digits:full.digits.subarray(0,endIndex+1),
+          times:full.times.subarray(0,endIndex+1),
+          _lastTick:full.times[endIndex]
+        };
+        evaluationMarkets.push(marketHistory);
+        fullBySymbol.set(symbol,{full,endIndex});
+      }
+      if(!evaluationMarkets.length)continue;
+      for(const market of evaluationMarkets){
+        const evaluated=signalForFamily(market,'ALL',evaluationMarkets,{minTicks:30});
+        const candidates=(evaluated.candidates||[]).filter(candidate=>candidate&&candidate.family&&candidate.pick!=='NO EDGE');
+        for(const family of FAMILY_DESK_CODES){
+          const strategies=[...new Set(candidates.filter(candidate=>candidate.family===family)
+            .map(candidate=>String(candidate.strategy||'NATIVE')))];
+          for(const strategy of strategies){
+            const familyRows=candidates.filter(candidate=>candidate.family===family&&String(candidate.strategy||'NATIVE')===strategy);
+            const eligible=familyRows.filter(candidate=>candidate.eligible);
+            if(!eligible.length)continue;
+            const chosen=eligible.slice().sort((a,b)=>Number(b.score||0)-Number(a.score||0))[0];
+            const fullState=fullBySymbol.get(market.symbol);
+            if(!fullState)continue;
+            const targetIndex=fullState.endIndex+Math.max(1,Number(chosen.horizon)||1);
+            if(targetIndex>=fullState.full.digits.length)continue;
+            const exitDigit=Number(fullState.full.digits[targetIndex]);
+            const outcome=weeklyPerformanceWin(family,chosen.pick,
+              Number(fullState.full.prices[fullState.endIndex]),
+              Number(fullState.full.prices[targetIndex]),exitDigit);
+            if(outcome===null||!Number.isInteger(exitDigit))continue;
+            const key=family+'|'+strategy;
+            let row=stats.get(key);
+            if(!row){row={family,strategy,signals:0,wins:0,losses:0,autoSignals:0,autoWins:0,autoLosses:0,scoreTotal:0};stats.set(key,row);}
+            row.signals++;row.scoreTotal+=Number(chosen.score)||0;
+            if(outcome)row.wins++;else row.losses++;
+            if(Number(chosen.score)>=75){
+              row.autoSignals++;
+              if(outcome)row.autoWins++;else row.autoLosses++;
+            }
+          }
+        }
+      }
+    }
+    for(const row of stats.values())result.push({timeframe:tf.label,...row,insufficient:false});
+    if(!stats.size)result.push({timeframe:tf.label,insufficient:true,reason:'No family candidate passed its research gates at the historical checkpoints; no win rate is reported.'});
+  }
+  return result;
 }
 async function runWeeklyAISweep(auto=false){
   if(weeklyAISweepBusy)return {rows:0,busy:true};
   weeklyAISweepBusy=true;
   const button=$('weeklySweepBtn'),board=$('weeklyAIWritingBoard'),status=$('weeklyAIStatus');
-  if(button){button.disabled=true;button.textContent='COLLECTING HISTORY…';}
-  if(status)status.textContent='Preparing recent ticks, then paging backwards through the previous seven days for all configured markets. Calculations start after collection.';
+  const performanceHost=$('weeklyAIPerformance');
+  const selectedTimeframes=weeklySelectedTimeframes();
+  const requestedLookback=weeklyRequiredLookbackSeconds();
+  const selectionLabel=selectedTimeframes.map(tf=>tf.label).join(', ');
+  if(button){button.disabled=true;button.textContent='PREPARING HISTORY…';}
+  if($('weeklyTimeframeSelect'))$('weeklyTimeframeSelect').disabled=true;
+  if(status)status.textContent='Using recent saved ticks first, then fetching only the missing '+Math.round(requestedLookback/60)+' minute(s) for '+selectionLabel+'. Live ticks continue updating.';
   try{
-    let meta=await loadWeeklyAIWindow();
-    if(!meta.completeWeek){
-      if(!running||!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Start Scan and wait for the public Deriv connection before running the seven-day lookback.');
-      if(!activeSymbolsReceived||discovered.length!==SCAN_SYMBOLS.size)throw new Error('Wait until all 13 configured Volatility markets are discovered before starting the weekly lookback.');
-      const state=$('weeklyAIState');if(state)state.textContent='COLLECTING 7-DAY HISTORY';
-      const result=await startWeeklyAIBackfill([...SCAN_SYMBOLS]);
+    let meta=await loadWeeklyAIWindow(requestedLookback);
+    if(!meta.completeLookback){
+      if(!running||!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Start Scan and wait for the public Deriv connection before running this timeframe lookback.');
+      if(!activeSymbolsReceived||discovered.length!==SCAN_SYMBOLS.size)throw new Error('Wait until all 13 configured Volatility markets are discovered before starting this timeframe lookback.');
+      const state=$('weeklyAIState');if(state)state.textContent='COLLECTING SELECTED HISTORY';
+      const result=await startWeeklyAIBackfill([...SCAN_SYMBOLS],requestedLookback);
       if(!result.complete){
         const failed=(result.failed||[]).join(', ');
-        throw new Error(result.error||('Seven-day history is still incomplete for '+(failed||'one or more markets')+'. No full-week sweep was run. Press RUN FAMILY SWEEP again to resume from the saved recent/history pages.'));
+        throw new Error(result.error||('Selected history is still incomplete for '+(failed||'one or more markets')+'. No full selected-timeframe sweep was run. Run again to resume from saved pages.'));
       }
       weeklyAIDataLoadedAt=0;
-      meta=await loadWeeklyAIWindow();
+      meta=await loadWeeklyAIWindow(requestedLookback);
     }
-    if(!meta.completeWeek)throw new Error('The collection ended, but all 13 markets do not yet have confirmed seven-day coverage. The full-week sweep was not run.');
-    const latest=meta.latest,rowsOut=[];
-    for(const tf of WEEKLY_AI_TIMEFRAMES){
+    if(!meta.completeLookback)throw new Error('The collection ended, but all 13 markets do not yet have the selected historical range. No complete sweep was reported.');
+    const rowsOut=[];
+    for(const tf of selectedTimeframes){
       const snapshots=[];
       for(const [symbol,chunks] of meta.bySymbol){
         const marketLatest=chunks.reduce((value,chunk)=>Math.max(value,chunk.lastTime),0);
@@ -4505,43 +4650,63 @@ async function runWeeklyAISweep(auto=false){
       }
     }
     rowsOut.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.score-a.score||b.n-a.n||a.family.localeCompare(b.family));
-    const coverageDays=meta.coverageSeconds/86400,complete=meta.completeWeek;
+    const complete=meta.completeLookback;
     const rows=rowsOut.slice(0,250);
     const table=rows.length
       ?'<table><thead><tr><th>Rank</th><th>Time split</th><th>Family</th><th>Market</th><th>Best pick</th><th>Family baseline delta</th><th>Heuristic score</th><th>Sample</th><th>Gate</th><th>Calculation notes</th></tr></thead><tbody>'+
-       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?(complete?'FORMULA GATE PASS · NOT VALIDATED':'PROVISIONAL GATE PASS'):'WATCH · GATE FAILED')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
+       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?'FORMULA GATE PASS · NOT A TRADE RESULT':'WATCH · GATE FAILED')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
        '</tbody></table>'
-      :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Historical backfill is continuing in the background; shorter splits may qualify first.</div>';
-    weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days overall span · '+meta.completeMarkets+'/'+meta.requiredMarkets+' markets have full seven-day coverage. The board is not a complete all-market weekly sweep yet.</div>')+
-      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the highest-ranked model candidate. Rows are ordered by their own family formula gate, then heuristic score and local evidence count. Scores from different families are not calibrated or directly comparable probabilities. FORMULA GATE PASS only means that formula conditions passed; it is not a held-out backtest, verified win rate or permission to trade. Historical feed cache is limited to 24 hours.</div>'+table;
+      :'<div class="smallmuted" style="padding:12px">No candidate passed the selected timeframe’s evidence gates. No signal has been invented to fill the board.</div>';
+    weeklyAIResults='<div class="smallmuted" style="padding:8px">Selected calculation timeframe(s): '+esc(selectionLabel)+'. Each family has its own formula. Scores are heuristic ranks, not calibrated probabilities. Formula-gate passage is not permission to trade.</div>'+table;
     if(board)board.innerHTML=weeklyAIResults;
+    if(performanceHost)performanceHost.innerHTML='<div class="smallmuted" style="padding:10px">Checking earlier family candidates against later, unseen ticks…</div>';
+    const performance=runWeeklyAIWalkForwardPerformance(meta,selectedTimeframes);
+    if(performanceHost){
+      const perfRows=performance.filter(row=>!row.insufficient);
+      const perfHtml=perfRows.length
+        ?'<table><thead><tr><th>Timeframe</th><th>Family</th><th>Strategy</th><th>Signals</th><th>Wins</th><th>Losses</th><th>Hit rate</th><th>AUTO floor ≥75</th><th>AUTO hit rate</th><th>Avg score</th><th>Sample quality</th></tr></thead><tbody>'+
+         perfRows.map(row=>{
+           const rate=row.signals?row.wins/row.signals*100:0,autoRate=row.autoSignals?row.autoWins/row.autoSignals*100:0;
+           return '<tr><td>'+esc(row.timeframe)+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+(row.strategy==='BUBBLE'?'Bubble Heatmap':'Native')+'</td><td>'+row.signals+'</td><td class="green">'+row.wins+'</td><td class="red">'+row.losses+'</td><td><b>'+rate.toFixed(1)+'%</b></td><td>'+row.autoSignals+'</td><td>'+(row.autoSignals?autoRate.toFixed(1)+'%':'—')+'</td><td>'+(row.scoreTotal/row.signals).toFixed(1)+'</td><td>'+(row.signals>=30?'30+ samples':'LOW SAMPLE')+'</td></tr>';
+         }).join('')+'</tbody></table>'
+        :'';
+      const insufficient=performance.filter(row=>row.insufficient);
+      performanceHost.innerHTML=(perfHtml||'')+(insufficient.length
+        ?'<div class="smallmuted" style="padding:10px">'+insufficient.map(row=>'<p><b>'+esc(row.timeframe)+':</b> '+esc(row.reason)+'</p>').join('')+'</div>':'')+
+        '<p class="smallmuted" style="padding:8px 2px">Walk-forward hit rate counts only candidates that passed their family gates. AUTO hit rate is the subset with score ≥75. Small samples are exploratory; this does not include contract payouts, spread, fees, slippage or net P/L.</p>';
+    }
     weeklyAILastSweepAt=Date.now();
-    if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString();
-    if(status)status.textContent=rowsOut.length+' candidate calculations ranked across '+WEEKLY_AI_TIMEFRAMES.length+' time splits and '+meta.markets+' market(s). '+(complete?'All configured markets have seven-day coverage.':meta.completeMarkets+'/'+meta.requiredMarkets+' markets have full seven-day coverage; other rows remain provisional.');
-    const state=$('weeklyAIState');if(state)state.textContent=complete?'WEEKLY SWEEP COMPLETE':'PROVISIONAL SWEEP';
-    return {rows:rowsOut.length,completeWeek:complete,completeMarkets:meta.completeMarkets};
+    if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString()+' · '+selectionLabel;
+    if(status)status.textContent=rowsOut.length+' candidate calculations ranked across '+selectedTimeframes.length+' selected split(s) and '+meta.completeMarkets+'/'+meta.requiredMarkets+' markets. Walk-forward outcomes checked '+performance.filter(row=>!row.insufficient).length+' family/strategy groups.';
+    const state=$('weeklyAIState');if(state)state.textContent='SELECTED SWEEP COMPLETE';
+    return {rows:rowsOut.length,completeLookback:complete,completeMarkets:meta.completeMarkets,performanceGroups:performance.filter(row=>!row.insufficient).length};
   }catch(error){
-    if(status)status.textContent='Weekly AI sweep did not complete: '+(error.message||String(error));
+    if(status)status.textContent='Selected AI sweep did not complete: '+(error.message||String(error));
     if(board)board.innerHTML='<div class="notice">'+esc(error.message||String(error))+'</div>';
+    if(performanceHost)performanceHost.innerHTML='<div class="smallmuted" style="padding:10px">Performance not calculated because selected historical data was incomplete.</div>';
     return {rows:0,error:error.message||String(error)};
   }finally{
     weeklyAISweepBusy=false;
-    if(button){
-      button.disabled=!(running&&ws&&ws.readyState===WebSocket.OPEN);
-      button.textContent='RUN FAMILY SWEEP';
-    }
+    if($('weeklyTimeframeSelect'))$('weeklyTimeframeSelect').disabled=false;
+    if(button){button.disabled=!(running&&ws&&ws.readyState===WebSocket.OPEN);button.textContent='RUN FAMILY SWEEP';}
   }
 }
 $('weeklyCaptureToggle')?.addEventListener('change',()=>{
   weeklyAICaptureEnabled=Boolean($('weeklyCaptureToggle').checked);
   localStorage.setItem('pipbox.weekCaptureEnabled',String(weeklyAICaptureEnabled));
   if(!weeklyAICaptureEnabled)pauseWeeklyAIBackfill('Historical capture was switched OFF.');
-  else $('weeklyAIStatus').textContent='Capture is ON. Press RUN FAMILY SWEEP once to load the missing seven-day history and calculate.';
+  else $('weeklyAIStatus').textContent='Capture is ON. Press RUN FAMILY SWEEP to load only the selected timeframe history and calculate.';
   renderWeeklyAIBoardStatus();
 });
 $('weeklyAutoToggle')?.addEventListener('change',()=>{
   weeklyAIAutoEnabled=Boolean($('weeklyAutoToggle').checked);
-  $('weeklyAIStatus').textContent=weeklyAIAutoEnabled?'Automatic weekly sweep is enabled when all configured markets have seven-day coverage.':'Automatic sweep is OFF. Press RUN FAMILY SWEEP whenever you want to calculate the cached data.';
+  $('weeklyAIStatus').textContent=weeklyAIAutoEnabled?'Automatic sweep is enabled when all configured markets have the selected timeframe history.':'Automatic sweep is OFF. Press RUN FAMILY SWEEP whenever you want to calculate the selected timeframe.';
+  renderWeeklyAIBoardStatus();
+});
+$('weeklyTimeframeSelect')?.addEventListener('change',()=>{
+  const selected=$('weeklyTimeframeSelect').value;localStorage.setItem('pipbox.weeklyTimeframe',selected);
+  weeklyAIDataLoadedAt=0;weeklyAIStatusLoading=false;
+  const host=$('weeklyAIPerformance');if(host)host.innerHTML='<div class="smallmuted" style="padding:10px">Run the selected timeframe to refresh its walk-forward performance.</div>';
   renderWeeklyAIBoardStatus();
 });
 $('weeklyRefreshBtn')?.addEventListener('click',async()=>{
