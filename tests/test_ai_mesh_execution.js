@@ -15,11 +15,16 @@ for (const id of [
   'aiTradeMode','aiTradeAccount','aiExecutionStyle','aiConnectDerivBtn',
   'aiArmAccountBtn','aiDisarmAccountBtn','aiTradeFamily','aiArmAutoBtn',
   'aiStopAutoBtn','aiTradeTable','aiTradeHistory','aiExecutionError',
+  'aiChalkboard','aiChalkboardFamily','aiChalkboardFamilyLeaders','aiChalkboardCandidates','aiChalkboardDetails',
   'bubbleHeatmapPanel','bubbleFamilySelect','bubbleMarketSelect','bubbleHeatmapDigits',
   'bubbleStrategyCandidates'
 ]) assert.match(ai, new RegExp('id="' + id + '"'), 'AI page missing ' + id);
 assert.doesNotMatch(ai, /AI Digit Transition Mesh|aiMeshStats|aiMeshTable/, 'visible Digit Transition Mesh must stay on Matches page, separate from AI Bubbles');
 assert.doesNotMatch(ai, /href="#bots"/, 'AI page actions must not navigate to Bots');
+assert.match(ai, /<select id="aiTradeFamily"><option value="ALL" selected>ALL · five families<\\/option>/, 'AI execution must default to ALL five families');
+assert.match(html, /wss:\\/\\/api\\.derivws\\.com\\/trading\\/v1\\/options\\/ws\\/public/, 'live AI calculations must use the Deriv public market-data endpoint');
+assert.match(html, /ticks_history:symbol/, 'AI calculations must use Deriv public historical tick data');
+assert.match(ai, /id="aiChalkboard"[\\s\\S]*?id="aiChalkboardDetails"/, 'AI page must include its live calculation chalkboard');
 
 const matches = section('<section id="matchesMeshPanel"', '<div class="layout" id="topLayout"');
 assert.match(matches, /Digit Transition Mesh only/, 'Matches page must own the Digit Transition Mesh-only workspace');
@@ -29,7 +34,8 @@ assert.doesNotMatch(ai, /matchesMeshMatrix/, 'Matches Mesh must not appear insid
 const aiRender = section('function renderAIPage(){', 'function renderQuantLab(){');
 assert.doesNotMatch(aiRender, /renderAIDigitMesh\(\)/, 'AI page must not render the Matches Mesh a second time');
 assert.match(aiRender, /renderAIExecutionControls\(\)/, 'AI page render must refresh account/arming status');
-assert.match(aiRender, /renderAITradeTable\(\)/, 'AI page render must refresh native execution candidates');
+assert.match(aiRender, /renderAITradeTable\(\)/, 'AI page render must refresh AI execution candidates');
+assert.match(aiRender, /renderAIChalkboard\(\)/, 'AI page must refresh the live calculation chalkboard');
 const allRender = section('function renderAll(){', 'function maybeSchedulePaper(');
 assert.match(allRender, /route==='MT'\)renderMatchesMeshOnly\(\)/, 'Matches route must render its own Mesh workspace');
 assert.match(allRender, /route==='ai'\)renderBubbleStrategy\(\)/, 'AI route must render its separate Bubble Even/Odd and Over/Under workspace');
@@ -47,16 +53,17 @@ assert.match(trade, /_signalTickEpoch/, 'AI manual order must retain the exact s
 assert.doesNotMatch(trade, /location\.hash|location\.assign|openUrl/, 'AI manual execution must not navigate elsewhere');
 
 const renderTrade = section('function renderAITradeTable(){', 'function renderAIDigitMesh(){');
-assert.match(renderTrade, /row\.s\.family===family/, 'AI trade table must be restricted to one selected family');
+assert.match(renderTrade, /scope==='ALL'\|\|row\.s\.family===scope/, 'AI trade table must display ALL five families or one family');
+assert.match(renderTrade, /strategy==='BUBBLE'/, 'AI trade table must distinguish Bubble strategy rows');
 assert.match(renderTrade, /TRADE NOW/, 'AI trade table must expose its execute action');
 assert.match(renderTrade, /aiManualArmedKey===key/, 'AI trade table must enforce candidate arming');
 
 const autoArm = section('function armAIAutoForFamily(){', 'function stopAIAuto(){');
-assert.match(autoArm, /\['RF','EO','OU','MT','DF'\]\.includes\(family\)/, 'AI AUTO must be restricted to one of the five families');
+assert.match(autoArm, /\['ALL','RF','EO','OU','MT','DF'\]\.includes\(family\)/, 'AI AUTO must allow ALL five families or one family');
 assert.match(autoArm, /aiAutoFamily=family/, 'AI AUTO must latch the chosen family');
 const autoExec = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(');
 assert.match(autoExec, /activeRoute==='ai'.*aiAutoFamily/s, 'AUTO dispatch must support the selected AI family');
-assert.match(autoExec, /x\.s\.family===selectedAutoFamily/, 'AI AUTO must never mix family candidates');
+assert.match(autoExec, /selectedAutoFamily==='ALL'\|\|x\.s\.family===selectedAutoFamily/, 'AI AUTO ALL must select across the separate five family engines');
 const route = section('function applyPageRoute(){', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /aiAutoFamily&&route!=='ai'/, 'leaving AI must stop AI AUTO');
 
@@ -78,4 +85,4 @@ for (const timeframe of ['1m','5m','15m']) assert.match(quantSweepUi, new RegExp
 assert.match(html, /quantAgentEnabled=true;quantAgentArmedCandidate=''/, 'Quant Lab calculations must be enabled by default in the initial state');
 assert.match(quantSweepUi, /60, 120 and 300 tick windows/, 'Quant Lab must display the independent tick-window analysis rule');
 
-console.log('PASS: separate Matches Mesh and AI Bubble pages, on-page Deriv account controls, manual execute, one-family AUTO, and isolated Quant Lab timeframes/manual account ARM.');
+console.log('PASS: separate Matches Mesh and AI Bubble pages, public Deriv tick input, live family chalkboard and five-family AI AUTO.');
