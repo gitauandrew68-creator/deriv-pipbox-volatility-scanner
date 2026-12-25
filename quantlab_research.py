@@ -531,10 +531,15 @@ def build_family_sweep(
 
     all_timestamps = [tick[0] for market in selected for tick in market["ticks"]]
     anchor_epoch = max(all_timestamps) if all_timestamps else 0
+    # Keep the evaluation period PLUS the longest selected timeframe's prior
+    # history. Each target is evaluated only after its complete lookback exists.
+    max_timeframe_seconds = max(seconds for _label, seconds in selected_timeframes)
+    required_history_seconds = period_seconds + max_timeframe_seconds
     period_floor = anchor_epoch - period_seconds if anchor_epoch else 0
+    history_floor = anchor_epoch - required_history_seconds if anchor_epoch else 0
     period_markets = []
     for market in selected:
-        rows = [row for row in market["ticks"] if row[0] >= period_floor]
+        rows = [row for row in market["ticks"] if row[0] >= history_floor]
         if len(rows) >= 25:
             period_markets.append({"symbol": market["symbol"], "ticks": rows})
     selected = period_markets
@@ -560,10 +565,14 @@ def build_family_sweep(
             start_index_for_tf = bisect_left(
                 times_for_market, times_for_market[-1] - tf_seconds, 0, end_index
             )
-            if end_index - start_index_for_tf >= 25:
+            span = times_for_market[-1] - times_for_market[0] if times_for_market else 0
+            has_evaluation_history = span >= period_seconds + tf_seconds
+            has_recent_window = end_index - start_index_for_tf >= 25
+            if has_evaluation_history and has_recent_window:
                 eligible_markets.append(market)
         coverage[tf_label] = {
             "required_seconds": tf_seconds,
+            "required_history_seconds": period_seconds + tf_seconds,
             "markets_with_coverage": len(eligible_markets),
             "markets_selected": market_count,
             "status": "AVAILABLE" if eligible_markets else "INSUFFICIENT_HISTORY",
@@ -579,7 +588,7 @@ def build_family_sweep(
             rows = market["ticks"]
             timestamps = [row[0] for row in rows]
             span = timestamps[-1] - timestamps[0] if timestamps else 0
-            if span < tf_seconds:
+            if span < period_seconds + tf_seconds:
                 continue
             aggregates: dict[str, dict[str, Any]] = {}
             minimum_eval = max(25, 1)
@@ -741,6 +750,9 @@ def build_family_sweep(
         "direction": direction,
         "anchor_timestamp": anchor_epoch,
         "coverage_days": round(coverage_days, 5),
+        "evaluation_period_seconds": period_seconds,
+        "maximum_timeframe_seconds": max_timeframe_seconds,
+        "required_history_seconds": required_history_seconds,
         "markets_selected": market_count,
         "timeframe_coverage": coverage,
         "timeframe_results": timeframe_results,
