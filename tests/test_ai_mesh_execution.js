@@ -21,10 +21,10 @@ for (const id of [
 ]) assert.match(ai, new RegExp('id="' + id + '"'), 'AI page missing ' + id);
 assert.doesNotMatch(ai, /AI Digit Transition Mesh|aiMeshStats|aiMeshTable/, 'visible Digit Transition Mesh must stay on Matches page, separate from AI Bubbles');
 assert.doesNotMatch(ai, /href="#bots"/, 'AI page actions must not navigate to Bots');
-assert.match(ai, /<select id="aiTradeFamily"><option value="ALL" selected>ALL · five families<\\/option>/, 'AI execution must default to ALL five families');
-assert.match(html, /wss:\\/\\/api\\.derivws\\.com\\/trading\\/v1\\/options\\/ws\\/public/, 'live AI calculations must use the Deriv public market-data endpoint');
-assert.match(html, /ticks_history:symbol/, 'AI calculations must use Deriv public historical tick data');
-assert.match(ai, /id="aiChalkboard"[\\s\\S]*?id="aiChalkboardDetails"/, 'AI page must include its live calculation chalkboard');
+assert.ok(ai.includes('<select id="aiTradeFamily"><option value="ALL" selected>ALL · five families</option>'), 'AI execution must default to ALL five families');
+assert.ok(html.includes('wss://api.derivws.com/trading/v1/options/ws/public'), 'live AI calculations must use Deriv public market data');
+assert.ok(html.includes('ticks_history:symbol'), 'AI calculations must use Deriv public historical tick data');
+assert.ok(ai.includes('id="aiChalkboard"') && ai.includes('id="aiChalkboardDetails"'), 'AI page must include its live calculation chalkboard');
 
 const matches = section('<section id="matchesMeshPanel"', '<div class="layout" id="topLayout"');
 assert.match(matches, /Digit Transition Mesh only/, 'Matches page must own the Digit Transition Mesh-only workspace');
