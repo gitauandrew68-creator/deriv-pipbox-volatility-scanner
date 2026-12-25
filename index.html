@@ -521,6 +521,7 @@ let balanceRefreshPending=false;
 let ouArmExpiry=new Map(), bubbleOuArmExpiry=new Map(), ouLastQueuedTick=new Map();
 let bubbleManualArmedKey='';
 let familyAutoActive='';
+let globalAutoActive=false;
 let familyManualArmedKey='';
 let familyDeskProfiles={};
 let activeFamilyDeskProfile='';
@@ -3212,7 +3213,7 @@ function updateTradeMetrics(){
   renderStakePlan();
 }
 function disarmTrading(reason='Execution disarmed.'){
-  tradeArmed=false;familyAutoActive='';aiAutoFamily='';familyManualArmedKey='';bubbleManualArmedKey='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
+  tradeArmed=false;familyAutoActive='';globalAutoActive=false;aiAutoFamily='';familyManualArmedKey='';bubbleManualArmedKey='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
   updateTradeMetrics();setTradeStatus(reason);log(reason);
   if(typeof renderQuantLabAgentStatus==='function')renderQuantLabAgentStatus();
   // Keep the account WebSocket open to continue receiving status for already-bought contracts.
@@ -3618,10 +3619,12 @@ async function armTrading(){
     progressionAccountKey=nextProgressionKey;
     setTradeStatus(`Requesting a secured ${mode.toUpperCase()} trading channel from Deriv…`);
     await ensureTradeSocket();tradeArmed=true;
+    globalAutoActive=currentPageRoute()==='bots'&&$('executionStyle').value==='auto';
     $('modeBadge').textContent=`${mode.toUpperCase()} EXECUTION ARMED`;$('modeBadge').className='badge '+(mode==='real'?'bad':'good');
     updateTradeMetrics();
-    setTradeStatus(`${mode.toUpperCase()} execution is ARMED for ${account.loginid||account.account_id}. ${$('executionStyle').value==='auto'?'AUTO mode is active; qualified signals may place orders within your limits.':'Manual mode: select Trade current signal for each order.'}`);
-    log(`${mode.toUpperCase()} execution ARMED for ${account.loginid||account.account_id} in ${$('executionStyle').value.toUpperCase()} mode.`);
+    const globalAutoMessage=globalAutoActive?' Bots-page AUTO is armed across all five native families and will dispatch on the next fresh qualified tick.':'';
+    setTradeStatus(`${mode.toUpperCase()} execution is ARMED for ${account.loginid||account.account_id}. ${globalAutoActive?'AUTO is active across all five native families; fresh-tick, score and risk gates remain in force.':$('executionStyle').value==='auto'?'Account channel is ready; separately arm the AI or current family AUTO scope to dispatch orders.':'Manual mode: select Trade current signal for each order.'}`);
+    log(`${mode.toUpperCase()} execution ARMED for ${account.loginid||account.account_id} in ${$('executionStyle').value.toUpperCase()} mode.${globalAutoMessage}`);
     if(typeof renderQuantLabAgentStatus==='function')renderQuantLabAgentStatus();
     // AUTO will place only after a fresh live tick re-evaluates the current signal.
     return true;
@@ -3660,7 +3663,8 @@ function maybeAutoExecute(tickedSymbol){
   const aiActive=activeRoute==='ai'&&Boolean(aiAutoFamily)&&$('aiTradeFamily')?.value===aiAutoFamily;
   const familyActive=['RF','EO','OU','MT','DF'].includes(activeRoute)&&familyAutoActive===activeRoute&&$('familyFilter').value===activeRoute;
   if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol||tradeBusy||autoQueueRunning||autoOrderQueue.length||balanceRefreshPending)return;
-  if(!aiActive&&!familyActive)return;
+  const globalActive=activeRoute==='bots'&&globalAutoActive;
+  if(!aiActive&&!familyActive&&!globalActive)return;
   // Enforce session safeguards before ranking/queueing. Once a configured cap
   // is reached, stop once instead of queuing repeated orders that cannot execute.
   const maxOrders=Math.max(1,Math.min(100,Number($('tradeMaxOrders').value)||10));
@@ -3689,7 +3693,7 @@ function maybeAutoExecute(tickedSymbol){
   const m=markets.get(tickedSymbol);
   if(!m||!m.connected)return;
   // AUTO stays inside the one family explicitly selected and armed on this page.
-  const selectedAutoFamily=aiActive?aiAutoFamily:activeRoute;
+  const selectedAutoFamily=aiActive?aiAutoFamily:familyActive?activeRoute:'ALL';
   const top=rankedFamilyStrategySignals({eligibleOnly:true,minScore:75})
     .filter(x=>x.m.symbol===tickedSymbol&&(selectedAutoFamily==='ALL'||x.s.family===selectedAutoFamily)&&(aiActive||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
   if(!top)return;
@@ -3859,6 +3863,10 @@ function currentPageRoute(){
 }
 function applyPageRoute(){
   const route=currentPageRoute(),info=PAGE_INFO[route];
+  if(globalAutoActive&&route!=='bots'){
+    globalAutoActive=false;
+    log('BOTS AUTO STOPPED automatically after leaving the Bots page.');
+  }
   if(aiAutoFamily&&route!=='ai'){
     log('AI AUTO STOPPED automatically after leaving the AI page.');
     aiAutoFamily='';
