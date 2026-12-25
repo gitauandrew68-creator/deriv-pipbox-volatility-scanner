@@ -3799,6 +3799,7 @@ $('aiTradeMode')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManua
 $('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
+for(const id of ['quantAgentMarket','quantAgentPeriod','quantAgentTimeframe','quantAgentDirection'])$(id)?.addEventListener('change',()=>{quantAgentAutoStartAttempted=false;quantAgentCompletedResult=null;renderQuantLabAgentStatus();});
 $('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount);
 $('quantAgentDisarmAccountBtn')?.addEventListener('click',disarmQuantLabManualAccount);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
@@ -3811,10 +3812,10 @@ $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   }else if(quantAgentCompletedResult){
     quantAgentAutoStartAttempted=true;
     renderQuantLabAgentResult(quantAgentCompletedResult);
-    $('quantAgentProgress').textContent='Previous research report restored. Use RUN / REFRESH RESEARCH for a new analysis.';
+    $('quantAgentProgress').textContent='Previous research report restored. Use RUN FAMILY SWEEP to refresh the analysis.';
   }else{
     quantAgentAutoStartAttempted=false;
-    $('quantAgentProgress').textContent='AI calculations switched ON. Research starts automatically when a market reaches 20 minutes of fresh live tick capture.';
+    $('quantAgentProgress').textContent='AI calculations switched ON. Research starts when the selected market scope reaches 20 minutes of fresh live tick capture.';
   }
   renderQuantLabAgentStatus();
 });
