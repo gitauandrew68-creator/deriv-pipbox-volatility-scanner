@@ -412,14 +412,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def quantlab_agent_start(self) -> None:
         # Browser payloads contain public last-digit observations only.
-        # DeepSeek credentials are never sent to or returned to the browser.
+        # MiMo credentials are never sent to or returned to the browser.
         origin = self.headers.get("Origin", "").strip()
         host = self.headers.get("Host", "").strip()
         if not origin or urllib.parse.urlparse(origin).netloc.lower() != host.lower():
             json_response(self, {"ok": False, "error": "Same-origin request required. Open Quant Lab from this scanner site."}, 403)
             return
-        if not os.getenv("DEEPSEEK_API_KEY", "").strip():
-            json_response(self, {"ok": False, "error": "DeepSeek AI is not connected. The site owner must add DEEPSEEK_API_KEY in Render Environment."}, 503)
+        if not os.getenv("MIMO_API_KEY", "").strip():
+            json_response(self, {"ok": False, "error": "Xiaomi MiMo is not connected. The site owner must add MIMO_API_KEY in Render Environment."}, 503)
             return
         try:
             raw_length = int(self.headers.get("Content-Length", "0"))
@@ -609,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.1-QUANTLAB-AI-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.2-XIAOMI-MIMO-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
@@ -740,7 +740,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V4.1-QUANTLAB-AI-AGENT")
+    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V4.2-XIAOMI-MIMO-AGENT")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None
@@ -774,7 +774,7 @@ def main() -> None:
     print(f"Scanner project folder: {ROOT}")
     print(f"Scanner UI file: {INDEX} ({'FOUND' if INDEX.is_file() else 'MISSING'})")
     print("Market data: documented public Options WebSocket only")
-    print("Quant Lab AI: DeepSeek ReAct + Reflexion, Over/Under research-only")
+    print("Quant Lab AI: Xiaomi MiMo ReAct + Reflexion, Over/Under research-only")
     print("OAuth: same-tab redirect to Deriv, then return to this scanner")
     print("Public market scanning: enabled; account trading requires explicit in-page arming")
     print("Keep this black CMD window open while using the scanner.")
