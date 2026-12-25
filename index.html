@@ -2390,7 +2390,7 @@ function renderQuantLabAgentStatus(){
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const ready=scannerLive?capture.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length:0;
   const maxMinutes=capture.length?Math.max(...capture.map(row=>row.liveMinutes)):0;
-  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'DeepSeek Flash'):'Not connected';
+  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'MiMo V2.6 Pro'):'Not connected';
   if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
   if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(quantAgentLastStatus?.memory_count??0);
   if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
@@ -2399,7 +2399,7 @@ function renderQuantLabAgentStatus(){
     $('quantAgentStatusText').textContent=!quantAgentEnabled
       ?'Quant Lab AI calculations are OFF. Switch ON when you want the research agent to begin. An in-flight API run, if any, can finish but cannot be used for manual arming while OFF.'
       :!quantAgentConfigured
-        ?'DeepSeek is not configured. The site owner must add DEEPSEEK_API_KEY in Render → Environment. The key is never entered in this page.'
+        ?'Xiaomi MiMo is not configured. The site owner must add MIMO_API_KEY in Render → Environment. The key is never entered in this page. The key is never entered in this page.'
         :!scannerLive?'Start Scan first. Quant Lab AI will only use a running public WebSocket and recent live ticks.'
         :ready+' market(s) have at least 20 minutes of fresh live ticks. '+capture.length+' market(s) have at least 100 live digit ticks. '+(ready?'Research can run now.':'Keep Start Scan running; historical ticks do not count toward this 20-minute live-capture gate.');
   }
@@ -2498,7 +2498,7 @@ async function runQuantLabAgent(){
   const live=quantAgentLiveCapture();
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const ready=scannerLive?live.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
-  if(!quantAgentConfigured){$('quantAgentProgress').textContent='DeepSeek API key is not configured on the server.';return;}
+  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo API key is not configured on the server.';return;}
   if(!ready.length){$('quantAgentProgress').textContent='No market has completed 20 minutes of fresh live tick capture yet. Keep Start Scan running.';renderQuantLabAgentStatus();return;}
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
   $('quantAgentProgress').textContent='Sending public last-digit observations to the server-side AI research agent…';
