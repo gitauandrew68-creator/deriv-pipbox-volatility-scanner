@@ -1968,8 +1968,20 @@ function armAIAutoForFamily(){
   }catch(error){showAIExecutionError(error.message||String(error));}
 }
 function stopAIAuto(){
-  if(aiAutoFamily){log('AI AUTO STOPPED · '+familyName(aiAutoFamily)+'.');aiAutoFamily='';}
-  renderAIExecutionControls();renderAITradeTable();
+  const stoppedScope=aiAutoFamily;
+  if(stoppedScope){
+    log('AI AUTO STOPPED · '+(stoppedScope==='ALL'?'ALL FIVE FAMILIES':familyName(stoppedScope))+'.');
+    aiAutoFamily='';
+  }
+  const kept=[];
+  for(const item of autoOrderQueue){
+    if(item?.aiAutoTrade){
+      if(item._autoKey)autoQueuedKeys.delete(item._autoKey);
+      log('AI AUTO queued order cancelled before BUY · '+item.market+' · '+item.pick+'.');
+    }else kept.push(item);
+  }
+  autoOrderQueue=kept;
+  renderAIExecutionControls();renderAITradeTable();renderAIChalkboard();
 }
 function aiCandidateKey(symbol,family,pick,strategy='NATIVE'){return String(symbol)+'|'+String(family)+'|'+String(pick)+'|'+String(strategy||'NATIVE');}
 function aiCandidateLive(symbol,family,pick,strategy='NATIVE'){
@@ -3165,6 +3177,10 @@ async function executeSignal(signal,source='manual'){
     if(!indicators?.cloudChanged||indicators.cloudDirection!==expectedCloud)throw new Error('Trade-on-cloud-change is enabled: wait for a fresh KAMA/ALMA crossover in the same direction as the Rise/Fall signal.');
   }
   if(!tradeArmed)throw new Error('Execution is disarmed. Press Connect account & arm execution first.');
+  if(source==='auto'&&signal?.aiAutoTrade&&(
+    currentPageRoute()!=='ai'||!aiAutoFamily||$('aiTradeFamily')?.value!==aiAutoFamily||
+    (aiAutoFamily!=='ALL'&&aiAutoFamily!==signal.family)
+  ))throw new Error('AI AUTO was stopped or its family scope changed before execution. No BUY sent.');
   if(signal?.strategy==='BUBBLE'&&source==='manual'&&bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick){
     throw new Error('Arm this Bubble candidate in the Bubble Heatmap panel before placing a manual order.');
   }
@@ -3256,6 +3272,10 @@ async function executeSignal(signal,source='manual'){
       const queuedAt=Number(signal._autoQueuedAt)||0;
       const signalAgeMs=queuedAt?Math.max(0,Math.round(performance.now()-queuedAt)):0;
       const requestStarted=performance.now();
+      if(signal.aiAutoTrade&&(
+        currentPageRoute()!=='ai'||!aiAutoFamily||$('aiTradeFamily')?.value!==aiAutoFamily||
+        (aiAutoFamily!=='ALL'&&aiAutoFamily!==signal.family)||!tradeArmed
+      ))throw new Error('AI AUTO was stopped or its selected scope changed immediately before BUY. No order sent.');
       log(`AUTO DIRECT BUY DISPATCH · ${signal.market} · ${signal.pick} · signal age ${signalAgeMs} ms.`);
       const bResponse=await tradeCall({buy:'1',parameters:purchaseParameters,price:risk.cap});
       const buyAckMs=Math.max(0,Math.round(performance.now()-requestStarted));
@@ -3483,6 +3503,14 @@ async function drainAutoOrderQueue(){
       if(!signal)continue;
       try{
         if(!tradeArmed||$('executionStyle').value!=='auto'||!running)break;
+        if(signal.aiAutoTrade&&(
+          currentPageRoute()!=='ai'||!aiAutoFamily||$('aiTradeFamily')?.value!==aiAutoFamily||
+          (aiAutoFamily!=='ALL'&&aiAutoFamily!==signal.family)
+        )){
+          if(key)autoQueuedKeys.delete(key);
+          log('AI AUTO queued signal cancelled · AI scope is no longer armed.');
+          continue;
+        }
         if(signal.family!=='OU'&&lastAutoOrderAt&&Date.now()-lastAutoOrderAt<AUTO_MIN_GAP_MS){if(key)autoQueuedKeys.delete(key);continue;}
         const cleanSignal={...signal};delete cleanSignal._autoKey;
         await executeSignal(cleanSignal,'auto');
