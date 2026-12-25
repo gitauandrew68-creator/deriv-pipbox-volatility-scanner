@@ -829,6 +829,8 @@ def verify_group(
         "family": rows[0]["family"] if rows else "",
         "strategy": rows[0]["strategy"] if rows else "",
         "pick": rows[0]["pick"] if rows else "",
+        "side": rows[0].get("side", "") if rows else "",
+        "feature": rows[0].get("feature", rows[0].get("strategy", "")) if rows else "",
         "validated": group_validated,
         "validated_timeframes": unique_timeframes,
         "window_results": results,
