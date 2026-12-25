@@ -424,8 +424,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             raw_length = int(self.headers.get("Content-Length", "0"))
-            if raw_length < 1 or raw_length > 4_194_304:
-                json_response(self, {"ok": False, "error": "Quant Lab data payload is missing or too large (maximum 4 MB)."}, 413)
+            if raw_length < 1 or raw_length > 67_108_864:
+                json_response(self, {"ok": False, "error": "Quant Lab data payload is missing or too large (maximum 64 MB)."}, 413)
                 return
             payload = json.loads(self.rfile.read(raw_length).decode("utf-8"))
             run_id = QUANTLAB_AGENT.start(payload)
