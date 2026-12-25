@@ -1,11 +1,12 @@
 """Xiaomi MiMo-backed ReAct + Reflexion research agent for Quant Lab.
 
-The agent only studies last-digit Over/Under hypotheses. It cannot place orders,
-read Deriv credentials, or change the scanner's execution settings.
+The agent researches five independent families plus separate EO/OU Bubble strategies. It cannot place orders,
+read Deriv credentials, or change the scanner execution settings.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import secrets
@@ -14,7 +15,9 @@ import time
 import urllib.error
 import urllib.request
 from bisect import bisect_left
-from typing import Any
+from typing import Any, Callable
+
+from quantlab_research import build_family_sweep, verify_group, TIMEFRAMES as FAMILY_TIMEFRAMES
 
 MIMO_URL = "https://api.xiaomimimo.com/v1/chat/completions"
 MIMO_MODEL = "mimo-v2.6-pro"
@@ -66,7 +69,7 @@ def public_status() -> dict[str, Any]:
         "report_count": report_count,
         "latest_report": latest,
         "minimum_live_minutes": 20,
-        "scope": "Over/Under research only",
+        "scope": "five independent families; separate EO/OU Bubble research",
     }
 
 
@@ -133,29 +136,32 @@ def _normalise_payload(payload: Any) -> list[dict[str, Any]]:
         raw_ticks = market.get("ticks")
         if not isinstance(raw_ticks, list):
             continue
-        ticks: list[tuple[int, int]] = []
+        ticks: list[tuple[int, int, float | None]] = []
         for row in raw_ticks[-MAX_TICKS_PER_MARKET:]:
-            if not isinstance(row, (list, tuple)) or len(row) != 2:
+            if not isinstance(row, (list, tuple)) or len(row) not in (2, 3):
                 continue
             try:
                 timestamp = int(row[0])
                 digit = int(row[1])
+                price = float(row[2]) if len(row) == 3 and row[2] is not None else None
             except (TypeError, ValueError, OverflowError):
                 continue
             if timestamp <= 0 or digit < 0 or digit > 9:
+                continue
+            if price is not None and not math.isfinite(price):
                 continue
             if timestamp > now + MAX_FUTURE_CLOCK_SKEW_SECONDS:
                 continue
             if ticks and timestamp < ticks[-1][0]:
                 continue
-            ticks.append((timestamp, digit))
+            ticks.append((timestamp, digit, price))
         if len(ticks) >= MIN_MARKET_TICKS:
             if now - ticks[-1][0] > MAX_LIVE_TICK_AGE_SECONDS:
                 continue
             seen_symbols.add(symbol)
             clean.append({"symbol": symbol, "ticks": ticks})
     if not clean:
-        raise ValueError("No supported market has enough valid, recent live digit ticks. Keep the public scanner running and try again.")
+        raise ValueError("No supported market has enough valid, recent live ticks and digits. Keep the public scanner running and try again.")
     return clean
 
 
@@ -415,19 +421,19 @@ def _agent_tools() -> list[dict[str, Any]]:
         }
 
     return [
-        tool("profile_live_deriv_data", "Inspect live-only sample length and the strict 20-minute data gate."),
-        tool("read_shared_research_memory", "Read previous validated Over/Under research notes from shared Quant Lab memory."),
-        tool("run_over_under_sweep", "Run the fixed walk-forward Over/Under hypothesis sweep across 1m, 5m and 15m windows and 60, 120 and 300 tick windows."),
+        tool("profile_live_deriv_data", "Inspect selected live Deriv market data, coverage and the strict 20-minute fresh-capture gate."),
+        tool("read_shared_research_memory", "Read previous validated notes across five independent family engines and separate EO/OU Bubble variants."),
+        tool("run_family_sweep", "Run deterministic backward-looking walk-forward calculations for RF, EO, OU, MT and DF independently, plus distinct EO/OU Bubble variants, using the market, period, timeframe and direction settings supplied in this run. The newest tick is T0; every historical prediction input ends before its target tick."),
         tool(
-            "monte_carlo_verify",
-            "Run 1,000-simulation block-bootstrap and null Monte Carlo checks for selected hypothesis groups. The server evaluates every window/timeframe member in each group.",
-            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3}},
+            "verify_family_hypotheses",
+            "Run server-side 1,000-simulation block-bootstrap and null Monte Carlo checks for one to five hypothesis IDs selected from the sweep. Never alter a family baseline or gate.",
+            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5}},
             ["hypothesis_ids"],
         ),
         tool(
             "save_validated_research",
-            "Save a research note only when the server's multi-window, multi-timeframe and Monte Carlo gates pass.",
-            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3}},
+            "Save research notes only when a hypothesis passes the server-side independent-timeframe and statistical-validation gates.",
+            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5}},
             ["hypothesis_ids"],
         ),
     ]
