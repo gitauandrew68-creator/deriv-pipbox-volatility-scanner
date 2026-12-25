@@ -135,6 +135,17 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertTrue(profile["sweep_ready"])
         self.assertEqual(profile["markets_passing_20m_gate"], 1)
 
+    def test_quantlab_payload_keeps_more_than_3600_ticks(self):
+        now = int(time.time())
+        count = 5000
+        ticks = [
+            [now - 1300 + int(i * 1300 / (count - 1)), i % 10, 100.0 + i * 0.001]
+            for i in range(count)
+        ]
+        markets = _normalise_payload({"markets": [{"symbol": "1HZ10V", "ticks": ticks}]})
+        self.assertEqual(len(markets[0]["ticks"]), count)
+        self.assertGreaterEqual(markets[0]["ticks"][-1][0] - markets[0]["ticks"][0][0], 1200)
+
     def test_sweep_dimensions_are_the_intended_quant_lab_grid(self):
         self.assertEqual(tuple(label for label, _ in TIMEFRAMES), ("1m", "5m", "15m"))
         self.assertEqual(WINDOWS, (60, 120, 300))
@@ -245,7 +256,8 @@ class QuantLabResearchTests(unittest.TestCase):
     def test_seven_timeframes_are_anchored_at_latest_tick(self):
         now = int(time.time())
         count = 3600
-        span = 7 * 86400
+        # A one-week evaluation period plus a one-week W1 lookback needs 14 days.
+        span = 14 * 86400
         ticks = []
         for i in range(count):
             timestamp = now - span + int(i * span / (count - 1))
@@ -257,6 +269,7 @@ class QuantLabResearchTests(unittest.TestCase):
             {"market": "ALL", "period": "1w", "timeframe": "1d", "direction": "DOWN"},
         )
         self.assertEqual(result["anchor_timestamp"], ticks[-1][0])
+        self.assertEqual(result["required_history_seconds"], 14 * 86400)
         self.assertTrue(result["multi_timeframe"])
         self.assertEqual(
             set(result["timeframe_results"]),
@@ -269,6 +282,38 @@ class QuantLabResearchTests(unittest.TestCase):
         candidate = result["current_snapshots"][0]
         for field in ("pick", "condition", "strategy", "horizon", "sample", "timeframe", "calculation", "gate_status"):
             self.assertIn(field, candidate)
+
+    def test_selected_timeframe_requires_period_plus_timeframe_history(self):
+        now = int(time.time())
+        period_seconds = 20 * 60
+        timeframe_seconds = 60 * 60
+        required = period_seconds + timeframe_seconds
+        full_ticks = [
+            (now - required + i, (i * 7 + i // 11) % 10, 100.0 + i * 0.001)
+            for i in range(required + 1)
+        ]
+        result = build_family_sweep(
+            [{"symbol": "1HZ10V", "ticks": full_ticks}],
+            {
+                "market": "1HZ10V", "period": "20m", "timeframe": "1h",
+                "direction": "DOWN", "multi_timeframe": False,
+            },
+        )
+        self.assertEqual(result["required_history_seconds"], required)
+        self.assertEqual(result["timeframe_coverage"]["1h"]["status"], "AVAILABLE")
+        self.assertEqual(result["timeframe_coverage"]["1h"]["markets_with_coverage"], 1)
+        self.assertEqual(result["timeframes_calculated"], ["1h"])
+
+        short_ticks = full_ticks[-3601:]
+        short = build_family_sweep(
+            [{"symbol": "1HZ10V", "ticks": short_ticks}],
+            {
+                "market": "1HZ10V", "period": "20m", "timeframe": "1h",
+                "direction": "DOWN", "multi_timeframe": False,
+            },
+        )
+        self.assertEqual(short["timeframe_coverage"]["1h"]["status"], "INSUFFICIENT_HISTORY")
+        self.assertEqual(short["timeframe_coverage"]["1h"]["markets_with_coverage"], 0)
 
     def test_focus_only_mode_is_adjustable_without_running_all_timeframes(self):
         now = int(time.time())
