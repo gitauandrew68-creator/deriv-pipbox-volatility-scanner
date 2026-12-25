@@ -83,7 +83,6 @@ def _mimo_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> d
         "messages": messages,
         "thinking": {"type": "enabled"},
         "max_completion_tokens": 4096,
-        "temperature": 0.15,
     }
     if tools:
         body["tools"] = tools
@@ -105,7 +104,8 @@ def _mimo_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> d
     except urllib.error.HTTPError as exc:
         try:
             detail = json.loads(exc.read().decode("utf-8", "replace"))
-            message = detail.get("error", {}).get("message", "Xiaomi MiMo rejected the request.")
+            error = detail.get("error", {})
+            message = error.get("message", "Xiaomi MiMo rejected the request.") if isinstance(error, dict) else str(error or "Xiaomi MiMo rejected the request.")
         except Exception:
             message = "Xiaomi MiMo API request failed."
         raise RuntimeError(f"Xiaomi MiMo API error ({exc.code}): {str(message)[:280]}") from None
