@@ -36,7 +36,7 @@ PRIOR_STRENGTH = {"rolling_frequency": 20.0, "current_digit_transition": 15.0}
 EDGE_TRIGGER = 0.015
 MONTE_CARLO_RUNS = 1000
 MAX_MARKETS = 13
-MAX_TICKS_PER_MARKET = 3600
+MAX_TICKS_PER_MARKET = 1_300_000
 MAX_AGENT_STEPS = 8
 MAX_LIVE_TICK_AGE_SECONDS = 60
 MAX_FUTURE_CLOCK_SKEW_SECONDS = 5
@@ -60,6 +60,9 @@ def public_status() -> dict[str, Any]:
         memory_count = len(_shared_memory)
         report_count = len(_reports)
         latest = _reports[-1] if _reports else None
+    with _runs_lock:
+        active_run = any(row.get("status") in {"queued", "running"} for row in _runs.values())
+    cooldown_seconds = max(0, int(math.ceil(300 - (time.time() - _last_start_time))))
     return {
         "configured": bool(os.getenv("MIMO_API_KEY", "").strip()),
         "provider": "Xiaomi MiMo",
@@ -69,6 +72,9 @@ def public_status() -> dict[str, Any]:
         "report_count": report_count,
         "latest_report": latest,
         "minimum_live_minutes": 20,
+        "cooldown_seconds_remaining": cooldown_seconds,
+        "run_active": active_run,
+        "max_ticks_per_market": MAX_TICKS_PER_MARKET,
         "scope": "five independent families; separate EO/OU Bubble research",
     }
 
