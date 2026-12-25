@@ -114,6 +114,11 @@ assert.match(html, /family:'DF'/, 'Differs must have its own native candidate fa
 assert.match(html, /contract_type='DIGITDIFF'/, 'Differs must map to Deriv DIGITDIFF');
 assert.match(html, /pos\.family==='DF'\)win=digit!==pos\.barrier/, 'Differs paper settlement must win when the barrier digit is not matched');
 assert.match(html, /id="weeklyAIPanel"/, 'sixth AI page must include the weekly family writing board');
+assert.match(html, /<select id="familyFilter"[\s\S]*?<option value="DF">Differs<\/option>/, 'family filter must include Differs');
+assert.match(html, /<select id="pipTradeType"[\s\S]*?<option value="DF">Differs<\/option>/, 'Scanner trade type must include Differs');
+assert.match(html, /<select id="aiTradeFamily"[\s\S]*?<option value="DF">Differs<\/option>/, 'AI execution family selector must include Differs');
+assert.match(html, /WEEKLY_AI_TIMEFRAMES=[\s\S]*?\{label:'1w',seconds:604800\}/, 'weekly sweep must include the one-week timeframe');
+assert.match(html, /indexedDB\.open\(WEEKLY_AI_DB_NAME,1\)/, 'weekly history must persist locally in IndexedDB');
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
@@ -164,7 +169,7 @@ assert.match(matchesCalc, /validWindows.length===MESH_WINDOW_COUNT/, 'Matches mu
 assert.match(matchesCalc, /destination share|Destination share/, 'Matches must qualify the predicted digit by its Mesh destination share');
 assert.doesNotMatch(matchesCalc, /zoneTouched|zoneBonus|zoneAnalysis|zoneReady|matchesZone/i, 'Matches qualification must not use any price-zone or price-touch variable');
 
-const matchesSignal = section('function signalForFamily(m,family){', 'function signalForMarket(m){');
+const matchesSignal = section('function signalForFamily(m,family,meshSource=null,options={}){', 'function signalForMarket(m){');
 assert.match(matchesSignal, /family==='MT'\?\{\}:\{rsi,reg,sr,fract,bb\}/, 'Matches signal output must not expose price indicator context');
 const prediction = section('function renderPrediction(){', 'function familyName(f)');
 assert.match(prediction, /meshOnly\?\'MESH ONLY\'/, 'Matches prediction summary must identify its Mesh-only mode');
