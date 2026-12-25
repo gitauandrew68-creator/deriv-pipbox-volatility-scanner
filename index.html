@@ -376,18 +376,19 @@
       </div>
       <div class="pip-setting-grid" style="margin-top:12px">
         <label class="tradefield" for="quantAgentMarket">Market<select id="quantAgentMarket" class="select"><option value="ALL" selected>ALL · 13 Volatility markets</option><option value="1HZ10V">Volatility 10 (1s)</option><option value="1HZ15V">Volatility 15 (1s)</option><option value="1HZ25V">Volatility 25 (1s)</option><option value="1HZ30V">Volatility 30 (1s)</option><option value="1HZ50V">Volatility 50 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="1HZ90V">Volatility 90 (1s)</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="R_10">Volatility 10</option><option value="R_25">Volatility 25</option><option value="R_50">Volatility 50</option><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option></select></label>
-        <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m">Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w" selected>Past 1 week</option></select></label>
-        <label class="tradefield" for="quantAgentTimeframe">Focus timeframe (used when MTF is OFF)<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m">M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d" selected>D1</option><option value="1w">W1</option></select></label>
-        <label class="tradefield" for="quantAgentDirection">Direction<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
+        <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m" selected>Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w">Past 1 week</option></select></label>
+        <label class="tradefield" for="quantAgentTimeframe">Focus timeframe (used when MTF is OFF)<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m" selected>M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d">D1</option><option value="1w">W1</option></select></label>
+        <label class="tradefield" for="quantAgentDirection">Direction (Rise/Fall filter only)<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
         <label class="tradefield">AI model<input class="input" value="Xiaomi MiMo V2.6 Pro" disabled></label>
          <label class="pip-toggle"><input id="quantAgentMTFToggle" type="checkbox" checked> Multi-timeframe split · ON by default</label>
-         <div class="smallmuted">ON = independent M1, M5, M15, H1, H4, D1 and W1 splits. OFF = focus timeframe only; it cannot qualify a two-timeframe statistical validation.</div>
+         <div class="smallmuted">ON = independent M1, M5, M15, H1, H4, D1 and W1 splits; each split needs the full Research period + timeframe history. OFF = focus timeframe only and cannot qualify independent multi-timeframe validation. Direction filters Rise/Fall only. ALL uses recent live ticks; select one market for longer history and paced historical backfill while the live scanner continues.</div>
       </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
         <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts when the selected live market scope is ready</span></span>
       </label>
       <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Quant Lab AI calculations are ON by default. Research begins automatically when the live-data gate is met.</div>
+      <div id="quantAgentCoverage" class="smallmuted" style="margin-top:7px" aria-live="polite">Coverage will be checked for the selected market before the sweep starts.</div>
       <div class="rowhead" style="margin-top:12px;align-items:center">
         <button id="quantAgentRunBtn" type="button" disabled>RUN FAMILY SWEEP</button>
         <span class="smallmuted">Research only · no orders · 20-minute fresh live sample required</span>
@@ -2344,7 +2345,7 @@ function quantAgentLiveCapture(force=false){
       Number.isFinite(row[0])&&row[0]>0&&
       Number.isInteger(row[1])&&row[1]>=0&&row[1]<=9&&
       Number.isFinite(row[2])
-    ).slice(-3600);
+    ).slice(-7200);
     const span=ticks.length>1?Math.max(0,ticks.at(-1)[0]-ticks[0][0]):0;
     return {symbol:m.symbol,ticks,liveMinutes:span/60,spanSeconds:span};
   }).filter(row=>row.ticks.length>=100);
