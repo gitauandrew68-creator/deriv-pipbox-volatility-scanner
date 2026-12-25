@@ -82,7 +82,7 @@ assert.match(trade, /await executeSignal\(signal,'manual'\)/, 'TRADE NOW must ca
 assert.doesNotMatch(trade, /executionStyle[^;]{0,80}manual/, 'one-shot trade must not be hidden just because shared mode is AUTO');
 assert.doesNotMatch(trade, /in Bots|from Bots/i, 'family trade errors must not direct the user back to Bots');
 
-const bubbleTrade = section('async function tradeBubbleCandidate(', 'function signalForFamily(');
+const bubbleTrade = section('async function tradeBubbleCandidate(', 'function signalForFamily(m,family,meshSource=null,options={})');
 assert.match(bubbleTrade, /currentPageRoute\(\)!=='ai'/, 'Bubble manual execution must stay on the AI page');
 assert.match(bubbleTrade, /tradeAICandidate\(symbol,family,pick,'BUBBLE'\)/, 'Bubble TRADE must use the shared AI account and execution confirmation flow');
 assert.doesNotMatch(bubbleTrade, /syncFamilyDeskToGlobals|family Trade Desk|in Bots|from Bots/i, 'Bubble trade must not route through another family desk or Bots');
