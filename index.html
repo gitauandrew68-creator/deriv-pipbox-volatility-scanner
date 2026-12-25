@@ -3840,7 +3840,7 @@ async function runWeeklyAISweep(auto=false){
        '</tbody></table>'
       :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Keep the scanner running and refresh after more data arrives.</div>';
     weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days saved. This board is not a complete one-week sweep yet.</div>')+
-      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the strongest evidence-qualified family/timeframe/market result. Rows are ordered best to worst by each family's qualification gate, baseline-adjusted model index, heuristic score and sample size. The index is not a measured win probability. Results are strategy calculations, not a win-rate validation.</div>'+table;
+      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the strongest evidence-qualified family/timeframe/market result. Rows are ordered best to worst by each family qualification gate, baseline-adjusted model index, heuristic score and sample size. The index is not a measured win probability. Results are strategy calculations, not a win-rate validation.</div>'+table;
     if(board)board.innerHTML=weeklyAIResults;
     weeklyAILastSweepAt=Date.now();
     if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString();
