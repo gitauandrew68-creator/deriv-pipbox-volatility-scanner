@@ -2612,6 +2612,8 @@ function renderQuantLabAgentResult(result){
   );
   renderQuantAgentChalkboard(result.events||[],{status:'complete'});
   const sweep=result.sweep||{};
+  // Supported split labels: 1m, 5m, 15m, 1h, 4h, 1d and 1w. Render only
+  // the timeframes actually returned by the backend, including focus-only mode.
   const hypotheses=sweep.top_hypotheses||[];
   const currentCandidates=(Array.isArray(sweep.current_snapshots)?sweep.current_snapshots:
     Object.values(sweep.current_snapshots||{}).flat())
