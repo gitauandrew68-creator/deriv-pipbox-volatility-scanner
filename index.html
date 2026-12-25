@@ -410,7 +410,7 @@
   <section id="familyCalculationsPanel" class="panel section" data-page-view="all"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcStrategies" class="family-strategy-logic" style="margin:10px 0" aria-live="polite"></div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,threads,bots"><div class="rowhead"><h2 id="paperHeading">Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="home,scanner,threads,bots,quant-lab"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V4.0-PIPBOX-STYLE-WORKSPACE · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V4.1-QUANTLAB-AI-AGENT · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -1375,14 +1375,14 @@ function renderPaper(){
   }
   const openRows=[...openLive,...openPaper].sort((a,b)=>(Number(b.created)||0)-(Number(a.created)||0));
   const rows=[...openRows,...visiblePaper.slice(-100).reverse()];
-  $('paperTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Score</th><th>Execution</th><th>Entry tick / spot</th><th>Exit tick / spot</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+familyName(x.family)+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+ (Number.isFinite(x.score)?x.score:'—') +'</td><td>'+(x.liveMirror?(String(x.mode||'').toUpperCase()+' '+String(x.executionSource||'').toUpperCase()+' · Deriv'):'Paper only')+'</td><td>'+esc(x.entryPriceText||'—')+'</td><td>'+esc(x.exitPriceText||'—')+'</td><td class="'+(x.result==='WIN'?'green':x.result==='LOSS'?'red':'yellow')+'"><b>'+esc(x.result)+'</b></td><td>'+ (x.liveMirror&&Number.isFinite(x.actualProfit)?((x.actualProfit>=0?'+':'')+x.actualProfit.toFixed(2)):'—') +'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">'+(familyPage?'No '+esc(familyName(family))+' trades or paper checks recorded yet.':'Paper-only rows use simulated ticks. Accepted Demo/Real orders are mirrored using Deriv contract entry/exit values and settlement.')+'</div>';
+  $('paperTable').innerHTML=rows.length?'<table><thead><tr><th>Time</th><th>Market</th><th>Family</th><th>Pick</th><th>Heuristic score</th><th>Execution</th><th>Entry tick / spot</th><th>Exit tick / spot</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.time||new Date(x.created||Date.now()).toLocaleTimeString())+'</td><td>'+esc(x.market||x.symbol)+'</td><td>'+familyName(x.family)+'</td><td><b>'+esc(x.pick)+'</b></td><td>'+ (Number.isFinite(x.score)?x.score:'—') +'</td><td>'+(x.liveMirror?(String(x.mode||'').toUpperCase()+' '+String(x.executionSource||'').toUpperCase()+' · Deriv'):'Paper only')+'</td><td>'+esc(x.entryPriceText||'—')+'</td><td>'+esc(x.exitPriceText||'—')+'</td><td class="'+(x.result==='WIN'?'green':x.result==='LOSS'?'red':'yellow')+'"><b>'+esc(x.result)+'</b></td><td>'+ (x.liveMirror&&Number.isFinite(x.actualProfit)?((x.actualProfit>=0?'+':'')+x.actualProfit.toFixed(2)):'—') +'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">'+(familyPage?'No '+esc(familyName(family))+' trades or paper checks recorded yet.':'Paper-only rows use simulated ticks. Accepted Demo/Real orders are mirrored using Deriv contract entry/exit values and settlement.')+'</div>';
 }
 const FAMILY_STRATEGY_DETAILS={
   RF:{
     title:'Rise/Fall · Five-tick directional momentum',
     input:'Latest 13 prices; last five price changes; recent change volatility; RSI(14); trend regime; micro support/resistance; confirmed fractals; Bollinger position; KAMA/ALMA values are reported as diagnostics.',
     formula:'Z = sum(last 5 price changes) ÷ (standard deviation of recent changes × √5). Base RISE = clamp(50 + 10Z); base FALL = clamp(50 − 10Z). Trend, support/resistance, RSI, fractal and Bollinger adjustments are then applied.',
-    gates:'Family qualification: selected direction score ≥62 and lead over the opposite direction ≥7 points. AUTO also needs score ≥75, a fresh tick, an armed account and risk checks.',
+    gates:'Family qualification: selected direction heuristic score ≥62 and lead over the opposite direction ≥7 points. The score is NOT a calibrated win probability. AUTO also needs score ≥75, a fresh tick, an armed account and risk checks. Validate with a four-day out-of-sample test before relying on this family.',
     picks:'RISE or FALL · 5-tick evaluation horizon.'
   },
   EO:{
@@ -3574,6 +3574,6 @@ quantAgentEnabled=true;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V4.0 PIPBOX-STYLE MULTI-PAGE CLONE loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V4.1 QUANTLAB-AI-AGENT loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
