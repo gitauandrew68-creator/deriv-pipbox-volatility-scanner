@@ -636,10 +636,57 @@ class QuantLabAgent:
                     ),
                 },
             ]
+            # Run the numeric preflight deterministically before calling the language model.
+            # This guarantees that the Chalkboard receives real family calculations even
+            # when MiMo is still considering which hypotheses should be verified.
+            preflight_results = {}
+            for preflight_tool in (
+                "profile_live_deriv_data",
+                "read_shared_research_memory",
+                "run_family_sweep",
+            ):
+                emit({
+                    "kind": "agent", "phase": "tool_start",
+                    "title": "PIPBOX::AGENT · " + preflight_tool,
+                    "detail": "Running the deterministic research preflight.",
+                    "tool": preflight_tool,
+                })
+                observation = self._execute_tool(preflight_tool, {}, context, emit)
+                preflight_results[preflight_tool] = observation
+                context["steps"].append({
+                    "tool": preflight_tool,
+                    "observation": self._step_summary(preflight_tool, observation),
+                    "ok": bool(observation.get("ok", True)),
+                })
+                emit({
+                    "kind": "agent", "phase": "tool_complete",
+                    "title": "Preflight observation · " + preflight_tool,
+                    "detail": self._step_summary(preflight_tool, observation),
+                    "tool": preflight_tool,
+                    "ok": bool(observation.get("ok", True)),
+                })
+            sweep_observation = preflight_results.get("run_family_sweep", {})
+            messages[1]["content"] += (
+                "\nDeterministic preflight observations (numeric source of truth): "
+                + json.dumps({
+                    "data_profile": preflight_results.get("profile_live_deriv_data", {}),
+                    "shared_memory": preflight_results.get("read_shared_research_memory", {}),
+                    "family_sweep": {
+                        key: sweep_observation.get(key)
+                        for key in (
+                            "selected_market", "selected_period", "selected_timeframe",
+                            "direction", "anchor_timestamp", "coverage_days",
+                            "timeframe_coverage", "hypothesis_groups", "candidate_count",
+                            "tested_families", "tested_bubble_variants", "tested_timeframes",
+                            "family_shortlists", "method",
+                        )
+                    },
+                }, ensure_ascii=False)[:26000]
+            )
             emit({
                 "kind": "agent", "phase": "thinking",
                 "title": "PIPBOX::AGENT · MiMo reasoning",
-                "detail": "Profiling the live sample and selecting deterministic research tools.",
+                "detail": "Reading deterministic family calculations and selecting hypotheses for statistical verification.",
             })
             final_text = ""
             tool_schemas = _agent_tools()
@@ -768,6 +815,9 @@ class QuantLabAgent:
                 "scope": "five families and separate EO/OU Bubble strategies; browser memory is local to this browser",
             }
         if name == "run_family_sweep":
+            if context.get("sweep_done"):
+                previous = context.get("sweep_tool_result", {})
+                return {**previous, "cached": True, "note": "The deterministic family sweep is already complete for this run; returning the same observations without recalculating."}
             if not context["profile"]["sweep_ready"]:
                 return {
                     "ok": False, "status": "WAITING_FOR_20_MINUTES",
@@ -825,7 +875,7 @@ class QuantLabAgent:
                     "top_by_family": sweep["top_by_family"],
                     "surface": sweep["surface"],
                 })
-            return {
+            tool_result = {
                 "ok": True,
                 "selected_market": sweep["selected_market"],
                 "selected_period": sweep["selected_period"],
@@ -850,6 +900,8 @@ class QuantLabAgent:
                 "method": sweep["method"],
                 "note": "Point-in-time walk-forward. Each target prediction uses only earlier ticks; future ticks are used only for outcome verification.",
             }
+            context["sweep_tool_result"] = tool_result
+            return tool_result
         if name == "verify_family_hypotheses":
             if not context["sweep_done"]:
                 return {"ok": False, "error": "Run the deterministic five-family sweep before verification."}
