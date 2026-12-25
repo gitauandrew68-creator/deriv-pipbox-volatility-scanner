@@ -721,7 +721,7 @@ def build_family_sweep(
         "surface": _surface_values(current_snapshots),
         "method": {
             "anchor": "latest observed Deriv tick T0",
-            "lookback": "each historical prediction uses a time-filtered prefix ending before its target tick",
+            "lookback": "each historical prediction uses only prior ticks in a time-filtered prefix ending before its target tick",
             "future_data": "never included in signal inputs; next tick or 5-tick expiry is used only for outcome verification",
             "families": list(FAMILY_NAMES),
             "bubble_strategies": ["EO", "OU"],
