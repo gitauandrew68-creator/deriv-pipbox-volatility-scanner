@@ -4,6 +4,13 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+from quantlab_research import (
+    _family_candidates,
+    _history_before_target,
+    build_family_sweep,
+    verify_group,
+)
+
 from quantlab_agent import (
     MIN_SIGNALS,
     SIDES,
@@ -193,6 +200,86 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertEqual(body["messages"][1]["reasoning_content"], "Previous reasoning context.")
         self.assertEqual(message["reasoning_content"], response_message["reasoning_content"])
         self.assertEqual(message["tool_calls"], [tool_call])
+
+
+    def test_target_history_is_strictly_backward_looking(self):
+        ticks = [
+            (1_800_000_000 + i, i % 10, 100.0 + i)
+            for i in range(400)
+        ]
+        target_index = 350
+        history = _history_before_target(ticks, target_index, 300)
+        self.assertTrue(history)
+        self.assertLess(history[-1][0], ticks[target_index][0])
+        self.assertNotIn(ticks[target_index], history)
+        self.assertGreaterEqual(history[0][0], ticks[target_index][0] - 300)
+
+    def test_all_five_native_families_and_separate_bubbles_are_calculated(self):
+        ticks = []
+        now = int(time.time())
+        for i in range(400):
+            digit = (i * 7 + (i // 3) * 2 + i // 17) % 10
+            price = 100.0 + (i * 0.013) + ((i % 9) - 4) * 0.025
+            ticks.append((now - 399 + i, digit, price))
+        candidates = _family_candidates(ticks)
+        native_families = {row["family"] for row in candidates if row["strategy"] == "NATIVE"}
+        self.assertEqual(native_families, {"RF", "EO", "OU", "MT", "DF"})
+        bubble_rows = [row for row in candidates if row["strategy"] == "BUBBLE"]
+        self.assertTrue(bubble_rows)
+        self.assertTrue(all(row["family"] in {"EO", "OU"} for row in bubble_rows))
+        self.assertTrue(any(row["family"] == "MT" for row in candidates))
+
+    def test_matches_mesh_is_independent_of_price_inputs(self):
+        now = int(time.time())
+        digits = [(i * 7 + i // 3 + i // 11) % 10 for i in range(360)]
+        first = [(now - 359 + i, digit, 100.0 + i * 0.01) for i, digit in enumerate(digits)]
+        second = [(now - 359 + i, digit, 9000.0 - i * 0.07) for i, digit in enumerate(digits)]
+        first_match = next(row for row in _family_candidates(first) if row["family"] == "MT")
+        second_match = next(row for row in _family_candidates(second) if row["family"] == "MT")
+        self.assertEqual(first_match["pick"], second_match["pick"])
+        self.assertEqual(first_match["score"], second_match["score"])
+        self.assertEqual(first_match["calculation"], second_match["calculation"])
+        self.assertIn("five-window Digit Transition Mesh only", first_match["calculation"]["Strategy"])
+        self.assertIn("No price zones", first_match["calculation"]["Excluded inputs"])
+
+    def test_seven_timeframes_are_anchored_at_latest_tick(self):
+        now = int(time.time())
+        count = 3600
+        span = 7 * 86400
+        ticks = []
+        for i in range(count):
+            timestamp = now - span + int(i * span / (count - 1))
+            digit = (i * 7 + i // 13 + i // 37) % 10
+            price = 100.0 + i * 0.0005 + ((i % 11) - 5) * 0.001
+            ticks.append((timestamp, digit, price))
+        result = build_family_sweep(
+            [{"symbol": "1HZ10V", "ticks": ticks}],
+            {"market": "ALL", "period": "1w", "timeframe": "1d", "direction": "DOWN"},
+        )
+        self.assertEqual(result["anchor_timestamp"], ticks[-1][0])
+        self.assertEqual(
+            set(result["timeframe_results"]),
+            {"1m", "5m", "15m", "1h", "4h", "1d", "1w"},
+        )
+        self.assertEqual(result["method"]["anchor"], "latest observed Deriv tick T0")
+        self.assertIn("only prior ticks", result["method"]["lookback"])
+
+    def test_verification_rejects_small_sample_for_family_hypothesis(self):
+        group = [{
+            "id": "small|RF|NATIVE|RISE|1m",
+            "hypothesis_id": "small|RF|NATIVE|RISE",
+            "symbol": "1HZ10V",
+            "family": "RF",
+            "strategy": "NATIVE",
+            "pick": "RISE",
+            "timeframe": "1m",
+            "window_ticks": 60,
+            "baseline": 0.5,
+            "_outcomes": [1] * 79,
+        }]
+        result = verify_group("small|RF|NATIVE|RISE", group, simulations=50)
+        self.assertFalse(result["validated"])
+        self.assertEqual(result["window_results"][0]["status"], "INSUFFICIENT_SAMPLE")
 
 
 if __name__ == "__main__":
