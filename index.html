@@ -509,7 +509,7 @@ let matchesMeshLastKey='';
 let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let rankedStrategySignalsCacheKey='', rankedStrategySignalsCache=[];
 let renderTimer=null;
-let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
+let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null,quantAgentStatusFetchedAt=0;
 let quantAgentEnabled=true,quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
@@ -2542,9 +2542,10 @@ function renderQuantLabAgentStatus(){
         :!scannerLive?'Start Scan first. Quant Lab uses recent public WebSocket ticks, not historical ticks as live-capture time.'
         :ready+' selected market(s) have at least 20 minutes of fresh live ticks. '+scoped.length+' market(s) have at least 100 live digit+price observations. '+(ready?'Research can run now.':'Keep Start Scan running; the 20-minute gate is measured from live tick capture only.');
   }
+  const cooldownSeconds=Math.max(0,Number(quantAgentLastStatus?.cooldown_seconds_remaining||0)-Math.floor((Date.now()-quantAgentStatusFetchedAt)/1000));
   if($('quantAgentRunBtn')){
-    $('quantAgentRunBtn').disabled=!quantAgentEnabled||!quantAgentConfigured||!ready||quantAgentBusy;
-    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN FAMILY SWEEP';
+    $('quantAgentRunBtn').disabled=!quantAgentEnabled||!quantAgentConfigured||!ready||quantAgentBusy||cooldownSeconds>0;
+    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':cooldownSeconds>0?'COOLDOWN · '+cooldownSeconds+'s':'RUN FAMILY SWEEP';
   }
   const selectedAccount=selectedTradeAccount();
   const manualAccountArmed=Boolean(tradeArmed&&selectedAccount&&$('executionStyle')?.value==='manual');
@@ -2560,7 +2561,7 @@ function renderQuantLabAgentStatus(){
     $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Research and execution remain separate.';
   }
   renderQuantLabManualTradeTable();
-  if(quantAgentEnabled&&quantAgentConfigured&&ready&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
+  if(quantAgentEnabled&&quantAgentConfigured&&ready&&cooldownSeconds<=0&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
     quantAgentAutoStartAttempted=true;
     setTimeout(()=>{if(quantAgentEnabled&&!quantAgentBusy)runQuantLabAgent();},0);
   }
@@ -2570,7 +2571,7 @@ async function loadQuantLabAgentStatus(){
     const response=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Could not read AI status.');
-    quantAgentLastStatus=data;quantAgentConfigured=Boolean(data.configured);quantAgentStatusChecked=true;
+    quantAgentLastStatus=data;quantAgentConfigured=Boolean(data.configured);quantAgentStatusChecked=true;quantAgentStatusFetchedAt=Date.now();
   }catch(error){
     quantAgentStatusChecked=true;quantAgentConfigured=false;
     if($('quantAgentStatusText'))$('quantAgentStatusText').textContent='Could not read Quant Lab AI status: '+String(error.message||error);
@@ -2757,30 +2758,38 @@ async function runQuantLabAgent(){
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const scope=$('quantAgentMarket')?.value||'ALL';
   const scoped=scope==='ALL'?live:live.filter(row=>row.symbol===scope);
+  // Keep the fresh live-capture gate even when older local ticks are available.
   const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
-  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo API key is not configured on the server. Set MIMO_API_KEY privately in Render Environment.';return;}
-  if(!ready.length){$('quantAgentProgress').textContent='The selected market scope has no 20-minute fresh live sample yet. Keep Start Scan running; historical ticks do not count.';renderQuantLabAgentStatus();return;}
+  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo is not configured. The site owner must add MIMO_API_KEY privately in Render Environment; never enter the key in this page or chat.';return;}
+  if(!ready.length){$('quantAgentProgress').textContent='The selected scope has not passed the 20-minute fresh live-capture gate. Keep Start Scan running; saved history does not replace fresh live ticks.';renderQuantLabAgentStatus();return;}
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
-  $('quantAgentProgress').textContent='Sending public live digit + price observations to the Xiaomi MiMo research agent…';
   $('quantAgentResults').innerHTML='';
   renderQuantAgentChalkboard([], {status:'queued'});
   try{
     const config={
       market:scope,
-      period:$('quantAgentPeriod')?.value||'1w',
-      timeframe:$('quantAgentTimeframe')?.value||'1d',
+      period:$('quantAgentPeriod')?.value||'20m',
+      timeframe:$('quantAgentTimeframe')?.value||'5m',
       multi_timeframe:Boolean($('quantAgentMTFToggle')?.checked??quantAgentMultiTimeframe),
       direction:$('quantAgentDirection')?.value||'DOWN'
     };
+    $('quantAgentProgress').textContent='Preparing exact history for '+scope+' while the live scanner continues…';
+    const capture=await quantAgentResearchCapture(scope,ready,config);
+    const marketsForRun=(capture.markets||[]).filter(row=>row&&row.symbol&&Array.isArray(row.ticks)&&row.ticks.length>=100);
+    if(!marketsForRun.length)throw new Error('No valid tick history remains for the selected research scope.');
+    const tickTotal=marketsForRun.reduce((sum,row)=>sum+row.ticks.length,0);
+    const spanMax=Math.max(0,...marketsForRun.map(row=>Number(row.spanSeconds)||0));
+    if($('quantAgentCoverage'))$('quantAgentCoverage').textContent=capture.source+' · '+tickTotal.toLocaleString()+' exact tick observations · '+(spanMax/3600).toFixed(2)+'h observed span. Full timeframe coverage is checked by the research engine.';
+    $('quantAgentProgress').textContent='Sending '+tickTotal.toLocaleString()+' exact tick observations to Xiaomi MiMo. Research mode only; no trade can be placed by this agent.';
     const response=await fetch('/api/quantlab/agent',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({config,shared_memory:loadQuantAgentMemory(),markets:ready.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
+      body:JSON.stringify({config,shared_memory:loadQuantAgentMemory(),markets:marketsForRun.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
     });
     const data=await response.json();
     if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the MiMo family research run.');
     quantAgentRunId=data.run_id;
-    $('quantAgentProgress').textContent='Agent queued. Waiting for live observations and family calculations…';
+    $('quantAgentProgress').textContent='Agent queued. Waiting for deterministic family calculations and MiMo review…';
     await pollQuantLabAgent(quantAgentRunId);
   }catch(error){
     quantAgentBusy=false;quantAgentRunId='';
@@ -2788,6 +2797,7 @@ async function runQuantLabAgent(){
     if($('quantAgentChalkboardState'))$('quantAgentChalkboardState').textContent='ERROR';
     $('quantAgentProgress').textContent='Quant Lab AI error: '+String(error.message||error);
     $('quantAgentChalkboard').innerHTML='<div class="quant-agent-event"><div class="event-index">ERROR</div><div><b>MiMo research run failed</b><p>'+esc(String(error.message||error))+'</p></div></div>';
+    if(/5-minute safety cooldown/i.test(String(error.message||'')))await loadQuantLabAgentStatus();
     renderQuantLabAgentStatus();
   }
 }
@@ -3986,6 +3996,7 @@ $('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount)
 $('quantAgentDisarmAccountBtn')?.addEventListener('click',disarmQuantLabManualAccount);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
+  localStorage.setItem('pipbox.quantAgentEnabled',String(quantAgentEnabled));
   if(!quantAgentEnabled){
     quantAgentArmedCandidate='';
     $('quantAgentProgress').textContent=quantAgentBusy
@@ -4033,7 +4044,7 @@ $('autoScanToggle')?.addEventListener('change',()=>{if($('autoScanToggle').check
 $('tradeCloudChange')?.addEventListener('change',persistScannerSettings);
 $('applyScannerSettings')?.addEventListener('click',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();log('Scanner settings applied; KAMA/ALMA diagnostics refreshed.');});
 for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])$(id)?.addEventListener('change',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();});
-quantAgentEnabled=true;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=true;
+quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled')!=='false';quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=quantAgentEnabled;
 if($('quantAgentMTFToggle'))$('quantAgentMTFToggle').checked=quantAgentMultiTimeframe;
 
 const WEEKLY_AI_DB_NAME='pipbox-weekly-live-ticks-v1';
