@@ -581,6 +581,8 @@ class QuantLabAgent:
                 "saved": [],
                 "steps": [],
                 "events": [],
+                "client_memory": [row for row in (payload.get("shared_memory") or []) if isinstance(row, dict)][-100:],
+                "memory_updates": [],
             }
 
             def emit(event: dict[str, Any]) -> None:
@@ -733,6 +735,7 @@ class QuantLabAgent:
                 "verification": list(context["verification"].values()),
                 "verified_hypotheses": list(context["verified_groups"].values()),
                 "saved_reports": context["saved"],
+                "shared_memory_updates": context["memory_updates"],
                 "shared_memory_count": public_status()["memory_count"],
                 "summary": final_text[:7000],
                 "research_only": True,
@@ -752,11 +755,17 @@ class QuantLabAgent:
             return {"ok": True, **context["profile"]}
         if name == "read_shared_research_memory":
             with _memory_lock:
-                notes = list(_shared_memory[-12:])
-                count = len(_shared_memory)
+                server_notes = list(_shared_memory[-12:])
+                server_count = len(_shared_memory)
+            client_notes = list(context.get("client_memory", [])[-40:])
+            combined = (server_notes + client_notes)[-40:]
             return {
-                "ok": True, "memory_count": count,
-                "notes": notes, "scope": "all five families and separate EO/OU Bubble strategies",
+                "ok": True,
+                "memory_count": server_count + len(client_notes),
+                "server_memory_count": server_count,
+                "browser_persistent_memory_count": len(client_notes),
+                "notes": combined,
+                "scope": "five families and separate EO/OU Bubble strategies; browser memory is local to this browser",
             }
         if name == "run_family_sweep":
             if not context["profile"]["sweep_ready"]:
@@ -887,12 +896,12 @@ class QuantLabAgent:
                     "validated_timeframes": result["validated_timeframes"],
                     "research_only": True,
                 }
+                memory_note = {**report, "validation": result.get("acceptance_rule", "")}
+                context["memory_updates"].append(memory_note)
                 with _memory_lock:
                     _reports.append(report)
                     del _reports[:-40]
-                    _shared_memory.append({
-                        **report, "validation": result.get("acceptance_rule", ""),
-                    })
+                    _shared_memory.append(memory_note)
                     del _shared_memory[:-100]
                 saved.append(report)
             context["saved"] = saved
