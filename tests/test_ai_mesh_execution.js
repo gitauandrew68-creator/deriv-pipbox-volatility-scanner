@@ -52,7 +52,7 @@ assert.match(renderTrade, /TRADE NOW/, 'AI trade table must expose its execute a
 assert.match(renderTrade, /aiManualArmedKey===key/, 'AI trade table must enforce candidate arming');
 
 const autoArm = section('function armAIAutoForFamily(){', 'function stopAIAuto(){');
-assert.match(autoArm, /\['RF','EO','OU','MT'\]\.includes\(family\)/, 'AI AUTO must be restricted to one of the four families');
+assert.match(autoArm, /\['RF','EO','OU','MT','DF'\]\.includes\(family\)/, 'AI AUTO must be restricted to one of the five families');
 assert.match(autoArm, /aiAutoFamily=family/, 'AI AUTO must latch the chosen family');
 const autoExec = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(');
 assert.match(autoExec, /activeRoute==='ai'.*aiAutoFamily/s, 'AUTO dispatch must support the selected AI family');
