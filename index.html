@@ -189,7 +189,7 @@
     </section>
 
     <section class="panel" data-page-view="overview,RF,EO,OU,MT,DF">
-      <div class="rowhead"><h2 id="predHeading">Best setup across all five families</h2><select id="familyFilter" class="select" aria-label="Scan family"><option value="ALL">All five families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option></select></div>
+      <div class="rowhead"><h2 id="predHeading">Best setup across all five families</h2><select id="familyFilter" class="select" aria-label="Scan family"><option value="ALL">All five families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></div>
       <div class="predgrid"><div class="hero"><div class="small">HIGHEST-RANKED CURRENT SIGNAL</div><div id="predMarket" class="market">Waiting for market data…</div><div id="predPick" class="pick">NO EDGE</div><div id="predFamily" class="family">No qualified setup</div><div class="scoreline"><div id="predScore" class="score">—</div><div class="small" style="padding-bottom:5px">signal score / 100</div></div><div class="meter"><span id="scoreMeter"></span></div><div id="predReason" class="reason">Start scanning to collect ticks and build the transition mesh.</div></div>
         <div class="facts"><div class="fact"><b id="predQuality">—</b><span>Research grade</span></div><div class="fact"><b id="predHorizon">—</b><span>Resolution horizon</span></div><div class="fact"><b id="predRegime">—</b><span>Price regime</span></div><div class="fact"><b id="predTrans">—</b><span>Current-digit transition</span></div><div class="fact"><b id="predRsi">—</b><span>RSI 14 reference</span></div><div class="fact"><b id="predSr">—</b><span>Micro support / resistance</span></div><div class="fact"><b id="predStructure">—</b><span>Confirmed fractal structure</span></div><div class="fact"><b id="predBB">—</b><span>Bollinger context · 20/2</span></div></div>
       </div>
@@ -199,7 +199,7 @@
   <section class="panel section" id="scannerSettingsPanel" data-page-view="scanner">
     <div class="page-titlebar"><h2>Scanner Settings</h2><span class="route-badge">MULTI SCANNER · CONFIGURATION</span></div>
     <div class="pip-setting-grid">
-      <label class="pip-field">Trade Type<select id="pipTradeType"><option value="ALL">All enabled families</option><option value="RF">Rise/Fall</option><option value="EO">Even/Odd</option><option value="OU">Over/Under</option><option value="MT">Matches</option></select></label>
+      <label class="pip-field">Trade Type<select id="pipTradeType"><option value="ALL">All enabled families</option><option value="RF">Rise/Fall</option><option value="EO">Even/Odd</option><option value="OU">Over/Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></label>
       <label class="pip-field">Lot Size / Base Stake<input id="pipLotSize" type="number" min="0.35" max="1000" step="0.01" value="1.00"></label>
       <label class="pip-field">Duration<select id="pipDuration"><option value="auto" selected>Auto by strategy</option><option value="1">1 tick</option><option value="5">5 ticks</option></select></label>
       <label class="pip-field">Unit<select id="pipDurationUnit" disabled><option selected>Ticks</option></select></label>
@@ -263,7 +263,7 @@
       <div style="margin:14px 0;border-top:1px solid var(--line)"></div>
       <div class="rowhead">
         <h3 style="margin:0">AI execution table · one family at a time</h3>
-        <label class="pip-field" style="min-width:185px">Active family<select id="aiTradeFamily"><option value="RF" selected>Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option></select></label>
+        <label class="pip-field" style="min-width:185px">Active family<select id="aiTradeFamily"><option value="RF" selected>Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></label>
       </div>
       <div class="controls" style="margin:8px 0 12px">
         <button id="aiArmAutoBtn" type="button" class="btn primary" disabled>ARM AI AUTO FOR THIS FAMILY</button>
