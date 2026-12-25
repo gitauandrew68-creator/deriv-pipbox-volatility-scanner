@@ -119,6 +119,9 @@ assert.match(html, /<select id="pipTradeType"[\s\S]*?<option value="DF">Differs<
 assert.match(html, /<select id="aiTradeFamily"[\s\S]*?<option value="DF">Differs<\/option>/, 'AI execution family selector must include Differs');
 assert.match(html, /WEEKLY_AI_TIMEFRAMES=[\s\S]*?\{label:'1w',seconds:604800\}/, 'weekly sweep must include the one-week timeframe');
 assert.match(html, /indexedDB\.open\(WEEKLY_AI_DB_NAME,1\)/, 'weekly history must persist locally in IndexedDB');
+assert.match(html, /let weeklyAIAutoEnabled=false;/, 'weekly AI sweep must start OFF on every site opening');
+assert.match(html, /id="weeklyAutoToggle" type="checkbox"\s*>/, 'weekly auto-run option must be unchecked by default');
+assert.match(html, /weeklySweepBtn[\s\S]*?runWeeklyAISweep\(false\)/, 'manual Run Family Sweep action must remain available');
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
