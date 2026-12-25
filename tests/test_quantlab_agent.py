@@ -175,7 +175,7 @@ class QuantLabResearchTests(unittest.TestCase):
         prior_messages = [
             {"role": "user", "content": "profile this sample"},
             {"role": "assistant", "content": None, "reasoning_content": "Previous reasoning context.", "tool_calls": [tool_call]},
-            {"role": "tool", "tool_call_id": "call_1", "content": "{\\"ok\\":true}"},
+            {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"ok": True})},
         ]
         with patch.dict(os.environ, {"MIMO_API_KEY": "test-key"}, clear=False):
             with patch("quantlab_agent.urllib.request.urlopen", return_value=fake_response) as mocked:
