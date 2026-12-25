@@ -89,8 +89,14 @@ assert.doesNotMatch(quantExecution, /armAIAuto|familyAutoActive=/, 'Quant Lab mu
 const quantSweepUi = section('function renderQuantLabAgentResult(result){', 'async function pollQuantLabAgent(');
 assert.match(quantSweepUi, /timeframe_results/, 'Quant Lab report must render the backend per-timeframe calculations');
 for (const timeframe of ['1m','5m','15m','1h','4h','1d','1w']) assert.match(quantSweepUi, new RegExp(timeframe), 'Quant Lab report must show separate '+timeframe+' results');
-assert.match(html, /quantAgentEnabled=true;quantAgentArmedCandidate=''/, 'Quant Lab calculations must be enabled by default in the initial state');
+assert.match(html, /quantAgentEnabled=localStorage\.getItem\('pipbox\.quantAgentEnabled'\)!=='false'/, 'Quant Lab calculations must default ON and persist the user toggle');
 assert.match(quantSweepUi, /only earlier ticks/, 'Quant Lab must state its point-in-time backward-only input rule');
+assert.match(html, /async function quantAgentResearchCapture\(scope,liveRows,config\)/, 'Quant Lab must load exact history for a selected market');
+assert.match(html, /startWeeklyAIBackfill\(\[scope\],requiredSeconds\)/, 'selected-market backfill must not fetch all 13 markets');
+assert.match(html, /\.slice\(-7200\)/, 'ALL market capture must retain a longer but bounded live sample');
+assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server safety cooldown before accepting another sweep');
+assert.match(html, /quantAgentCoverage/, 'Quant Lab must show actual selected-market data coverage');
+assert.match(quantLab, /Direction \(Rise\/Fall filter only\)/, 'Direction control must explain that it only filters Rise/Fall');
 assert.ok(quantLab.includes('PIPBOX::AGENT'), 'Quant Lab must show the developer-style agent status panel');
 assert.ok(quantLab.includes('id="quantAgentChalkboard"'), 'Quant Lab must include the live agent Chalkboard');
 assert.ok(quantLab.includes('id="quantAgentSurface3D"'), 'Quant Lab must include the live 3D Quant Surface');
