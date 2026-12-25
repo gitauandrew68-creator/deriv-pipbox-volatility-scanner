@@ -103,6 +103,20 @@
 .family-strategy-card p,.family-strategy-card li{font-size:12px;line-height:1.5;color:var(--muted,#aab4c2)}
 .family-strategy-card ul{margin:6px 0 0;padding-left:18px}
 @media(max-width:760px){.family-strategy-logic{grid-template-columns:1fr}}
+
+.quant-agent-chalkboard{display:grid;gap:8px;max-height:520px;overflow:auto;padding:8px;background:rgba(5,12,22,.44);border:1px solid rgba(145,170,205,.2);border-radius:12px}
+.quant-agent-event{display:grid;grid-template-columns:78px 1fr;gap:10px;padding:9px 10px;border:1px solid rgba(145,170,205,.16);border-radius:9px;background:rgba(24,37,58,.55)}
+.quant-agent-event .event-index{font:11px ui-monospace,monospace;color:var(--muted,#9eacc2)}
+.quant-agent-event b{display:block;font-size:12px;margin-bottom:3px}
+.quant-agent-event p{margin:0;font-size:12px;color:var(--muted,#aab8cb);line-height:1.45}
+.quant-agent-event .event-meta{margin-top:5px;font:10px ui-monospace,monospace;color:#82baff}
+.quant-agent-surface{perspective:900px;overflow:auto;padding:14px 10px;background:linear-gradient(145deg,rgba(12,24,42,.7),rgba(4,10,18,.65));border:1px solid rgba(145,170,205,.18);border-radius:12px}
+.quant-agent-surface-grid{display:grid;grid-template-columns:repeat(5,minmax(86px,1fr));gap:8px;min-width:470px;transform:rotateX(9deg) skewY(-2deg);transform-origin:center}
+.quant-agent-surface-cell{min-height:116px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:8px;border:1px solid rgba(120,165,220,.28);border-radius:8px;background:linear-gradient(160deg,rgba(44,93,147,.28),rgba(10,26,45,.78));box-shadow:0 8px 18px rgba(0,0,0,.25);transform:translateZ(0)}
+.quant-agent-surface-bar{width:100%;min-height:4px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#77c4ff,#3572bc);box-shadow:0 0 12px rgba(75,154,235,.3)}
+.quant-agent-surface-cell b{font-size:11px}
+.quant-agent-surface-cell span{font:10px ui-monospace,monospace;color:var(--muted,#aab8cb)}
+
 </style>
 </head>
 <body><div class="wrap">
@@ -337,38 +351,56 @@
     <div class="quant-surface-key"><span>Height = observed transition count</span><span>Hover a cell for count and conditional share</span></div>
     <div id="quantMatrix" class="tablewrap" style="margin-top:10px"></div>
     <div class="panel section" id="quantAiAgentPanel" style="margin-top:14px">
-      <div class="rowhead"><h2>Autonomous Quant Research Agent</h2><span id="quantAgentBadge" class="route-badge">CHECKING AI</span></div>
-      <p class="smallmuted">ReAct + Reflexion · shared research memory · Over/Under only · live Deriv ticks · multi-window / multi-timeframe tests · Monte Carlo verification.</p>
+      <div class="rowhead"><h2>PIPBOX::AGENT · Xiaomi MiMo Quant Lab</h2><span id="quantAgentBadge" class="route-badge">CHECKING AI</span></div>
+      <p class="smallmuted">Autonomous agent · ReAct + Reflexion · shared research memory · five independent families · separate EO/OU Bubble variants · live Deriv ticks · backward-looking multi-timeframe sweep · bootstrap / Monte Carlo verification.</p>
       <div class="pip-kpis" style="margin-top:10px">
         <div class="kpi"><div id="quantAgentModel" class="v">—</div><div class="l">AI model</div></div>
         <div class="kpi"><div id="quantAgentCapture" class="v">0/20m</div><div class="l">Live capture</div></div>
         <div class="kpi"><div id="quantAgentMemory" class="v">0</div><div class="l">Shared memory notes</div></div>
         <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
       </div>
+      <div class="pip-setting-grid" style="margin-top:12px">
+        <label class="tradefield" for="quantAgentMarket">Market<select id="quantAgentMarket" class="select"><option value="ALL" selected>ALL · 13 Volatility markets</option><option value="1HZ10V">Volatility 10 (1s)</option><option value="1HZ15V">Volatility 15 (1s)</option><option value="1HZ25V">Volatility 25 (1s)</option><option value="1HZ30V">Volatility 30 (1s)</option><option value="1HZ50V">Volatility 50 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="1HZ90V">Volatility 90 (1s)</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="R_10">Volatility 10</option><option value="R_25">Volatility 25</option><option value="R_50">Volatility 50</option><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option></select></label>
+        <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m">Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w" selected>Past 1 week</option></select></label>
+        <label class="tradefield" for="quantAgentTimeframe">Focus timeframe<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m">M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d" selected>D1</option><option value="1w">W1</option></select></label>
+        <label class="tradefield" for="quantAgentDirection">Direction<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
+        <label class="tradefield">AI model<input class="input" value="Xiaomi MiMo V2.6 Pro" disabled></label>
+      </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
-        <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts automatically when live data is ready</span></span>
+        <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts when the selected live market scope is ready</span></span>
       </label>
       <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Quant Lab AI calculations are ON by default. Research begins automatically when the live-data gate is met.</div>
       <div class="rowhead" style="margin-top:12px;align-items:center">
-        <button id="quantAgentRunBtn" type="button" disabled>RUN OVER/UNDER AI RESEARCH</button>
-        <span class="smallmuted">Research only · no orders · 20-minute live sample required</span>
+        <button id="quantAgentRunBtn" type="button" disabled>RUN FAMILY SWEEP</button>
+        <span class="smallmuted">Research only · no orders · 20-minute fresh live sample required</span>
       </div>
-      <div id="quantAgentProgress" class="smallmuted" style="margin-top:10px" aria-live="polite">Agent idle. Start the public scan and collect fresh live ticks.</div>
-      <div id="quantAgentChalkboard" class="tablewrap" style="margin-top:10px"></div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <div class="rowhead"><h3>PIPBOX::AGENT</h3><span id="quantAgentState" class="route-badge">Idle</span></div>
+        <div id="quantAgentProgress" class="smallmuted" aria-live="polite">Agent idle. Start the public scan and collect fresh live ticks.</div>
+        <div class="rowhead" style="margin-top:10px"><b>▸ live calc</b><span id="quantAgentLiveCalc" class="smallmuted">idle · awaiting agent…</span></div>
+      </div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <div class="rowhead"><h3>Agent's chalkboard</h3><span id="quantAgentChalkboardState" class="route-badge">IDLE</span></div>
+        <div id="quantAgentChalkboard" class="quant-agent-chalkboard"><div class="smallmuted">the chalkboard is clean… waiting for the agent to start thinking.</div></div>
+      </div>
+      <div class="family-strategy-card" style="margin-top:12px">
+        <div class="rowhead"><h3>3D Quant Surface · live</h3><span class="smallmuted">Re-renders as MiMo evaluates family/timeframe conditions</span></div>
+        <div id="quantAgentSurface3D" class="quant-agent-surface"><div class="smallmuted">Surface idle · waiting for the first calculation.</div></div>
+      </div>
       <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
       <div class="family-strategy-card" style="margin-top:12px">
         <h3>Quant Lab trade table · manual execution only</h3>
-        <p>Each candidate must pass multi-window validation separately on 1m, 5m and 15m results, then pass the cross-timeframe Monte Carlo gate. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
+        <p>Only candidates passing independent family and multi-timeframe statistical validation appear here. The table below remains limited to the native Over/Under manual route. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
         <div class="controls" style="margin-top:10px;align-items:center">
           <button id="quantAgentArmAccountBtn" type="button" class="btn good">ARM MANUAL ACCOUNT</button>
           <button id="quantAgentDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM ACCOUNT</button>
           <span id="quantAgentArmAccountStatus" class="smallmuted">Uses the authorized account selected in Bots. DEMO is the default; account execution remains disarmed.</span>
         </div>
       </div>
-      <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is ON. Waiting for independently validated 1m, 5m and 15m candidates.</div>
-      <p class="smallmuted" style="margin-top:10px">To place an order, press ARM MANUALLY on one validated row, ARM MANUAL ACCOUNT above, then TRADE MANUALLY when the same live Over/Under setup returns with score ≥75 and its fresh 10-second arm. The existing Deriv proposal and final confirmation flow remains in force. This Quant Lab desk never enables AUTO execution.</p>
-      <p class="smallmuted" style="margin-top:10px">The agent cannot place trades or edit family strategies. It saves findings only after the server confirms multi-window, multi-timeframe and Monte Carlo validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
+      <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is ON. Waiting for statistically validated native Over/Under candidates; other families remain visible in the research report.</div>
+      <p class="smallmuted" style="margin-top:10px">Manual research-table execution is restricted to validated native Over/Under candidates. ARM MANUALLY on a row and ARM MANUAL ACCOUNT remain separate; a fresh live Over/Under signal and all original execution gates are rechecked before the existing proposal/confirmation flow. The existing Deriv proposal and final confirmation flow remains in force. This Quant Lab desk never enables AUTO execution.</p>
+      <p class="smallmuted" style="margin-top:10px">The MiMo research agent cannot place trades or edit the five live family engines. It saves findings only after deterministic walk-forward and statistical validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
     </div>
     <div class="pip-kpis" style="margin-top:12px">
       <div class="kpi"><div id="quantEdges" class="v">0</div><div class="l">Distinct transitions</div></div>
