@@ -2171,15 +2171,37 @@ function renderAIDigitMesh(){
   $('aiMeshWindows').innerHTML='<h4 style="margin:10px">Five chronological 60-digit windows · shared research coverage</h4><table><thead><tr><th>Window</th><th>Transitions</th><th>Top observed edge</th><th>Share</th><th>Status</th></tr></thead><tbody>'+windowRows+'</tbody></table>';
 }
 function renderAIPage(){
+  // The AI workspace always evaluates all five native families and their separate Bubble strategies.
   if($('familyFilter'))$('familyFilter').value='ALL';
   const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).slice(0,100);
-  const qualified=rows.filter(x=>x.s.eligible&&x.s.score>=75).length;
-  const best=rows.slice().sort((a,b)=>Number(b.s.score)-Number(a.s.score))[0];
-  $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
-  $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+familyName(best.s.family)+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
-  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
-  renderAIExecutionControls();renderAITradeTable();renderWeeklyAIBoardStatus();
+  const autoReady=rows.filter(x=>x.s.eligible&&Number(x.s.score)>=75);
+  const rank=(x)=>Number(Boolean(x.s.eligible&&Number(x.s.score)>=75))*100000+
+    Number(Boolean(x.s.eligible))*1000+Number(x.s.score)*10+Number(x.s.n||0)/1000;
+  const best=rows.slice().sort((x,y)=>rank(y)-rank(x))[0];
+  $('aiMarkets').textContent=String(markets.size);
+  $('aiCandidates').textContent=String(rows.length);
+  $('aiQualified').textContent=String(autoReady.length);
+  $('aiTopScore').textContent=best?String(best.s.score):'—';
+  const label=best?(best.s.eligible&&Number(best.s.score)>=75?'TOP AUTO-READY':
+    best.s.eligible?'TOP FAMILY-GATE PASS · BELOW 75 AUTO FLOOR':
+    'TOP WATCH · FAMILY GATE NOT PASSED'):'NO CANDIDATES';
+  $('aiNarrative').textContent=best
+    ?label+': '+best.m.name+' · '+familyName(best.s.family)+' · '+best.s.pick+' · '+best.s.score+'/100. '+
+      (autoReady.length?'AUTO may consider only candidates passing their own family gate, score ≥75, fresh tick, account authorization and session-risk checks. ':
+      'No candidate currently meets both its family gate and the 75+ AUTO floor. ')+
+      'Evidence: '+(best.s.reasons||[]).join(' · ')
+    :'No candidate available yet. Start the public Deriv scan to build market history.';
+  $('aiTable').innerHTML=rows.length
+    ?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Evidence</th></tr></thead><tbody>'+
+      rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'PASS':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+
+      '</tbody></table>'
+    :'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+  renderAIExecutionControls();
+  renderAITradeTable();
+  renderAIChalkboard();
+  renderWeeklyAIBoardStatus();
 }
+
 function renderQuantLab(){
   const mesh=pooledMeshStats(),windows=pooledMeshWindowStats(),max=Math.max(1,...mesh.cond.flat());
   const marketRows=[...markets.values()];
