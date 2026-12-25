@@ -3649,28 +3649,43 @@ function captureWeeklyTick(symbol,timestamp,price,digit){
     weeklyAIBuffers.set(symbol,buffer);
   }
   buffer.rows.push([sec,quote,d]);
-  if(buffer.rows.length>=120)flushWeeklyAIBuffer(symbol,buffer).catch(()=>{});
+  if(buffer.rows.length>=120&&!buffer.flushing)flushWeeklyAIBuffer(symbol,buffer).catch(()=>{});
 }
 async function flushWeeklyAIBuffer(symbol,buffer){
   if(!buffer||!buffer.rows.length)return;
+  if(buffer.flushing)return buffer.flushing;
   const count=buffer.rows.length,rows=buffer.rows.slice(0,count),part=buffer.part++;
   const packed=new Float64Array(count*3);
   rows.forEach((row,index)=>{packed[index*3]=Number(row[0]);packed[index*3+1]=Number(row[1]);packed[index*3+2]=Number(row[2]);});
-  const db=await weeklyAIDb();
-  await new Promise((resolve,reject)=>{
-    const tx=db.transaction(WEEKLY_AI_STORE,'readwrite');
-    tx.objectStore(WEEKLY_AI_STORE).put({
-      id:symbol+'|'+buffer.minute+'|'+weeklyAISessionId+'|'+part,
-      symbol,minute:buffer.minute,ticksPacked:packed
+  const task=(async()=>{
+    const db=await weeklyAIDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(WEEKLY_AI_STORE,'readwrite');
+      tx.objectStore(WEEKLY_AI_STORE).put({
+        id:symbol+'|'+buffer.minute+'|'+weeklyAISessionId+'|'+part,
+        symbol,minute:buffer.minute,ticksPacked:packed
+      });
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error||new Error('Could not save the weekly tick chunk.'));
+      tx.onabort=()=>reject(tx.error||new Error('Weekly tick save was aborted.'));
     });
-    tx.oncomplete=()=>{buffer.rows.splice(0,count);resolve();};
-    tx.onerror=()=>reject(tx.error||new Error('Could not save the weekly tick chunk.'));
-    tx.onabort=()=>reject(tx.error||new Error('Weekly tick save was aborted.'));
-  });
+    buffer.rows.splice(0,count);
+  })();
+  buffer.flushing=task;
+  try{await task;}
+  finally{
+    if(buffer.flushing===task)buffer.flushing=null;
+    if(buffer.rows.length>=120)flushWeeklyAIBuffer(symbol,buffer).catch(()=>{});
+  }
 }
 async function flushWeeklyAIBuffers(){
   const jobs=[];
-  for(const [symbol,buffer] of weeklyAIBuffers)jobs.push(flushWeeklyAIBuffer(symbol,buffer));
+  for(const [symbol,buffer] of weeklyAIBuffers){
+    jobs.push((async()=>{
+      await flushWeeklyAIBuffer(symbol,buffer);
+      if(buffer.rows.length&&!buffer.flushing)await flushWeeklyAIBuffer(symbol,buffer);
+    })());
+  }
   await Promise.all(jobs);
 }
 async function loadWeeklyAIWindow(){
@@ -3710,7 +3725,6 @@ async function loadWeeklyAIWindow(){
   });
   for(const chunks of bySymbol.values())chunks.sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));
   if(!Number.isFinite(earliest))earliest=0;
-  weeklyAIDataBySymbol=bySymbol;
   weeklyAIDataLoadedAt=Date.now();
   return {bySymbol,earliest,latest,markets:bySymbol.size,totalTicks,coverageSeconds:Math.max(0,latest-earliest),completeWeek:latest>0&&(latest-earliest)>=WEEKLY_AI_SECONDS-120};
 }
@@ -3722,7 +3736,7 @@ function renderWeeklyAIBoardStatus(){
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const bufferCount=[...weeklyAIBuffers.values()].reduce((sum,row)=>sum+row.rows.length,0);
   const now=Date.now();
-  if(!weeklyAIStatusLoading&&now-weeklyAIDataLoadedAt>15000){
+  if(!weeklyAIStatusLoading&&now-weeklyAIDataLoadedAt>3600000){
     weeklyAIStatusLoading=true;
     loadWeeklyAIWindow().then(meta=>{
       const days=meta.coverageSeconds/86400;
