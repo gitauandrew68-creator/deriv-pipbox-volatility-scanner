@@ -353,7 +353,7 @@
       <div id="weeklyAIStatus" class="family-desk-status" aria-live="polite">Recent ticks are used first. The selected historical lookback is filled from Deriv only where needed, while the live feed continues updating.</div>
       <div id="weeklyAIWritingBoard" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">The writing board will rank each selected timeframe's Rise/Fall, Even/Odd, Over/Under, Matches and Differs candidates independently.</div></div>
       <div class="rowhead" style="margin-top:14px"><h3>AI Walk-forward Performance</h3><span class="route-badge">HISTORICAL OUTCOME CHECK</span></div>
-      <p class="smallmuted">This replays the same family gates at earlier points and checks the next real ticks. It reports hit rate and sample size, not profit or a guaranteed future win rate.</p>
+      <p class="smallmuted">This replays the same family gates at earlier points and checks the next real ticks. It reports hit rate and sample size, not profit or a guaranteed future win rate. A 1w candidate ranking can run on seven days; a fully held-out 1w performance check needs more than seven days of history.</p>
       <div id="weeklyAIPerformance" class="tablewrap"><div class="smallmuted" style="padding:10px">Run a timeframe sweep to calculate historical outcome performance.</div></div>
     </section>
     <div class="panel section" style="margin-top:12px">
@@ -4491,7 +4491,7 @@ function weeklySnapshot(symbol,chunks,from,latest){
   }else{
     // A first-load history chunk can overlap the live subscription. Merge the
     // already-sorted chunks by timestamp so indicators never see time running backwards.
-    const heap=[];
+    const heap=[],seenKeys=new Set();
     const less=(a,b)=>{
       const ap=Number(a.chunk.packed[a.index]),bp=Number(b.chunk.packed[b.index]);
       if(ap!==bp)return ap<bp;
@@ -4521,8 +4521,8 @@ function weeklySnapshot(symbol,chunks,from,latest){
       const timestamp=Number(packed[index]),price=Number(packed[index+1]),digit=Number(packed[index+2]);
       if(timestamp>=from&&timestamp<=latest&&Number.isFinite(price)&&Number.isInteger(digit)&&digit>=0&&digit<=9){
         const key=String(timestamp)+'|'+String(price);
-        if(key!==lastKey){
-          lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
+        if(!seenKeys.has(key)){
+          seenKeys.add(key);lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
           if(timestamp<first)first=timestamp;if(timestamp>last)last=timestamp;
         }
       }
