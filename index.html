@@ -2351,6 +2351,62 @@ function quantAgentLiveCapture(force=false){
   }).filter(row=>row.ticks.length>=100);
   return quantAgentCaptureCache;
 }
+async function quantAgentResearchCapture(scope,liveRows,config){
+  // ALL is deliberately a lightweight cross-market snapshot. Longer histories
+  // are loaded only for one selected symbol so history paging cannot stall the scanner.
+  if(scope==='ALL'){
+    const maxSpan=liveRows.reduce((best,row)=>Math.max(best,Number(row.spanSeconds)||0),0);
+    const coverage=$('quantAgentCoverage');
+    if(coverage)coverage.textContent='ALL · '+liveRows.length+' market(s) · recent live sample '+(maxSpan/3600).toFixed(2)+'h. Longer H4/D1/W1 research requires selecting one market.';
+    return {markets:liveRows,source:'recent live multi-market capture',requiredSeconds:0};
+  }
+  const periodSeconds={20m:1200,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.period||'20m')]||1200;
+  const selectedTimeframes=config.multi_timeframe
+    ?WEEKLY_AI_TIMEFRAMES
+    :WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===String(config.timeframe||'5m'));
+  const maxTimeframeSeconds=Math.max(60,...selectedTimeframes.map(tf=>tf.seconds));
+  const requiredSeconds=periodSeconds+maxTimeframeSeconds;
+  const coverage=$('quantAgentCoverage');
+  if(coverage)coverage.textContent='Checking '+scope+' · '+(requiredSeconds/3600).toFixed(2)+'h needed (research period + longest timeframe) in local history…';
+  let meta=await loadWeeklyAIWindow(requiredSeconds,[scope]);
+  if(!meta.completeLookback){
+    if(!weeklyAICaptureEnabled)throw new Error('Historical capture is OFF. Enable the local history capture before requesting this timeframe.');
+    if(!running||!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Start Scan before preparing selected-market history.');
+    if($('quantAgentProgress'))$('quantAgentProgress').textContent='Preparing '+scope+' history for '+(requiredSeconds/3600).toFixed(2)+' hours. Only this market is being backfilled; public live scanning continues.';
+    const backfill=await startWeeklyAIBackfill([scope],requiredSeconds);
+    if(!backfill.complete){
+      const detail=(backfill.failed||[]).join(', ');
+      throw new Error(backfill.error||('History is incomplete for '+scope+(detail?' ('+detail+')':'')+'. No full-period result was reported.'));
+    }
+    weeklyAIDataLoadedAt=0;
+    meta=await loadWeeklyAIWindow(requiredSeconds,[scope]);
+  }
+  if(!meta.completeLookback)throw new Error(scope+' does not yet cover the full '+(requiredSeconds/3600).toFixed(2)+'-hour sample required by this period/timeframe selection.');
+  const chunks=meta.bySymbol.get(scope)||[];
+  if(!chunks.length)throw new Error('No local historical ticks were found for '+scope+'.');
+  const latest=chunks.reduce((value,chunk)=>Math.max(value,Number(chunk.lastTime)||0),0);
+  const snapshot=weeklySnapshot(scope,chunks,latest-requiredSeconds,latest);
+  const ticks=[];
+  for(let i=0;i<snapshot.times.length;i++){
+    const timestamp=Number(snapshot.times[i]),digit=Number(snapshot.digits[i]),price=Number(snapshot.prices[i]);
+    if(Number.isFinite(timestamp)&&Number.isInteger(digit)&&digit>=0&&digit<=9&&Number.isFinite(price)){
+      ticks.push([timestamp,digit,price]);
+    }
+  }
+  const live=liveRows.find(row=>row.symbol===scope)?.ticks||[];
+  let lastTime=ticks.length?ticks[ticks.length-1][0]:0;
+  for(const row of live){
+    const timestamp=Number(row[0]),digit=Number(row[1]),price=Number(row[2]);
+    if(timestamp>lastTime&&Number.isInteger(digit)&&digit>=0&&digit<=9&&Number.isFinite(price)){
+      ticks.push([timestamp,digit,price]);
+      lastTime=timestamp;
+    }
+  }
+  const span=ticks.length>1?ticks[ticks.length-1][0]-ticks[0][0]:0;
+  if(!ticks.length||span<requiredSeconds-5)throw new Error('Prepared history for '+scope+' is shorter than the selected research period plus timeframe.');
+  if(coverage)coverage.textContent=scope+' · '+ticks.length.toLocaleString()+' exact ticks · '+(span/86400).toFixed(2)+' days · full '+(requiredSeconds/3600).toFixed(2)+'h coverage ready. Live scanner remains active.';
+  return {markets:[{symbol:scope,ticks,liveMinutes:span/60,spanSeconds:span}],source:'IndexedDB history + fresh live ticks',requiredSeconds};
+}
 function quantAgentSidePick(group){
   return group?.side==='UNDER6'?'UNDER 6':group?.side==='OVER4'?'OVER 4':'';
 }
