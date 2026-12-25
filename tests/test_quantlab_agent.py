@@ -257,12 +257,57 @@ class QuantLabResearchTests(unittest.TestCase):
             {"market": "ALL", "period": "1w", "timeframe": "1d", "direction": "DOWN"},
         )
         self.assertEqual(result["anchor_timestamp"], ticks[-1][0])
+        self.assertTrue(result["multi_timeframe"])
         self.assertEqual(
             set(result["timeframe_results"]),
             {"1m", "5m", "15m", "1h", "4h", "1d", "1w"},
         )
+        self.assertEqual(result["timeframes_calculated"], ["1m", "5m", "15m", "1h", "4h", "1d", "1w"])
         self.assertEqual(result["method"]["anchor"], "latest observed Deriv tick T0")
         self.assertIn("only prior ticks", result["method"]["lookback"])
+        self.assertTrue(result["current_snapshots"])
+        candidate = result["current_snapshots"][0]
+        for field in ("pick", "condition", "strategy", "horizon", "sample", "timeframe", "calculation", "gate_status"):
+            self.assertIn(field, candidate)
+
+    def test_focus_only_mode_is_adjustable_without_running_all_timeframes(self):
+        now = int(time.time())
+        ticks = [
+            (now - 1799 + i, (i * 7 + i // 11) % 10, 100.0 + i * 0.001)
+            for i in range(1800)
+        ]
+        result = build_family_sweep(
+            [{"symbol": "1HZ10V", "ticks": ticks}],
+            {
+                "market": "ALL", "period": "1h", "timeframe": "5m",
+                "direction": "DOWN", "multi_timeframe": False,
+            },
+        )
+        self.assertFalse(result["multi_timeframe"])
+        self.assertEqual(result["selected_timeframe"], "5m")
+        self.assertEqual(result["timeframes_calculated"], ["5m"])
+        self.assertEqual(set(result["timeframe_results"]), {"5m"})
+        self.assertFalse(result["method"]["multi_timeframe"])
+
+    def test_one_timeframe_cannot_claim_independent_multitimeframe_validation(self):
+        candidate = {
+            "id": "single|RF|NATIVE|RISE|5m",
+            "symbol": "1HZ10V",
+            "family": "RF",
+            "strategy": "NATIVE",
+            "pick": "RISE",
+            "timeframe": "5m",
+            "window_ticks": 120,
+            "baseline": 0.50,
+            "side": "RISE",
+            "feature": "NATIVE",
+            "_outcomes": [1] * 100,
+        }
+        result = verify_group("single|RF|NATIVE|RISE", [candidate], simulations=100)
+        self.assertTrue(result["window_results"][0]["validated"])
+        self.assertFalse(result["validated"])
+        self.assertEqual(result["validated_timeframes"], ["5m"])
+        self.assertIn("at least two", result["validation_note"])
 
     def test_verification_rejects_small_sample_for_family_hypothesis(self):
         group = [{

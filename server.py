@@ -65,6 +65,7 @@ def locate_project_root() -> Path:
 ROOT = locate_project_root()
 INDEX = ROOT / "index.html"
 CONFIG = ROOT / "config.json"
+BUILD_VERSION = "V4.5-QUANTLAB-MTF-CANDIDATES"
 PUBLIC_DEPLOY = os.getenv("PUBLIC_DEPLOY", "0").strip() == "1"
 # Local launches deliberately ignore inherited HOST/PORT values, which can
 # otherwise make the browser open :8000 while the server binds elsewhere.
@@ -609,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.3-MIMO-FIVE-FAMILY-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": BUILD_VERSION, "backend_version": "2.6.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
@@ -740,7 +741,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global PORT, HOST, LOCAL_REDIRECT_URI
     print("=" * 62)
-    print("DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD V4.2-XIAOMI-MIMO-AGENT")
+    print(f"DERIV AI + PIPBOX-STYLE VOLATILITY SCANNER — BUILD {BUILD_VERSION}")
     print("Starting local server..." if not PUBLIC_DEPLOY else "Starting public-hosted server...")
 
     server = None

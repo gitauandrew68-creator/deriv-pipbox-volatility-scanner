@@ -121,7 +121,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.2 FIVE-FAMILY AI AUTO + CHALKBOARD</span></p></div>
+    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.5 QUANTLAB MTF + SIGNAL CANDIDATES</span></p></div>
     <div class="badges"><span id="scanStateBadge" class="badge">IDLE</span><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -377,9 +377,11 @@
       <div class="pip-setting-grid" style="margin-top:12px">
         <label class="tradefield" for="quantAgentMarket">Market<select id="quantAgentMarket" class="select"><option value="ALL" selected>ALL · 13 Volatility markets</option><option value="1HZ10V">Volatility 10 (1s)</option><option value="1HZ15V">Volatility 15 (1s)</option><option value="1HZ25V">Volatility 25 (1s)</option><option value="1HZ30V">Volatility 30 (1s)</option><option value="1HZ50V">Volatility 50 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="1HZ90V">Volatility 90 (1s)</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="R_10">Volatility 10</option><option value="R_25">Volatility 25</option><option value="R_50">Volatility 50</option><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option></select></label>
         <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m">Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w" selected>Past 1 week</option></select></label>
-        <label class="tradefield" for="quantAgentTimeframe">Focus timeframe<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m">M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d" selected>D1</option><option value="1w">W1</option></select></label>
+        <label class="tradefield" for="quantAgentTimeframe">Focus timeframe (used when MTF is OFF)<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m">M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d" selected>D1</option><option value="1w">W1</option></select></label>
         <label class="tradefield" for="quantAgentDirection">Direction<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
         <label class="tradefield">AI model<input class="input" value="Xiaomi MiMo V2.6 Pro" disabled></label>
+         <label class="pip-toggle"><input id="quantAgentMTFToggle" type="checkbox" checked> Multi-timeframe split · ON by default</label>
+         <div class="smallmuted">ON = independent M1, M5, M15, H1, H4, D1 and W1 splits. OFF = focus timeframe only; it cannot qualify a two-timeframe statistical validation.</div>
       </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
@@ -475,7 +477,7 @@
   <section id="familyCalculationsPanel" class="panel section" data-page-view="all"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcStrategies" class="family-strategy-logic" style="margin:10px 0" aria-live="polite"></div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,DF,ai,threads,bots"><div class="rowhead"><h2 id="paperHeading">Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="home,scanner,threads,bots,quant-lab"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V4.1-QUANTLAB-AI-AGENT · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V4.5-QUANTLAB-MTF-CANDIDATES · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -507,7 +509,7 @@ let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let rankedStrategySignalsCacheKey='', rankedStrategySignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null;
-let quantAgentEnabled=true,quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
+let quantAgentEnabled=true,quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
@@ -2566,6 +2568,40 @@ function renderQuantAgentChalkboard(events=[],runData={}){
   }
   renderQuantAgentSurface3D(rows.filter(row=>row.phase==='timeframe_complete'&&row.surface),latest?.surface||null);
 }
+function quantAgentCandidateEvidence(row){
+  const calc=row?.calculation||{},parts=[];
+  if(row?.transition)parts.push(String(row.transition));
+  const keys=['Momentum Z','Price regime','Micro support/resistance','RSI 14','Current digit',
+    'Observed transitions from current digit','Adjusted EVEN probability','Adjusted ODD probability',
+    'MOST on winning side','LEAST on winning side','Latest three actual ticks','Cascade check',
+    'Five-window agreement','Pooled transitions from current digit','Destination probability',
+    'Lead over runner-up','Selected barrier digit','Adjusted DIFFERS probability',
+    'Raw edge (pp)','Adjusted edge (pp)','HOT digit(s)','COLD digit(s)'];
+  for(const key of keys){
+    const value=calc[key];
+    if(value===undefined||value===null||value==='')continue;
+    parts.push(key+': '+(Array.isArray(value)?value.join(', '):String(value)));
+    if(parts.length>=5)break;
+  }
+  return parts.slice(0,5).join(' · ')||'Open the calculation details for the full formula breakdown.';
+}
+function quantAgentCandidateGateNote(row){
+  const calc=row?.calculation||{},family=String(row?.family||''),strategy=String(row?.strategy||'NATIVE');
+  const score=Number(row?.score)||0,n=Number(row?.sample)||0;
+  const shown=(key,fallback='—')=>calc[key]===undefined?fallback:(Array.isArray(calc[key])?calc[key].join(', '):String(calc[key]));
+  const pct=value=>Number.isFinite(Number(value))?(Number(value)*100).toFixed(1)+'%':'—';
+  if(row?.eligible)return 'FAMILY GATE PASS · research candidate only; no order was placed. Live entry and account checks remain separate.';
+  if(strategy==='BUBBLE')return 'WATCH · separate Bubble gate: raw edge ≥10 pp, adjusted edge >0 and score ≥62. Raw edge '+shown('Raw edge (pp)')+' pp; score '+score+'.';
+  if(family==='RF')return 'WATCH · needs score ≥62 and ≥7-point lead over the opposite direction. Current score '+shown('Selected score',String(score))+'; lead '+shown('Score lead')+'.';
+  if(family==='EO'){
+    const probability=row?.pick==='EVEN'?calc['Adjusted EVEN probability']:calc['Adjusted ODD probability'];
+    return 'WATCH · needs source sample ≥15, selected parity probability ≥56% and score ≥62. Sample '+n+'; selected probability '+pct(probability)+'; score '+score+'.';
+  }
+  if(family==='OU')return 'WATCH · needs MOST and LEAST frequency leaders on the winning side plus the exact three-tick cascade. MOST '+shown('MOST on winning side')+'; LEAST '+shown('LEAST on winning side')+'; cascade '+shown('Cascade check')+'.';
+  if(family==='MT')return 'WATCH · needs all 5 windows with ≥15 samples, agreement ≥3/5, pooled n ≥25, destination share ≥13%, lead ≥0.5 pp and score ≥60. Agreement '+shown('Five-window agreement')+'; pooled n '+shown('Pooled transitions from current digit')+'; share '+pct(calc['Destination probability'])+'.';
+  if(family==='DF')return 'WATCH · needs source sample ≥30, adjusted DIFFERS probability ≥92.5% and score ≥62. Sample '+n+'; adjusted probability '+pct(calc['Adjusted DIFFERS probability'])+'; score '+score+'.';
+  return 'WATCH · family-specific evidence gate did not pass. Inspect the calculation evidence before considering this candidate.';
+}
 function renderQuantLabAgentResult(result){
   if(!result||!quantAgentEnabled)return;
   const verified=result.verified_hypotheses||[];
@@ -2577,19 +2613,30 @@ function renderQuantLabAgentResult(result){
   renderQuantAgentChalkboard(result.events||[],{status:'complete'});
   const sweep=result.sweep||{};
   const hypotheses=sweep.top_hypotheses||[];
+  const currentCandidates=(Array.isArray(sweep.current_snapshots)?sweep.current_snapshots:
+    Object.values(sweep.current_snapshots||{}).flat())
+    .slice().sort((a,b)=>Number(Boolean(b.eligible))-Number(Boolean(a.eligible))||
+      Number(b.score||0)-Number(a.score||0)||Number(b.sample||0)-Number(a.sample||0)).slice(0,40);
+  const candidateTable=currentCandidates.length
+    ?'<h3 style="margin-top:14px">Current signal candidates · latest T0</h3><p class="smallmuted">These are explicit research candidates from the latest observed tick, not orders or guaranteed probabilities. Family and Bubble strategies remain separate. Every row shows its own timeframe, horizon, sample and gate reason.</p><table><thead><tr><th>Market</th><th>Family / strategy</th><th>Direction / digit condition</th><th>Research score</th><th>Timeframe</th><th>Horizon</th><th>Sample</th><th>Gate</th><th>Evidence</th><th>Reason / invalidation</th></tr></thead><tbody>'+currentCandidates.map(row=>
+      '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+' / '+esc(row.strategy||'NATIVE')+'</td><td><b>'+esc(row.condition||row.pick)+'</b></td><td>'+esc(row.score)+'/100 · heuristic</td><td>'+esc(row.timeframe)+'</td><td>'+esc(row.horizon??1)+' tick(s)</td><td>'+esc(row.sample??'—')+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+esc(row.gate_status|| (row.eligible?'FAMILY GATE PASS':'WATCH'))+'</td><td>'+esc(quantAgentCandidateEvidence(row))+'</td><td>'+esc(quantAgentCandidateGateNote(row))+'</td></tr>'
+    ).join('')+'</tbody></table>'
+    :'<div class="family-strategy-card" style="margin-top:12px"><h3>Current signal candidates</h3><p class="smallmuted">No current candidate snapshot has enough observations yet. The agent will show only evidence-backed rows; it will not invent a signal.</p></div>';
   const hypothesisTable=hypotheses.length
     ?'<h3>Cross-family evidence shortlist</h3><table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Best edge</th><th>Signals</th><th>Timeframes</th></tr></thead><tbody>'+hypotheses.map(row=>
       '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(row.best_edge_pp??'—')+' pp</td><td>'+esc(row.total_signals??'—')+'</td><td>'+esc((row.timeframe_results||[]).map(x=>x.timeframe).join(' · ')||'—')+'</td></tr>'
     ).join('')+'</tbody></table>'
     :'<div class="smallmuted">No hypothesis groups were produced. Check timeframe coverage and family evidence.</div>';
   const coverage=sweep.timeframe_coverage||{};
+  const timeframesCalculated=Array.isArray(sweep.timeframes_calculated)?sweep.timeframes_calculated:
+    Object.keys(sweep.timeframe_results||coverage);
   const coverageHtml='<h3 style="margin-top:14px">Timeframe coverage · current tick anchored</h3><table><thead><tr><th>Timeframe</th><th>Markets covered</th><th>Selected markets</th><th>Status</th></tr></thead><tbody>'+
-    ['1m','5m','15m','1h','4h','1d','1w'].map(tf=>{
+    timeframesCalculated.map(tf=>{
       const row=coverage[tf]||{};
       return '<tr><td>'+tf+'</td><td>'+esc(row.markets_with_coverage??0)+'</td><td>'+esc(row.markets_selected??sweep.markets_selected??0)+'</td><td class="'+(row.status==='AVAILABLE'?'green':'yellow')+'">'+esc(row.status||'NO DATA')+'</td></tr>';
     }).join('')+'</tbody></table>';
   const timeframeResults=sweep.timeframe_results||{};
-  const timeframeTables=['1m','5m','15m','1h','4h','1d','1w'].map(timeframe=>{
+  const timeframeTables=timeframesCalculated.map(timeframe=>{
     const rows=timeframeResults[timeframe]||[];
     const table=rows.length
       ?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>Score</th></tr></thead><tbody>'+rows.slice(0,20).map(row=>
@@ -2613,8 +2660,8 @@ function renderQuantLabAgentResult(result){
   }).join('');
   const saved=result.saved_reports||[];
   $('quantAgentResults').innerHTML=
-    '<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'Xiaomi MiMo')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Period:</b> '+esc(sweep.selected_period||result.config?.period||'—')+' · <b>Market:</b> '+esc(sweep.selected_market||result.config?.market||'—')+' · <b>Coverage:</b> '+esc(sweep.coverage_days??'—')+' days · <b>Anchor:</b> '+esc(sweep.anchor_timestamp?new Date(sweep.anchor_timestamp*1000).toLocaleString():'—')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+verified.filter(row=>row.validated).length+' · <b>Execution touched:</b> NO</p><p class="smallmuted">Historical predictions use only earlier ticks. Future observations verify outcomes only. Scores are not guaranteed win probabilities.</p></div>'+
-    coverageHtml+hypothesisTable+verificationTable+verificationDetails+
+    '<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'Xiaomi MiMo')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Period:</b> '+esc(sweep.selected_period||result.config?.period||'—')+' · <b>Market:</b> '+esc(sweep.selected_market||result.config?.market||'—')+' · <b>Calculation:</b> '+esc(sweep.multi_timeframe?'seven-split multi-timeframe':'single focus timeframe ('+(sweep.selected_timeframe||'—')+')')+' · <b>Coverage:</b> '+esc(sweep.coverage_days??'—')+' days · <b>Anchor:</b> '+esc(sweep.anchor_timestamp?new Date(sweep.anchor_timestamp*1000).toLocaleString():'—')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+verified.filter(row=>row.validated).length+' · <b>Execution touched:</b> NO</p><p class="smallmuted">Historical predictions use only earlier ticks. Future observations verify outcomes only. Scores are not guaranteed win probabilities.</p></div>'+
+    candidateTable+coverageHtml+hypothesisTable+verificationTable+verificationDetails+
     '<h3 style="margin-top:14px">Separate timeframe calculations</h3>'+timeframeTables;
   renderQuantLabManualTradeTable();
 }
@@ -2662,6 +2709,7 @@ async function runQuantLabAgent(){
       market:scope,
       period:$('quantAgentPeriod')?.value||'1w',
       timeframe:$('quantAgentTimeframe')?.value||'1d',
+      multi_timeframe:Boolean($('quantAgentMTFToggle')?.checked??quantAgentMultiTimeframe),
       direction:$('quantAgentDirection')?.value||'DOWN'
     };
     const response=await fetch('/api/quantlab/agent',{
@@ -3858,6 +3906,15 @@ $('aiTradeAccount')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleMa
 $('aiExecutionStyle')?.addEventListener('change',()=>{aiManualArmedKey='';bubbleManualArmedKey='';aiAutoFamily='';renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('quantAgentRunBtn')?.addEventListener('click',runQuantLabAgent);
 for(const id of ['quantAgentMarket','quantAgentPeriod','quantAgentTimeframe','quantAgentDirection'])$(id)?.addEventListener('change',()=>{quantAgentAutoStartAttempted=false;quantAgentCompletedResult=null;renderQuantLabAgentStatus();});
+$('quantAgentMTFToggle')?.addEventListener('change',()=>{
+  quantAgentMultiTimeframe=Boolean($('quantAgentMTFToggle').checked);
+  localStorage.setItem('pipbox.quantAgentMultiTimeframe',String(quantAgentMultiTimeframe));
+  quantAgentAutoStartAttempted=false;quantAgentCompletedResult=null;
+  $('quantAgentProgress').textContent=quantAgentMultiTimeframe
+    ?'Seven independent timeframe splits are enabled. The next run will calculate every split with sufficient captured history.'
+    :'Single-timeframe mode is enabled. Only the selected focus timeframe will be calculated; independent multi-timeframe validation will remain unavailable.';
+  renderQuantLabAgentStatus();
+});
 $('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount);
 $('quantAgentDisarmAccountBtn')?.addEventListener('click',disarmQuantLabManualAccount);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
@@ -3910,6 +3967,7 @@ $('tradeCloudChange')?.addEventListener('change',persistScannerSettings);
 $('applyScannerSettings')?.addEventListener('click',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();log('Scanner settings applied; KAMA/ALMA diagnostics refreshed.');});
 for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])$(id)?.addEventListener('change',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();});
 quantAgentEnabled=true;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=true;
+if($('quantAgentMTFToggle'))$('quantAgentMTFToggle').checked=quantAgentMultiTimeframe;
 
 const WEEKLY_AI_DB_NAME='pipbox-weekly-live-ticks-v1';
 const WEEKLY_AI_STORE='minuteChunks';
@@ -4754,6 +4812,6 @@ setInterval(()=>{flushWeeklyAIBuffers().catch(()=>{});},3000);
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V4.2 FIVE-FAMILY AI AUTO + CHALKBOARD loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V4.5 QUANTLAB MTF + CURRENT CANDIDATES loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>

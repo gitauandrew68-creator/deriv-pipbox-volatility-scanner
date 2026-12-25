@@ -1,4 +1,4 @@
-# PipBox-Style Deriv Multi Scanner — V4.0 Workspace
+# PipBox-Style Deriv Multi Scanner — V4.5 Quant Lab workspace
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -145,3 +145,14 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - The deterministic engine is the numeric source of truth; MiMo selects and reviews research tools, compares family evidence, requests statistical verification, and summarizes results. Monte Carlo validation uses 1,000 simulations with block-bootstrap sizes 1, 5 and 10, plus a baseline-null test. A hypothesis must pass at least two independent timeframes; each timeframe needs at least 80 signals, at least 1.5 percentage-points of edge over its family baseline, bootstrap confidence above baseline, and null p-value no greater than 0.05.
 - Research scores and historical correctness are not net-profit guarantees. The Quant Lab research agent never sends orders. Existing scanner family execution, AI AUTO latches, Deriv account authorization, DEMO default and explicit REAL confirmation remain separate and unchanged.
 - Shared research notes held by the Render process are currently in-memory and can clear on restart/redeploy. A persistent store is needed for durable cross-deploy memory.
+
+
+## V4.5 — Adjustable multi-timeframe Quant Lab candidates (25 December 2026)
+
+- Quant Lab multi-timeframe analysis is ON by default and calculates M1, M5, M15, H1, H4, D1 and W1 as independent splits. The focus-timeframe selector becomes the calculation scope only when the multi-timeframe switch is turned OFF.
+- Single-timeframe mode is explicitly labeled and cannot pass the independent two-timeframe statistical validation gate. Validation thresholds and family baselines are not weakened.
+- Current T0 research candidates are displayed with market, independent family and strategy, contract/digit condition, heuristic score, timeframe, horizon, sample size, family gate state, calculation evidence and the reason a gate did not pass.
+- Bubble remains a separate strategy within EO and OU only. Matches continues to use the five-window Digit Transition Mesh without price-zone or price-touch confluence.
+- Existing 3-second live tick-buffer persistence and the fast 5-minute default for the separate adjustable AI Writing Board remain unchanged. Selecting ALL on that board is still an explicit longer-history request; Quant Lab does not wait for a week of new live ticks.
+- The agent remains research-only. Its current candidate table does not place orders; the existing manual Quant Lab trade route remains limited to independently validated native Over/Under candidates and still requires the native live gate, fresh tick, explicit account authorization and manual confirmation.
+- Header, footer, backend startup and /health report the V4.5 release marker.

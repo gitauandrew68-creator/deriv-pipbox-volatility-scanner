@@ -508,7 +508,21 @@ def build_family_sweep(
     config = config or {}
     requested_market = str(config.get("market", "ALL") or "ALL")
     requested_period = str(config.get("period", "1w") or "1w")
-    selected_timeframe = str(config.get("timeframe", "1d") or "1d")
+    selected_timeframe = str(config.get("timeframe", "1d") or "1d").lower()
+    allowed_timeframes = {label for label, _seconds in TIMEFRAMES}
+    if selected_timeframe not in allowed_timeframes:
+        selected_timeframe = "1d"
+    multi_timeframe_setting = config.get("multi_timeframe", True)
+    multi_timeframe = not (
+        multi_timeframe_setting is False
+        or str(multi_timeframe_setting).strip().lower() in {"0", "false", "off", "no"}
+    )
+    timeframe_seconds = dict(TIMEFRAMES)
+    selected_timeframes = (
+        list(TIMEFRAMES)
+        if multi_timeframe
+        else [(selected_timeframe, timeframe_seconds[selected_timeframe])]
+    )
     direction = str(config.get("direction", "DOWN") or "DOWN").upper()
     period_seconds = {"20m": 1200, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}.get(requested_period, 604800)
     selected = [market for market in markets if requested_market in {"ALL", "all", ""} or market["symbol"] == requested_market]
@@ -536,7 +550,7 @@ def build_family_sweep(
     min_common_span = min((m["ticks"][-1][0] - m["ticks"][0][0]) for m in selected)
     coverage_days = min_common_span / 86400 if min_common_span else 0.0
 
-    for tf_label, tf_seconds in TIMEFRAMES:
+    for tf_label, tf_seconds in selected_timeframes:
         tf_rows: list[dict[str, Any]] = []
         eligible_markets = []
         for market in selected:
@@ -654,11 +668,20 @@ def build_family_sweep(
                         "symbol": market["symbol"], "family": candidate["family"],
                         "family_name": FAMILY_NAMES[candidate["family"]],
                         "strategy": candidate["strategy"], "pick": candidate["pick"],
+                        "condition": candidate["pick"],
+                        "direction": candidate.get("side", candidate["pick"]),
                         "score": candidate["score"], "eligible": candidate["eligible"],
-                        "baseline": candidate["baseline"], "sample": candidate["sample"],
-                        "timeframe": tf_label, "anchor_timestamp": current[0],
+                        "gate_status": "FAMILY GATE PASS" if candidate["eligible"] else "WATCH",
+                        "baseline": candidate["baseline"],
+                        "baseline_pct": round(float(candidate["baseline"]) * 100, 3),
+                        "sample": candidate["sample"],
+                        "horizon": int(candidate.get("horizon", 1)),
+                        "transition": candidate.get("transition", ""),
+                        "timeframe": tf_label, "timeframe_seconds": tf_seconds,
+                        "anchor_timestamp": current[0],
                         "anchor_price": current[2], "anchor_digit": current[1],
                         "calculation": candidate["calculation"],
+                        "features": candidate.get("features", {}),
                     })
         tf_rows.sort(key=lambda row: (
             row["family"], row["strategy"], -row["edge_pp"], -row["signals"]
@@ -713,6 +736,8 @@ def build_family_sweep(
         "selected_market": requested_market,
         "selected_period": requested_period,
         "selected_timeframe": selected_timeframe,
+        "multi_timeframe": multi_timeframe,
+        "timeframes_calculated": [label for label, _seconds in selected_timeframes],
         "direction": direction,
         "anchor_timestamp": anchor_epoch,
         "coverage_days": round(coverage_days, 5),
@@ -731,6 +756,8 @@ def build_family_sweep(
             "future_data": "never included in signal inputs; next tick or 5-tick expiry is used only for outcome verification",
             "families": list(FAMILY_NAMES),
             "bubble_strategies": ["EO", "OU"],
+            "multi_timeframe": multi_timeframe,
+            "timeframes_calculated": [label for label, _seconds in selected_timeframes],
         },
     }
 
@@ -829,6 +856,11 @@ def verify_group(
         (seconds for label, seconds in TIMEFRAMES if label == value), 10**9
     ))
     group_validated = len(unique_timeframes) >= 2
+    validation_note = (
+        "At least two independent timeframes passed the statistical gates."
+        if group_validated
+        else f"Only {len(unique_timeframes)} independent timeframe(s) passed; at least two are required."
+    )
     return {
         "hypothesis_id": hypothesis_id,
         "symbol": rows[0]["symbol"] if rows else "",
@@ -839,6 +871,7 @@ def verify_group(
         "feature": rows[0].get("feature", rows[0].get("strategy", "")) if rows else "",
         "validated": group_validated,
         "validated_timeframes": unique_timeframes,
+        "validation_note": validation_note,
         "window_results": results,
         "acceptance_rule": (
             "At least two independent timeframes must pass. Each timeframe requires ≥80 signals, "

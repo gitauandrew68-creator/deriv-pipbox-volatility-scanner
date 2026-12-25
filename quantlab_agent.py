@@ -566,6 +566,7 @@ class QuantLabAgent:
                 "market": selected_market,
                 "period": str(config.get("period", "1w") or "1w"),
                 "timeframe": str(config.get("timeframe", "1d") or "1d"),
+                "multi_timeframe": config.get("multi_timeframe", True) is not False,
                 "direction": str(config.get("direction", "DOWN") or "DOWN").upper(),
             }
             context: dict[str, Any] = {
@@ -616,7 +617,9 @@ class QuantLabAgent:
                 "confluence; DF uses the least-likely next digit as a non-match barrier. "
                 "Each historical prediction is anchored at its decision tick and uses only earlier ticks. "
                 "Future ticks are used only to verify already-created predictions. Respect per-timeframe data "
-                "coverage and explicitly mark insufficient history or sample sizes. Scores are research heuristics, "
+                "coverage and explicitly mark insufficient history or sample sizes. When multi-timeframe mode is OFF, "
+                "calculate only the selected focus timeframe and never claim independent multi-timeframe validation. "
+                "Scores are research heuristics, "
                 "not calibrated probabilities. Do not relax family, sample, bootstrap or Monte Carlo gates. "
                 "Compare evidence within each family, not by mixing incomparable score scales. "
                 "Do not reveal private chain-of-thought; give concise summaries of tool actions and evidence."
@@ -847,7 +850,7 @@ class QuantLabAgent:
                 by_family[family] = family_rows[:6]
 
             timeframe_results: dict[str, list[dict[str, Any]]] = {}
-            for label, _seconds in FAMILY_TIMEFRAMES:
+            for label in sweep["timeframe_results"]:
                 rows = sweep["timeframe_results"].get(label, [])
                 rows = sorted(rows, key=lambda row: (
                     row["edge_pp"], row["signals"], row["score"]
@@ -880,6 +883,8 @@ class QuantLabAgent:
                 "selected_market": sweep["selected_market"],
                 "selected_period": sweep["selected_period"],
                 "selected_timeframe": sweep["selected_timeframe"],
+                "multi_timeframe": sweep["multi_timeframe"],
+                "timeframes_calculated": sweep["timeframes_calculated"],
                 "direction": sweep["direction"],
                 "anchor_timestamp": sweep["anchor_timestamp"],
                 "coverage_days": sweep["coverage_days"],
@@ -889,7 +894,7 @@ class QuantLabAgent:
                 "candidate_count": sum(len(rows) for rows in sweep["timeframe_results"].values()),
                 "tested_families": ["RF", "EO", "OU", "MT", "DF"],
                 "tested_bubble_variants": ["EO BUBBLE", "OU BUBBLE"],
-                "tested_timeframes": [label for label, _ in FAMILY_TIMEFRAMES],
+                "tested_timeframes": list(sweep["timeframes_calculated"]),
                 "top_by_family": {
                     family: sweep["top_by_family"][family][:4]
                     for family in ("RF", "EO", "OU", "MT", "DF")
@@ -996,10 +1001,24 @@ class QuantLabAgent:
             row for family in ("RF", "EO", "OU", "MT", "DF")
             for row in [candidate for candidate in sweep["hypothesis_groups"] if candidate["family"] == family][:3]
         ]
+        current_snapshots = [
+            row for family in ("RF", "EO", "OU", "MT", "DF")
+            for row in sweep["top_by_family"].get(family, [])
+        ]
+        current_snapshots.sort(
+            key=lambda row: (
+                bool(row.get("eligible")),
+                float(row.get("score", 0)),
+                int(row.get("sample", 0)),
+            ),
+            reverse=True,
+        )
         return {
             "selected_market": sweep["selected_market"],
             "selected_period": sweep["selected_period"],
             "selected_timeframe": sweep["selected_timeframe"],
+            "multi_timeframe": sweep["multi_timeframe"],
+            "timeframes_calculated": sweep["timeframes_calculated"],
             "direction": sweep["direction"],
             "anchor_timestamp": sweep["anchor_timestamp"],
             "coverage_days": sweep["coverage_days"],
@@ -1010,7 +1029,8 @@ class QuantLabAgent:
             "timeframe_results": {
                 label: rows[:20] for label, rows in sweep["timeframe_results"].items()
             },
-            "current_snapshots": sweep["top_by_family"],
+            "current_snapshots": current_snapshots,
+            "current_snapshots_by_family": sweep["top_by_family"],
             "surface": sweep["surface"],
             "method": sweep["method"],
         }
