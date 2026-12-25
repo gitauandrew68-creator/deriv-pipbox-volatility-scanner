@@ -774,7 +774,7 @@ def main() -> None:
     print(f"Scanner project folder: {ROOT}")
     print(f"Scanner UI file: {INDEX} ({'FOUND' if INDEX.is_file() else 'MISSING'})")
     print("Market data: documented public Options WebSocket only")
-    print("Quant Lab AI: Xiaomi MiMo ReAct + Reflexion, Over/Under research-only")
+    print("Quant Lab AI: Xiaomi MiMo ReAct + Reflexion, five-family independent research-only")
     print("OAuth: same-tab redirect to Deriv, then return to this scanner")
     print("Public market scanning: enabled; account trading requires explicit in-page arming")
     print("Keep this black CMD window open while using the scanner.")
