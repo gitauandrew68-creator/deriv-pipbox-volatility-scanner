@@ -2860,6 +2860,7 @@ function acceptActiveSymbols(items){
   log(`Deriv active_symbols returned ${discovered.length} eligible Volatility markets.`);
   discovered.forEach(item=>requestTickStream(item.symbol));
   discovered.forEach((item,i)=>setTimeout(()=>requestHistory(item.symbol),i*300));
+  setTimeout(()=>startWeeklyAIBackfill(discovered.map(item=>item.symbol)),4500);
   renderAll();
 }
 function updateInitialScanReadiness(){
@@ -2972,6 +2973,12 @@ function connectPublic(){
   ws.onmessage=event=>{
     let d;try{d=JSON.parse(event.data);}catch{log('Received a non-JSON WebSocket frame.');return;}
     const msgType=d.msg_type||d.type||d.data?.msg_type;
+    const weeklyRequestEntry=weeklyAIHistoryReqs.has(d.req_id)
+      ?[d.req_id,weeklyAIHistoryReqs.get(d.req_id)]
+      :[...weeklyAIHistoryReqs.entries()].find(([,request])=>request.symbol===(d.echo_req?.ticks_history||d.echo_req?.ticks));
+    if(weeklyRequestEntry&&(d.error||d.errors?.length||msgType==='history'||d.history||d.data?.history)){
+      handleWeeklyAIHistoryMessage(d,weeklyRequestEntry[0],weeklyRequestEntry[1]);return;
+    }
     const historyEchoSymbol=d.echo_req?.ticks_history||null;
     const matchedHistoryId=historyReqs.has(d.req_id)?d.req_id:(historyEchoSymbol?[...historyReqs.entries()].find(([,v])=>v.symbol===historyEchoSymbol)?.[0]:undefined);
     const matchedHistoryRequest=matchedHistoryId!==undefined?historyReqs.get(matchedHistoryId):null;
@@ -2984,6 +2991,7 @@ function connectPublic(){
   };
   ws.onerror=()=>{log(`Market-data WebSocket handshake failed on ${MARKET_WS_BASES[0].label}. The browser hides handshake details. No alternate legacy host will be tried automatically.`);};
   ws.onclose=()=>{
+    pauseWeeklyAIBackfill('Public WebSocket closed; historical loading will resume on the next scan.');
     setConnection(false);clearInterval(pingTimer);historyReqs.clear();tickStreamSymbols.clear();log('Public WebSocket closed.');
     if(running){
       reconnectAttempts++;
@@ -3883,6 +3891,10 @@ quantAgentEnabled=true;quantAgentArmedCandidate='';if($('quantAgentEnableToggle'
 const WEEKLY_AI_DB_NAME='pipbox-weekly-live-ticks-v1';
 const WEEKLY_AI_STORE='minuteChunks';
 const WEEKLY_AI_SECONDS=7*24*60*60;
+const WEEKLY_AI_CACHE_TTL_MS=24*60*60*1000;
+const WEEKLY_AI_BACKFILL_PAGE_SIZE=5000;
+const WEEKLY_AI_BACKFILL_DELAY_MS=400;
+const WEEKLY_AI_BACKFILL_TIMEOUT_MS=20000;
 const WEEKLY_AI_TIMEFRAMES=[
   {label:'1m',seconds:60},{label:'5m',seconds:300},{label:'15m',seconds:900},
   {label:'1h',seconds:3600},{label:'4h',seconds:14400},{label:'1d',seconds:86400},{label:'1w',seconds:604800}
@@ -3893,6 +3905,9 @@ let weeklyAIResults=[],weeklyAILastSweepAt=0,weeklyAIAutoRunning=false;
 let weeklyAICaptureEnabled=localStorage.getItem('pipbox.weekCaptureEnabled')!=='false';
 let weeklyAIAutoEnabled=false;
 let weeklyAISessionId=Math.random().toString(36).slice(2,10);
+let weeklyAIHistoryReqs=new Map(),weeklyAIBackfillStates=new Map();
+let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0;
+let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='';
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
   weeklyAIDbPromise=new Promise((resolve,reject)=>{
@@ -3937,7 +3952,8 @@ async function flushWeeklyAIBuffer(symbol,buffer){
       const tx=db.transaction(WEEKLY_AI_STORE,'readwrite');
       tx.objectStore(WEEKLY_AI_STORE).put({
         id:symbol+'|'+buffer.minute+'|'+weeklyAISessionId+'|'+part,
-        symbol,minute:buffer.minute,ticksPacked:packed
+        symbol,minute:buffer.minute,ticksPacked:packed,
+        cachedAt:Date.now(),firstTime:Number(rows[0][0]),lastTime:Number(rows[count-1][0]),source:'live'
       });
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>reject(tx.error||new Error('Could not save the weekly tick chunk.'));
@@ -3962,9 +3978,36 @@ async function flushWeeklyAIBuffers(){
   }
   await Promise.all(jobs);
 }
+async function storeWeeklyAIHistoryPage(symbol,rows){
+  if(!weeklyAICaptureEnabled||!rows.length)return 0;
+  const db=await weeklyAIDb(),CHUNK_ROWS=1200;
+  let saved=0;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(WEEKLY_AI_STORE,'readwrite'),store=tx.objectStore(WEEKLY_AI_STORE);
+    for(let offset=0;offset<rows.length;offset+=CHUNK_ROWS){
+      const part=rows.slice(offset,offset+CHUNK_ROWS);
+      const packed=new Float64Array(part.length*3);
+      part.forEach((row,index)=>{
+        packed[index*3]=Number(row.time);
+        packed[index*3+1]=Number(row.price);
+        packed[index*3+2]=Number(row.digit);
+      });
+      const firstTime=Number(part[0].time),lastTime=Number(part[part.length-1].time);
+      const minute=Math.floor(firstTime/60)*60;
+      const id=symbol+'|hist|'+String(Math.floor(firstTime)).padStart(10,'0')+'|'+String(Math.floor(lastTime)).padStart(10,'0')+'|'+offset;
+      store.put({id,symbol,minute,ticksPacked:packed,cachedAt:Date.now(),firstTime,lastTime,source:'history'});
+      saved+=part.length;
+    }
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error||new Error('Could not cache historical ticks.'));
+    tx.onabort=()=>reject(tx.error||new Error('Historical tick cache write was aborted.'));
+  });
+  return saved;
+}
 async function loadWeeklyAIWindow(){
   await flushWeeklyAIBuffers();
-  const db=await weeklyAIDb(),cutoff=Math.floor(Date.now()/1000)-WEEKLY_AI_SECONDS;
+  const db=await weeklyAIDb(),nowSec=Math.floor(Date.now()/1000),cutoff=nowSec-WEEKLY_AI_SECONDS;
+  const cacheCutoff=Date.now()-WEEKLY_AI_CACHE_TTL_MS;
   const bySymbol=new Map();
   let earliest=Infinity,latest=0,totalTicks=0;
   await new Promise((resolve,reject)=>{
@@ -3973,15 +4016,18 @@ async function loadWeeklyAIWindow(){
     cursor.onsuccess=()=>{
       const cur=cursor.result;
       if(!cur)return;
-      const row=cur.value;
-      if(Number(row.minute)<cutoff){cur.delete();}
-      else{
+      const row=cur.value,cachedAt=Number(row.cachedAt);
+      if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.minute)<cutoff){
+        cur.delete();
+      }else{
         let packed=null;
         if(row.ticksPacked instanceof Float64Array)packed=row.ticksPacked;
         else if(Array.isArray(row.ticks))packed=Float64Array.from(row.ticks.flat());
         if(packed&&packed.length>=3){
+          const firstTime=Number.isFinite(Number(row.firstTime))?Number(row.firstTime):Number(packed[0]);
+          const lastTime=Number.isFinite(Number(row.lastTime))?Number(row.lastTime):Number(packed[packed.length-3]);
           let target=bySymbol.get(row.symbol);if(!target){target=[];bySymbol.set(row.symbol,target);}
-          target.push({minute:Number(row.minute),id:String(row.id||''),packed});
+          target.push({minute:Number(row.minute),id:String(row.id||''),firstTime,lastTime,packed});
           for(let i=0;i+2<packed.length;i+=3){
             const timestamp=Number(packed[i]),digit=Number(packed[i+2]);
             if(timestamp<cutoff||!Number.isFinite(timestamp)||!Number.isInteger(digit)||digit<0||digit>9)continue;
@@ -3997,10 +4043,191 @@ async function loadWeeklyAIWindow(){
     tx.oncomplete=()=>resolve();
     tx.onerror=()=>reject(tx.error||new Error('Could not finish reading weekly history.'));
   });
-  for(const chunks of bySymbol.values())chunks.sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));
+  for(const chunks of bySymbol.values())chunks.sort((a,b)=>a.firstTime-b.firstTime||a.lastTime-b.lastTime||a.id.localeCompare(b.id));
+  const requiredSymbols=[...SCAN_SYMBOLS];
+  const marketCoverage={};
+  let completeMarkets=0;
+  for(const symbol of requiredSymbols){
+    const chunks=bySymbol.get(symbol)||[];
+    let first=Infinity,last=0,count=0;
+    for(const chunk of chunks){
+      first=Math.min(first,chunk.firstTime);
+      last=Math.max(last,chunk.lastTime);
+      count+=Math.floor(chunk.packed.length/3);
+    }
+    const ready=count>=MIN_TICKS&&first<=cutoff+120&&last>=nowSec-300;
+    marketCoverage[symbol]={first:Number.isFinite(first)?first:0,last,count,ready};
+    if(ready)completeMarkets++;
+  }
   if(!Number.isFinite(earliest))earliest=0;
   weeklyAIDataLoadedAt=Date.now();
-  return {bySymbol,earliest,latest,markets:bySymbol.size,totalTicks,coverageSeconds:Math.max(0,latest-earliest),completeWeek:latest>0&&(latest-earliest)>=WEEKLY_AI_SECONDS-120};
+  return {
+    bySymbol,earliest,latest,markets:bySymbol.size,totalTicks,
+    coverageSeconds:Math.max(0,latest-earliest),
+    completeMarkets,requiredMarkets:requiredSymbols.length,marketCoverage,
+    completeWeek:requiredSymbols.length>0&&completeMarkets===requiredSymbols.length
+  };
+}
+function updateWeeklyAIBackfillProgress(){
+  const state=$('weeklyAIState'),coverage=$('weeklyAICoverage'),status=$('weeklyAIStatus');
+  const states=[...weeklyAIBackfillStates.values()],done=states.filter(item=>item.complete).length;
+  const failed=states.filter(item=>item.failed).length,total=states.length;
+  if(state&&weeklyAIBackfillActive)state.textContent='FETCHING 7-DAY HISTORY';
+  if(coverage&&total){
+    coverage.textContent='Historical backfill '+done+'/'+total+' markets complete · '+weeklyAIBackfillTicks.toLocaleString()+
+      ' ticks received · '+weeklyAIBackfillPages+' pages · '+(weeklyAICaptureEnabled?'24h cache ON':'capture OFF')+'.';
+  }
+  if(status){
+    if(weeklyAIBackfillActive)status.textContent='Quant Lab is paging older public ticks for the previous 7 days while live ticks continue updating. '+done+'/'+total+
+      ' markets complete; '+failed+' market(s) need retry or have an API history error. Backfill is paced to protect the public WebSocket limit.';
+    else if(total&&done===total)status.textContent='Historical backfill reached the 7-day boundary for all '+total+' markets. The sweep can now evaluate the seven time splits against this cached sample.';
+    else if(failed)status.textContent='Historical backfill paused with '+failed+' market(s) incomplete. Latest available data remains usable for provisional timeframe calculations.';
+  }
+}
+function pauseWeeklyAIBackfill(message){
+  weeklyAIBackfillActive=false;
+  if(weeklyAIBackfillTimer){clearTimeout(weeklyAIBackfillTimer);weeklyAIBackfillTimer=null;}
+  for(const [id,request] of weeklyAIHistoryReqs){
+    clearTimeout(request.timeout);
+    weeklyAIHistoryReqs.delete(id);
+  }
+  if(message)weeklyAIBackfillLastError=message;
+  updateWeeklyAIBackfillProgress();
+}
+function startWeeklyAIBackfill(symbols){
+  if(!weeklyAICaptureEnabled)return;
+  if(!running||!ws||ws.readyState!==WebSocket.OPEN)return;
+  for(const symbol of symbols||[]){
+    if(!weeklyAIBackfillStates.has(symbol)){
+      weeklyAIBackfillStates.set(symbol,{
+        symbol,cutoff:Math.floor(Date.now()/1000)-WEEKLY_AI_SECONDS,
+        end:'latest',complete:false,failed:false,retries:0,pages:0,ticks:0,lastOldest:0,error:''
+      });
+    }
+  }
+  if(weeklyAIBackfillActive||weeklyAIHistoryReqs.size)return;
+  weeklyAIBackfillActive=[...weeklyAIBackfillStates.values()].some(item=>!item.complete&&!item.failed);
+  if(!weeklyAIBackfillActive){updateWeeklyAIBackfillProgress();return;}
+  weeklyAIBackfillLastError='';
+  updateWeeklyAIBackfillProgress();
+  if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
+  weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,250);
+}
+function requestNextWeeklyAIHistoryPage(){
+  weeklyAIBackfillTimer=null;
+  if(!weeklyAIBackfillActive||!running||!ws||ws.readyState!==WebSocket.OPEN){
+    pauseWeeklyAIBackfill('Scanner stopped or public WebSocket unavailable; backfill will resume on the next scan.');
+    return;
+  }
+  if(weeklyAIHistoryReqs.size)return;
+  const all=[...weeklyAIBackfillStates.values()];
+  if(!all.length){weeklyAIBackfillActive=false;return;}
+  let picked=null;
+  for(let offset=0;offset<all.length;offset++){
+    const index=(weeklyAIBackfillIndex+offset)%all.length,candidate=all[index];
+    if(!candidate.complete&&!candidate.failed){picked=candidate;weeklyAIBackfillIndex=(index+1)%all.length;break;}
+  }
+  if(!picked){
+    weeklyAIBackfillActive=false;
+    updateWeeklyAIBackfillProgress();
+    weeklyAIDataLoadedAt=0;
+    renderWeeklyAIBoardStatus();
+    if(weeklyAIAutoEnabled&&currentPageRoute()==='ai')runWeeklyAISweep(true);
+    return;
+  }
+  const id=reqId++,end=picked.end==='latest'?'latest':String(Math.max(0,Math.floor(Number(picked.end))));
+  const request={id,symbol:picked.symbol,end,pickedAt:Date.now(),timeout:null};
+  request.timeout=setTimeout(()=>{
+    if(!weeklyAIHistoryReqs.has(id))return;
+    weeklyAIHistoryReqs.delete(id);
+    handleWeeklyAIBackfillFailure(picked,'History request timed out after 20 seconds.');
+  },WEEKLY_AI_BACKFILL_TIMEOUT_MS);
+  weeklyAIHistoryReqs.set(id,request);
+  try{
+    ws.send(JSON.stringify({
+      ticks_history:picked.symbol,count:WEEKLY_AI_BACKFILL_PAGE_SIZE,
+      start:picked.cutoff,end,style:'ticks',req_id:id
+    }));
+  }catch(error){
+    clearTimeout(request.timeout);
+    weeklyAIHistoryReqs.delete(id);
+    handleWeeklyAIBackfillFailure(picked,error.message||String(error));
+  }
+}
+function handleWeeklyAIBackfillFailure(state,message){
+  state.retries=(state.retries||0)+1;
+  state.error=String(message||'Unknown historical data error');
+  weeklyAIBackfillLastError=state.symbol+': '+state.error;
+  if(state.retries<=2){
+    updateWeeklyAIBackfillProgress();
+    if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
+    weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,Math.min(8000,1500*state.retries));
+  }else{
+    state.failed=true;
+    log('Quant Lab history backfill paused for '+state.symbol+': '+state.error);
+    if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
+    weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,WEEKLY_AI_BACKFILL_DELAY_MS);
+  }
+}
+async function handleWeeklyAIHistoryMessage(d,id,request){
+  clearTimeout(request.timeout);
+  weeklyAIHistoryReqs.delete(id);
+  const state=weeklyAIBackfillStates.get(request.symbol);
+  if(!state){if(weeklyAIBackfillActive)requestNextWeeklyAIHistoryPage();return;}
+  if(d.error||d.errors?.length){
+    handleWeeklyAIBackfillFailure(state,publicErrorMessage(d));
+    return;
+  }
+  const history=d.history||d.data?.history;
+  const prices=history?.prices||[],times=history?.times||[];
+  const market=markets.get(request.symbol);
+  if(!market){state.failed=true;state.error='Market is no longer active in this scanner session.';requestNextWeeklyAIHistoryPage();return;}
+  if(Number.isInteger(d.pip_size)&&d.pip_size>=0&&d.pip_size<=10)market.meta={...market.meta,pip_size:d.pip_size};
+  const rawRows=[];
+  for(let index=0;index<prices.length;index++){
+    const price=Number(prices[index]),time=Number(times[index]);
+    if(Number.isFinite(price)&&Number.isFinite(time)&&time>0)rawRows.push({price,text:String(prices[index]),time});
+  }
+  rawRows.sort((a,b)=>a.time-b.time);
+  if(!rawRows.length){
+    state.failed=true;state.error='Deriv returned no historical ticks for this time window.';
+    log('Quant Lab history backfill returned no ticks for '+state.symbol+'.');
+    updateWeeklyAIBackfillProgress();
+    weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,WEEKLY_AI_BACKFILL_DELAY_MS);
+    return;
+  }
+  const rawOldest=rawRows[0].time,rawNewest=rawRows[rawRows.length-1].time;
+  const rows=[];
+  for(const row of rawRows){
+    if(row.time<state.cutoff)continue;
+    const digit=lastDigit(market,row.text);
+    if(Number.isInteger(digit)&&digit>=0&&digit<=9)rows.push({time:row.time,price:row.price,digit});
+  }
+  try{
+    const saved=await storeWeeklyAIHistoryPage(state.symbol,rows);
+    state.pages++;state.ticks+=saved;weeklyAIBackfillPages++;weeklyAIBackfillTicks+=saved;
+    state.retries=0;state.error='';
+    if(state.lastOldest&&rawOldest>=state.lastOldest){
+      state.retries++;
+      if(state.retries>=2){
+        state.failed=true;state.error='Historical pagination stopped making progress at '+rawOldest+'.';
+      }else{
+        state.end=Math.max(0,rawOldest-2);
+      }
+    }else{
+      state.lastOldest=rawOldest;
+      state.end=Math.max(0,rawOldest-1);
+    }
+    if(rawOldest<=state.cutoff+1)state.complete=true;
+    weeklyAIDataLoadedAt=0;
+    updateWeeklyAIBackfillProgress();
+    if(weeklyAIBackfillPages%20===0)renderWeeklyAIBoardStatus();
+  }catch(error){
+    handleWeeklyAIBackfillFailure(state,error.message||String(error));
+    return;
+  }
+  if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
+  weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,WEEKLY_AI_BACKFILL_DELAY_MS);
 }
 function renderWeeklyAIBoardStatus(){
   const state=$('weeklyAIState'),coverage=$('weeklyAICoverage'),status=$('weeklyAIStatus');
@@ -4014,11 +4241,13 @@ function renderWeeklyAIBoardStatus(){
     weeklyAIStatusLoading=true;
     loadWeeklyAIWindow().then(meta=>{
       const days=meta.coverageSeconds/86400;
-      state.textContent=meta.completeWeek?'7-DAY SAMPLE READY':(meta.totalTicks?'COLLECTING WEEK':'WAITING FOR TICKS');
-      coverage.textContent=meta.totalTicks.toLocaleString()+' saved ticks · '+meta.markets+' markets · '+days.toFixed(2)+' / 7 days covered · '+(scannerLive?'scanner live':'scanner stopped')+' · '+(weeklyAICaptureEnabled?'capture ON':'capture OFF')+'.';
-      status.textContent=meta.completeWeek
-        ?'A full rolling week is available. The sweep can compare all five native families across seven separate timeframes.'
-        :'A full seven-day sample is not ready yet. Keep this site open with Start Scan running; the capture is local to this browser and does not collect ticks while the laptop/browser is closed.';
+      state.textContent=weeklyAIBackfillActive?'FETCHING 7-DAY HISTORY':(meta.completeWeek?'7-DAY SAMPLE READY':(meta.totalTicks?'PROVISIONAL WEEK':'WAITING FOR TICKS'));
+      coverage.textContent=meta.totalTicks.toLocaleString()+' cached ticks · '+meta.markets+'/'+meta.requiredMarkets+' markets · '+meta.completeMarkets+'/'+meta.requiredMarkets+' markets cover seven days · '+days.toFixed(2)+' / 7 days span · '+(scannerLive?'scanner live':'scanner stopped')+' · cache expires in 24h.';
+      status.textContent=weeklyAIBackfillActive
+        ?'Public history backfill is in progress. Quant Lab uses previous ticks and merges new live ticks as they arrive; calculations can run on available windows before the full week is complete.'
+        :(meta.completeWeek
+          ?'All configured markets have a seven-day historical sample. The sweep compares native families across seven separate time splits. Cached feed data is automatically removed after 24 hours.'
+          :'A complete seven-day sample is not ready yet. Historical backfill is '+[...weeklyAIBackfillStates.values()].filter(item=>item.complete).length+'/'+meta.requiredMarkets+' markets complete. Keep Start Scan running to continue loading public history and capture live updates. Cache expires after 24 hours.');
       if($('weeklySweepBtn'))$('weeklySweepBtn').disabled=!meta.totalTicks;
       if(meta.completeWeek&&weeklyAIAutoEnabled&&currentPageRoute()==='ai'&&!weeklyAIAutoRunning&&now-weeklyAILastSweepAt>3600000){
         weeklyAIAutoRunning=true;runWeeklyAISweep(true).finally(()=>{weeklyAIAutoRunning=false;});
@@ -4031,16 +4260,17 @@ function renderWeeklyAIBoardStatus(){
     }).finally(()=>{weeklyAIStatusLoading=false;});
   }
   if(!weeklyAIDataLoadedAt){
-    state.textContent='CAPTURING';
-    coverage.textContent='Local week history is being prepared…';
+    state.textContent=weeklyAIBackfillActive?'FETCHING 7-DAY HISTORY':'CAPTURING';
+    coverage.textContent='Local history is being prepared…';
     status.textContent='Live capture is '+(weeklyAICaptureEnabled?'ON':'OFF')+'; the scanner '+(scannerLive?'is running':'is not currently connected')+'. '+bufferCount+' tick(s) are waiting to be written.';
   }
   if(weeklyAIResults.length&&$('weeklyAIWritingBoard')){
     $('weeklyAIWritingBoard').innerHTML=weeklyAIResults;
   }
+  if(weeklyAIBackfillActive)updateWeeklyAIBackfillProgress();
 }
 function weeklySnapshot(symbol,chunks,from,latest){
-  let count=0,first=Infinity,last=0;
+  let count=0,first=Infinity,last=0,lastKey='';
   for(const chunk of chunks){
     const packed=chunk.packed;
     for(let i=0;i+2<packed.length;i+=3){
@@ -4048,13 +4278,15 @@ function weeklySnapshot(symbol,chunks,from,latest){
       if(timestamp<from||timestamp>latest)continue;
       const price=Number(packed[i+1]),digit=Number(packed[i+2]);
       if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
-      count++;
+      const key=String(timestamp)+'|'+String(price);
+      if(key===lastKey)continue;
+      lastKey=key;count++;
       if(timestamp<first)first=timestamp;
       if(timestamp>last)last=timestamp;
     }
   }
   const prices=new Float64Array(count),digits=new Uint8Array(count);
-  let cursor=0;
+  let cursor=0;lastKey='';
   for(const chunk of chunks){
     const packed=chunk.packed;
     for(let i=0;i+2<packed.length;i+=3){
@@ -4062,7 +4294,9 @@ function weeklySnapshot(symbol,chunks,from,latest){
       if(timestamp<from||timestamp>latest)continue;
       const price=Number(packed[i+1]),digit=Number(packed[i+2]);
       if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
-      prices[cursor]=price;digits[cursor]=digit;cursor++;
+      const key=String(timestamp)+'|'+String(price);
+      if(key===lastKey)continue;
+      lastKey=key;prices[cursor]=price;digits[cursor]=digit;cursor++;
     }
   }
   return {
@@ -4074,10 +4308,10 @@ function weeklySnapshot(symbol,chunks,from,latest){
 async function runWeeklyAISweep(auto=false){
   const button=$('weeklySweepBtn'),board=$('weeklyAIWritingBoard'),status=$('weeklyAIStatus');
   if(button){button.disabled=true;button.textContent='SWEEP RUNNING…';}
-  if(status)status.textContent='Loading the saved one-week market stream and evaluating each timeframe separately…';
+  if(status)status.textContent='Loading cached historical ticks plus recent live updates and evaluating each timeframe separately…';
   try{
     const meta=await loadWeeklyAIWindow();
-    if(!meta.totalTicks)throw new Error('No weekly ticks have been saved yet. Start Scan and let the browser collect public ticks first.');
+    if(!meta.totalTicks)throw new Error('No cached market ticks are available yet. Start Scan so Quant Lab can load previous public history and recent live ticks.');
     const latest=meta.latest,rowsOut=[];
     for(const tf of WEEKLY_AI_TIMEFRAMES){
       const from=latest-tf.seconds;
@@ -4112,15 +4346,15 @@ async function runWeeklyAISweep(auto=false){
       ?'<table><thead><tr><th>Rank</th><th>Time split</th><th>Family</th><th>Market</th><th>Best pick</th><th>Family baseline delta</th><th>Heuristic score</th><th>Sample</th><th>Gate</th><th>Calculation notes</th></tr></thead><tbody>'+
        rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?(complete?'FORMULA GATE PASS · NOT VALIDATED':'PROVISIONAL GATE PASS'):'WATCH · GATE FAILED')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
        '</tbody></table>'
-      :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Keep the scanner running and refresh after more data arrives.</div>';
-    weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days saved. This board is not a complete one-week sweep yet.</div>')+
-      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the highest-ranked model candidate. Rows are ordered by their own family formula gate, then heuristic score and local evidence count. Scores from different families are not calibrated or directly comparable probabilities. FORMULA GATE PASS only means that formula conditions passed; it is not a held-out backtest, verified win rate or permission to trade.</div>'+table;
+      :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Historical backfill is continuing in the background; shorter splits may qualify first.</div>';
+    weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days overall span · '+meta.completeMarkets+'/'+meta.requiredMarkets+' markets have full seven-day coverage. The board is not a complete all-market weekly sweep yet.</div>')+
+      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the highest-ranked model candidate. Rows are ordered by their own family formula gate, then heuristic score and local evidence count. Scores from different families are not calibrated or directly comparable probabilities. FORMULA GATE PASS only means that formula conditions passed; it is not a held-out backtest, verified win rate or permission to trade. Historical feed cache is limited to 24 hours.</div>'+table;
     if(board)board.innerHTML=weeklyAIResults;
     weeklyAILastSweepAt=Date.now();
     if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString();
-    if(status)status.textContent=rowsOut.length+' candidate calculations ranked across '+WEEKLY_AI_TIMEFRAMES.length+' time splits and '+meta.markets+' market(s). '+(complete?'Seven-day capture is complete.':'Only '+coverageDays.toFixed(2)+' days are saved; results remain provisional.');
+    if(status)status.textContent=rowsOut.length+' candidate calculations ranked across '+WEEKLY_AI_TIMEFRAMES.length+' time splits and '+meta.markets+' market(s). '+(complete?'All configured markets have seven-day coverage.':meta.completeMarkets+'/'+meta.requiredMarkets+' markets have full seven-day coverage; other rows remain provisional.');
     const state=$('weeklyAIState');if(state)state.textContent=complete?'WEEKLY SWEEP COMPLETE':'PROVISIONAL SWEEP';
-    return {rows:rowsOut.length,completeWeek:complete};
+    return {rows:rowsOut.length,completeWeek:complete,completeMarkets:meta.completeMarkets};
   }catch(error){
     if(status)status.textContent='Weekly AI sweep did not complete: '+(error.message||String(error));
     if(board)board.innerHTML='<div class="notice">'+esc(error.message||String(error))+'</div>';
@@ -4132,11 +4366,13 @@ async function runWeeklyAISweep(auto=false){
 $('weeklyCaptureToggle')?.addEventListener('change',()=>{
   weeklyAICaptureEnabled=Boolean($('weeklyCaptureToggle').checked);
   localStorage.setItem('pipbox.weekCaptureEnabled',String(weeklyAICaptureEnabled));
+  if(!weeklyAICaptureEnabled)pauseWeeklyAIBackfill('Historical capture was switched OFF.');
+  else if(running&&ws?.readyState===WebSocket.OPEN)startWeeklyAIBackfill(discovered.map(item=>item.symbol));
   renderWeeklyAIBoardStatus();
 });
 $('weeklyAutoToggle')?.addEventListener('change',()=>{
   weeklyAIAutoEnabled=Boolean($('weeklyAutoToggle').checked);
-  $('weeklyAIStatus').textContent=weeklyAIAutoEnabled?'Automatic weekly sweep is enabled for this browser session once the seven-day sample is complete.':'Automatic sweep is OFF. Press RUN FAMILY SWEEP whenever you want to calculate the saved data.';
+  $('weeklyAIStatus').textContent=weeklyAIAutoEnabled?'Automatic weekly sweep is enabled when all configured markets have seven-day coverage.':'Automatic sweep is OFF. Press RUN FAMILY SWEEP whenever you want to calculate the cached data.';
   renderWeeklyAIBoardStatus();
 });
 $('weeklyRefreshBtn')?.addEventListener('click',async()=>{
