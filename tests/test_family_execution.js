@@ -238,4 +238,13 @@ assert.match(aiNativeTable, /row\.s\.family===family&&String\(row\.s\.strategy\|
 const routeCode = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(routeCode, /bubbleManualArmedKey&&route!=='ai'/, 'Bubble candidate arm must persist while staying on AI page and clear when leaving');
 
+const aiScope = section('function armAIAutoForFamily(){', 'function stopAIAuto(){');
+assert.match(aiScope, /\\['ALL','RF','EO','OU','MT','DF'\\]\\.includes\\(family\\)/, 'AI AUTO must accept ALL or one of five families');
+assert.match(aiScope, /aiAutoFamily=family/, 'AI AUTO must latch the selected scope');
+const aiDispatch = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(');
+assert.match(aiDispatch, /selectedAutoFamily==='ALL'\\|\\|x\\.s\\.family===selectedAutoFamily/, 'AI AUTO ALL must select across the five separate family engines');
+assert.match(aiDispatch, /rankedFamilyStrategySignals\\(\\{eligibleOnly:true,minScore:75\\}\\)/, 'AI AUTO must preserve the 75+ qualified strategy floor');
+assert.match(html, /id="aiChalkboard"[\\s\\S]*?id="aiChalkboardDetails"/, 'AI page must include its calculation chalkboard');
+assert.match(html, /function renderAIChalkboard\\(\\)[\\s\\S]*?Object\\.entries\\(s\\.calculation\\|\\|\\{\\}\\)/, 'chalkboard must expose the real strategy calculation object');
+
 console.log('PASS: native family strategy separation, AI-only Bubble workspace, exact strategy ARM/MANUAL/AUTO execution, and Matches Mesh-only page.');
