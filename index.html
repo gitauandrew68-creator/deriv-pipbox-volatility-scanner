@@ -2360,7 +2360,7 @@ async function quantAgentResearchCapture(scope,liveRows,config){
     if(coverage)coverage.textContent='ALL · '+liveRows.length+' market(s) · recent live sample '+(maxSpan/3600).toFixed(2)+'h. Longer H4/D1/W1 research requires selecting one market.';
     return {markets:liveRows,source:'recent live multi-market capture',requiredSeconds:0};
   }
-  const periodSeconds={20m:1200,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.period||'20m')]||1200;
+  const periodSeconds={'20m':1200,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.period||'20m')]||1200;
   const selectedTimeframes=config.multi_timeframe
     ?WEEKLY_AI_TIMEFRAMES
     :WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===String(config.timeframe||'5m'));
