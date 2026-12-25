@@ -423,8 +423,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             raw_length = int(self.headers.get("Content-Length", "0"))
-            if raw_length < 1 or raw_length > 1_048_576:
-                json_response(self, {"ok": False, "error": "Quant Lab data payload is missing or too large (maximum 1 MB)."}, 413)
+            if raw_length < 1 or raw_length > 4_194_304:
+                json_response(self, {"ok": False, "error": "Quant Lab data payload is missing or too large (maximum 4 MB)."}, 413)
                 return
             payload = json.loads(self.rfile.read(raw_length).decode("utf-8"))
             run_id = QUANTLAB_AGENT.start(payload)
@@ -609,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 _, redirect_uri, _ = load_config()
-                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.2-XIAOMI-MIMO-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
+                json_response(self, {"ok": True, "app": "DerivPipBoxScanner", "build": "V4.3-MIMO-FIVE-FAMILY-AGENT", "backend_version": "2.5.0", "public_deploy": PUBLIC_DEPLOY, "redirect_uri": redirect_uri})
                 return
             self.send_error(404)
         except urllib.error.HTTPError as exc:
