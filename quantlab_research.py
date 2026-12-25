@@ -19,6 +19,7 @@ MIN_RESEARCH_SIGNALS = 80
 MONTE_CARLO_RUNS = 1000
 BUBBLE_LOOKBACK = 100
 BUBBLE_MIN_EDGE_PP = 10.0
+MAX_FAMILY_ANALYSIS_TICKS = 300
 BUBBLE_BARRIER = 4
 FAMILY_NAMES = {
     "RF": "Rise / Fall",
@@ -199,6 +200,9 @@ def _price_context(prices: list[float]) -> dict[str, Any]:
 
 
 def _family_candidates(history: list[tuple[int, int, float | None]]) -> list[dict[str, Any]]:
+    # Current native and Bubble formulas use at most 300 exact observations.
+    # Bound the working set even when the selected timeframe spans a full week.
+    history = history[-MAX_FAMILY_ANALYSIS_TICKS:]
     digits = [row[1] for row in history if 0 <= row[1] <= 9]
     prices = [float(row[2]) for row in history if row[2] is not None and math.isfinite(float(row[2]))]
     if len(digits) < 25:
@@ -490,13 +494,15 @@ def _history_before_target(
     ticks: list[tuple[int, int, float | None]],
     target_index: int,
     timeframe_seconds: int,
+    timestamps: list[int] | None = None,
 ) -> list[tuple[int, int, float | None]]:
-    """Return only observations strictly before the target tick, walking backward in time."""
+    """Return a bounded backward-only sample from the selected timeframe."""
     if target_index <= 0 or target_index >= len(ticks):
         return []
+    timestamps = timestamps if timestamps is not None else [row[0] for row in ticks]
     target_timestamp = ticks[target_index][0]
-    timestamps = [row[0] for row in ticks]
     start_index = bisect_left(timestamps, target_timestamp - timeframe_seconds, 0, target_index)
+    start_index = max(start_index, target_index - MAX_FAMILY_ANALYSIS_TICKS)
     return ticks[start_index:target_index]
 
 def build_family_sweep(
@@ -599,7 +605,7 @@ def build_family_sweep(
             start_index = max(1, bisect_left(timestamps, timestamps[-1] - period_seconds))
             for target_index in range(start_index, len(rows) - 1, stride):
                 target = rows[target_index]
-                history = _history_before_target(rows, target_index, tf_seconds)
+                history = _history_before_target(rows, target_index, tf_seconds, timestamps)
                 if len(history) < minimum_eval:
                     continue
                 family_signals = _family_candidates(history)
@@ -665,6 +671,7 @@ def build_family_sweep(
             # feature windows end at T0 and read T-1, T-2, ... only.
             current = rows[-1]
             current_start = bisect_left(timestamps, current[0] - tf_seconds, 0, len(rows))
+            current_start = max(current_start, len(rows) - MAX_FAMILY_ANALYSIS_TICKS)
             current_history = rows[current_start:]
             if len(current_history) >= minimum_eval:
                 for candidate in _family_candidates(current_history):
@@ -794,10 +801,24 @@ def verify_group(
     """Verify each timeframe with three block-bootstrap window sizes + null MC."""
     results = []
     pass_timeframes = []
+    seen_outcome_series: set[tuple[int, tuple[int, ...]]] = set()
     for candidate in rows:
         outcomes = list(candidate.get("_outcomes", []))
         n = len(outcomes)
         baseline = float(candidate["baseline"])
+        sample_signature = (n, tuple(outcomes))
+        if sample_signature in seen_outcome_series:
+            results.append({
+                "candidate_id": candidate["id"], "hypothesis_id": hypothesis_id,
+                "symbol": candidate["symbol"], "family": candidate["family"],
+                "strategy": candidate["strategy"], "pick": candidate["pick"],
+                "timeframe": candidate["timeframe"], "window_ticks": candidate["window_ticks"],
+                "signals": n, "baseline_pct": round(baseline * 100, 3),
+                "status": "DUPLICATE_SAMPLE", "validated": False,
+                "validation_note": "This timeframe produced the same exact walk-forward outcome sequence as an earlier timeframe; duplicate evidence cannot count as independent validation.",
+            })
+            continue
+        seen_outcome_series.add(sample_signature)
         wins = sum(outcomes)
         row_result: dict[str, Any] = {
             "candidate_id": candidate["id"], "hypothesis_id": hypothesis_id,
@@ -869,9 +890,9 @@ def verify_group(
     ))
     group_validated = len(unique_timeframes) >= 2
     validation_note = (
-        "At least two independent timeframes passed the statistical gates."
+        "At least two independent timeframes with distinct outcome sequences passed the statistical gates."
         if group_validated
-        else f"Only {len(unique_timeframes)} independent timeframe(s) passed; at least two are required."
+        else f"Only {len(unique_timeframes)} distinct timeframe outcome sequence(s) passed; at least two are required."
     )
     return {
         "hypothesis_id": hypothesis_id,
@@ -886,7 +907,7 @@ def verify_group(
         "validation_note": validation_note,
         "window_results": results,
         "acceptance_rule": (
-            "At least two independent timeframes must pass. Each timeframe requires ≥80 signals, "
+            "At least two independent timeframes with non-identical outcome sequences must pass; duplicate sequences cannot count twice. Each timeframe requires ≥80 signals, "
             "≥1.5 percentage-points edge, and three block-bootstrap windows (1, 5, 10) whose "
             "95% lower bounds are above the family baseline, with null Monte Carlo p≤0.05."
         ),
