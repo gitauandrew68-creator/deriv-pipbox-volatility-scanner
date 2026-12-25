@@ -338,7 +338,7 @@
         <button id="weeklySweepBtn" type="button" class="btn primary">RUN FAMILY SWEEP</button>
         <span id="weeklySweepUpdated" class="smallmuted">No sweep completed yet.</span>
       </div>
-      <div id="weeklyAIStatus" class="family-desk-status" aria-live="polite">Week capture starts automatically while the public scanner is running in this browser.</div>
+      <div id="weeklyAIStatus" class="family-desk-status" aria-live="polite">Recent history and live ticks are captured while scanning. Press RUN FAMILY SWEEP once to look back seven days for all configured markets, then calculate.</div>
       <div id="weeklyAIWritingBoard" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">The writing board will rank Rise/Fall, Even/Odd, Over/Under, Matches and Differs independently after there is sufficient saved data.</div></div>
     </section>
     <div class="panel section" style="margin-top:12px">
@@ -4444,6 +4444,7 @@ async function runWeeklyAISweep(auto=false){
     let meta=await loadWeeklyAIWindow();
     if(!meta.completeWeek){
       if(!running||!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Start Scan and wait for the public Deriv connection before running the seven-day lookback.');
+      if(!activeSymbolsReceived||discovered.length!==SCAN_SYMBOLS.size)throw new Error('Wait until all 13 configured Volatility markets are discovered before starting the weekly lookback.');
       const state=$('weeklyAIState');if(state)state.textContent='COLLECTING 7-DAY HISTORY';
       const result=await startWeeklyAIBackfill([...SCAN_SYMBOLS]);
       if(!result.complete){
@@ -4456,10 +4457,11 @@ async function runWeeklyAISweep(auto=false){
     if(!meta.completeWeek)throw new Error('The collection ended, but all 13 markets do not yet have confirmed seven-day coverage. The full-week sweep was not run.');
     const latest=meta.latest,rowsOut=[];
     for(const tf of WEEKLY_AI_TIMEFRAMES){
-      const from=latest-tf.seconds;
       const snapshots=[];
       for(const [symbol,chunks] of meta.bySymbol){
-        const selected=weeklySnapshot(symbol,chunks,from,latest);
+        const marketLatest=chunks.reduce((value,chunk)=>Math.max(value,chunk.lastTime),0);
+        const from=marketLatest-tf.seconds;
+        const selected=weeklySnapshot(symbol,chunks,from,marketLatest);
         const coverage=selected._lastTick-selected._firstTick;
         const minimumRows=tf.label==='1m'?30:MIN_TICKS;
         if(selected.digits.length>=minimumRows&&coverage>=Math.max(0,tf.seconds-5))snapshots.push(selected);
