@@ -533,15 +533,21 @@ def build_family_sweep(
     coverage: dict[str, dict[str, Any]] = {}
     current_snapshots: list[dict[str, Any]] = []
     market_count = len(selected)
-    max_span = max((m["ticks"][-1][0] - m["ticks"][0][0]) for m in selected)
-    coverage_days = max_span / 86400 if max_span else 0.0
+    min_common_span = min((m["ticks"][-1][0] - m["ticks"][0][0]) for m in selected)
+    coverage_days = min_common_span / 86400 if min_common_span else 0.0
 
     for tf_label, tf_seconds in TIMEFRAMES:
         tf_rows: list[dict[str, Any]] = []
-        eligible_markets = [
-            market for market in selected
-            if market["ticks"][-1][0] - market["ticks"][0][0] >= tf_seconds
-        ]
+        eligible_markets = []
+        for market in selected:
+            ticks_for_market = market["ticks"]
+            times_for_market = [row[0] for row in ticks_for_market]
+            end_index = len(ticks_for_market)
+            start_index_for_tf = bisect_left(
+                times_for_market, times_for_market[-1] - tf_seconds, 0, end_index
+            )
+            if end_index - start_index_for_tf >= 25:
+                eligible_markets.append(market)
         coverage[tf_label] = {
             "required_seconds": tf_seconds,
             "markets_with_coverage": len(eligible_markets),
