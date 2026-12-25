@@ -2739,7 +2739,7 @@ async function pollQuantLabAgent(runId){
       quantAgentCompletedResult=data.result||null;
       persistQuantAgentMemory(quantAgentCompletedResult?.shared_memory_updates||[]);
       const statusResponse=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
-      quantAgentLastStatus=await statusResponse.json();
+      quantAgentLastStatus=await statusResponse.json();quantAgentStatusFetchedAt=Date.now();
       if(quantAgentEnabled){
         renderQuantLabAgentResult(quantAgentCompletedResult);
         $('quantAgentProgress').textContent='Research complete. Review the live Chalkboard, family calculations and statistical validation results.';
