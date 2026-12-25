@@ -3906,7 +3906,7 @@ let weeklyAICaptureEnabled=localStorage.getItem('pipbox.weekCaptureEnabled')!=='
 let weeklyAIAutoEnabled=false;
 let weeklyAISessionId=Math.random().toString(36).slice(2,10);
 let weeklyAIHistoryReqs=new Map(),weeklyAIBackfillStates=new Map();
-let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0;
+let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0,weeklyAIBackfillPreparing=false;
 let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='';
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
@@ -3953,7 +3953,7 @@ async function flushWeeklyAIBuffer(symbol,buffer){
       tx.objectStore(WEEKLY_AI_STORE).put({
         id:symbol+'|'+buffer.minute+'|'+weeklyAISessionId+'|'+part,
         symbol,minute:buffer.minute,ticksPacked:packed,
-        cachedAt:Date.now(),firstTime:Number(rows[0][0]),lastTime:Number(rows[count-1][0]),source:'live'
+        cachedAt:Date.now(),sessionId:weeklyAISessionId,firstTime:Number(rows[0][0]),lastTime:Number(rows[count-1][0]),source:'live'
       });
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>reject(tx.error||new Error('Could not save the weekly tick chunk.'));
@@ -3995,7 +3995,7 @@ async function storeWeeklyAIHistoryPage(symbol,rows){
       const firstTime=Number(part[0].time),lastTime=Number(part[part.length-1].time);
       const minute=Math.floor(firstTime/60)*60;
       const id=symbol+'|hist|'+String(Math.floor(firstTime)).padStart(10,'0')+'|'+String(Math.floor(lastTime)).padStart(10,'0')+'|'+offset;
-      store.put({id,symbol,minute,ticksPacked:packed,cachedAt:Date.now(),firstTime,lastTime,source:'history'});
+      store.put({id,symbol,minute,ticksPacked:packed,cachedAt:Date.now(),sessionId:weeklyAISessionId,firstTime,lastTime,source:'history'});
       saved+=part.length;
     }
     tx.oncomplete=()=>resolve();
@@ -4094,24 +4094,50 @@ function pauseWeeklyAIBackfill(message){
   if(message)weeklyAIBackfillLastError=message;
   updateWeeklyAIBackfillProgress();
 }
-function startWeeklyAIBackfill(symbols){
-  if(!weeklyAICaptureEnabled)return;
-  if(!running||!ws||ws.readyState!==WebSocket.OPEN)return;
-  for(const symbol of symbols||[]){
-    if(!weeklyAIBackfillStates.has(symbol)){
-      weeklyAIBackfillStates.set(symbol,{
-        symbol,cutoff:Math.floor(Date.now()/1000)-WEEKLY_AI_SECONDS,
-        end:'latest',complete:false,failed:false,retries:0,pages:0,ticks:0,lastOldest:0,error:''
-      });
+async function clearPreviousWeeklyAISessionCache(){
+  const db=await weeklyAIDb();
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(WEEKLY_AI_STORE,'readwrite'),cursor=tx.objectStore(WEEKLY_AI_STORE).openCursor();
+    cursor.onsuccess=()=>{
+      const current=cursor.result;
+      if(!current)return;
+      if(current.value.sessionId!==weeklyAISessionId)current.delete();
+      current.continue();
+    };
+    cursor.onerror=()=>reject(cursor.error||new Error('Could not clear expired prior-session tick cache.'));
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error||new Error('Could not clear prior-session tick cache.'));
+  });
+}
+async function startWeeklyAIBackfill(symbols){
+  if(!weeklyAICaptureEnabled||!running||!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(weeklyAIBackfillActive||weeklyAIBackfillPreparing||weeklyAIHistoryReqs.size)return;
+  weeklyAIBackfillPreparing=true;
+  try{
+    if(!weeklyAIBackfillStates.size)await clearPreviousWeeklyAISessionCache();
+    for(const symbol of symbols||[]){
+      if(!weeklyAIBackfillStates.has(symbol)){
+        weeklyAIBackfillStates.set(symbol,{
+          symbol,cutoff:Math.floor(Date.now()/1000)-WEEKLY_AI_SECONDS,
+          end:'latest',complete:false,failed:false,retries:0,noProgress:0,pages:0,ticks:0,lastOldest:0,error:''
+        });
+      }else{
+        const existing=weeklyAIBackfillStates.get(symbol);
+        if(existing.failed){existing.failed=false;existing.retries=0;existing.error='';}
+      }
     }
+    weeklyAIBackfillActive=[...weeklyAIBackfillStates.values()].some(item=>!item.complete&&!item.failed);
+    if(!weeklyAIBackfillActive){updateWeeklyAIBackfillProgress();return;}
+    weeklyAIBackfillLastError='';
+    updateWeeklyAIBackfillProgress();
+    if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
+    weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,250);
+  }catch(error){
+    weeklyAIBackfillLastError=error.message||String(error);
+    const status=$('weeklyAIStatus');if(status)status.textContent='Could not prepare the 24-hour historical cache: '+weeklyAIBackfillLastError;
+  }finally{
+    weeklyAIBackfillPreparing=false;
   }
-  if(weeklyAIBackfillActive||weeklyAIHistoryReqs.size)return;
-  weeklyAIBackfillActive=[...weeklyAIBackfillStates.values()].some(item=>!item.complete&&!item.failed);
-  if(!weeklyAIBackfillActive){updateWeeklyAIBackfillProgress();return;}
-  weeklyAIBackfillLastError='';
-  updateWeeklyAIBackfillProgress();
-  if(weeklyAIBackfillTimer)clearTimeout(weeklyAIBackfillTimer);
-  weeklyAIBackfillTimer=setTimeout(requestNextWeeklyAIHistoryPage,250);
 }
 function requestNextWeeklyAIHistoryPage(){
   weeklyAIBackfillTimer=null;
@@ -4208,13 +4234,14 @@ async function handleWeeklyAIHistoryMessage(d,id,request){
     state.pages++;state.ticks+=saved;weeklyAIBackfillPages++;weeklyAIBackfillTicks+=saved;
     state.retries=0;state.error='';
     if(state.lastOldest&&rawOldest>=state.lastOldest){
-      state.retries++;
-      if(state.retries>=2){
+      state.noProgress=(state.noProgress||0)+1;
+      if(state.noProgress>=2){
         state.failed=true;state.error='Historical pagination stopped making progress at '+rawOldest+'.';
       }else{
         state.end=Math.max(0,rawOldest-2);
       }
     }else{
+      state.noProgress=0;
       state.lastOldest=rawOldest;
       state.end=Math.max(0,rawOldest-1);
     }
