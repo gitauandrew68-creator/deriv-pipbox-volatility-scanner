@@ -2579,10 +2579,12 @@ function renderQuantLabAgentResult(result){
 }
 async function pollQuantLabAgent(runId){
   while(quantAgentBusy&&quantAgentRunId===runId){
-    await new Promise(resolve=>{quantAgentPollTimer=setTimeout(resolve,1800);});
+    await new Promise(resolve=>{quantAgentPollTimer=setTimeout(resolve,1400);});
     const response=await fetch('/api/quantlab/agent/status?id='+encodeURIComponent(runId),{cache:'no-store',credentials:'same-origin'});
     const data=await response.json();
     if(!response.ok||data.status==='not_found')throw new Error(data.error||'Quant Lab agent run expired.');
+    renderQuantAgentChalkboard(data.events||[],data);
+    if($('quantAgentProgress')&&data.progress)$('quantAgentProgress').textContent=data.progress;
     if(data.status==='complete'){
       quantAgentBusy=false;quantAgentRunId='';
       quantAgentCompletedResult=data.result||null;
@@ -2590,44 +2592,56 @@ async function pollQuantLabAgent(runId){
       quantAgentLastStatus=await statusResponse.json();
       if(quantAgentEnabled){
         renderQuantLabAgentResult(quantAgentCompletedResult);
-        $('quantAgentProgress').textContent='Agent completed the research run. Review its tool observations, backtest results and validation gates below.';
+        $('quantAgentProgress').textContent='Research complete. Review the live Chalkboard, family calculations and statistical validation results.';
       }else{
-        $('quantAgentProgress').textContent='The AI was switched OFF while this run was in progress. The run finished, but its candidates remain locked until you switch the AI ON.';
+        $('quantAgentProgress').textContent='AI was switched OFF while the run was active. The report is preserved, but candidate actions remain locked until AI is enabled again.';
       }
       renderQuantLabAgentStatus();return;
     }
     if(data.status==='failed')throw new Error(data.error||'Quant Lab agent failed.');
-    $('quantAgentProgress').textContent='AI agent is working: '+(data.status||'running')+'. It is profiling, testing hypotheses, reflecting on results and running verification tools.';
   }
 }
 async function runQuantLabAgent(){
   if(!quantAgentEnabled){$('quantAgentProgress').textContent='Quant Lab AI is OFF. Switch it ON before starting calculations.';return;}
   if(quantAgentBusy)return;
-  const live=quantAgentLiveCapture();
+  const live=quantAgentLiveCapture(true);
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
-  const ready=scannerLive?live.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
-  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo API key is not configured on the server.';return;}
-  if(!ready.length){$('quantAgentProgress').textContent='No market has completed 20 minutes of fresh live tick capture yet. Keep Start Scan running.';renderQuantLabAgentStatus();return;}
+  const scope=$('quantAgentMarket')?.value||'ALL';
+  const scoped=scope==='ALL'?live:live.filter(row=>row.symbol===scope);
+  const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
+  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo API key is not configured on the server. Set MIMO_API_KEY privately in Render Environment.';return;}
+  if(!ready.length){$('quantAgentProgress').textContent='The selected market scope has no 20-minute fresh live sample yet. Keep Start Scan running; historical ticks do not count.';renderQuantLabAgentStatus();return;}
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
-  $('quantAgentProgress').textContent='Sending public last-digit observations to the server-side AI research agent…';
-  $('quantAgentChalkboard').innerHTML='';$('quantAgentResults').innerHTML='';
+  $('quantAgentProgress').textContent='Sending public live digit + price observations to the Xiaomi MiMo research agent…';
+  $('quantAgentResults').innerHTML='';
+  renderQuantAgentChalkboard([], {status:'queued'});
   try{
+    const config={
+      market:scope,
+      period:$('quantAgentPeriod')?.value||'1w',
+      timeframe:$('quantAgentTimeframe')?.value||'1d',
+      direction:$('quantAgentDirection')?.value||'DOWN'
+    };
     const response=await fetch('/api/quantlab/agent',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({markets:live.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
+      body:JSON.stringify({config,markets:ready.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
     });
     const data=await response.json();
-    if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the AI research run.');
+    if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the MiMo family research run.');
     quantAgentRunId=data.run_id;
-    $('quantAgentProgress').textContent='Agent queued. Waiting for ReAct tool observations…';
+    $('quantAgentProgress').textContent='Agent queued. Waiting for live observations and family calculations…';
     await pollQuantLabAgent(quantAgentRunId);
   }catch(error){
     quantAgentBusy=false;quantAgentRunId='';
+    if($('quantAgentState'))$('quantAgentState').textContent='FAILED';
+    if($('quantAgentChalkboardState'))$('quantAgentChalkboardState').textContent='ERROR';
     $('quantAgentProgress').textContent='Quant Lab AI error: '+String(error.message||error);
+    $('quantAgentChalkboard').innerHTML='<div class="quant-agent-event"><div class="event-index">ERROR</div><div><b>MiMo research run failed</b><p>'+esc(String(error.message||error))+'</p></div></div>';
     renderQuantLabAgentStatus();
   }
 }
+
 function renderTopBalance(){
   const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
   if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
