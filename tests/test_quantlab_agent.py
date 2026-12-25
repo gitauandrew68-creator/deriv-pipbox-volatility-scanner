@@ -354,6 +354,28 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertEqual(result["validated_timeframes"], ["5m"])
         self.assertIn("at least two", result["validation_note"])
 
+    def test_identical_outcome_sequences_cannot_count_as_two_timeframes(self):
+        base = {
+            "symbol": "1HZ10V",
+            "family": "RF",
+            "strategy": "NATIVE",
+            "pick": "RISE",
+            "window_ticks": 120,
+            "baseline": 0.50,
+            "side": "RISE",
+            "feature": "NATIVE",
+            "_outcomes": [1] * 100,
+        }
+        first = {**base, "id": "same|RF|NATIVE|RISE|1m", "timeframe": "1m"}
+        duplicate = {**base, "id": "same|RF|NATIVE|RISE|5m", "timeframe": "5m"}
+        result = verify_group("same|RF|NATIVE|RISE", [first, duplicate], simulations=100)
+        self.assertTrue(result["window_results"][0]["validated"])
+        self.assertEqual(result["window_results"][1]["status"], "DUPLICATE_SAMPLE")
+        self.assertFalse(result["window_results"][1]["validated"])
+        self.assertFalse(result["validated"])
+        self.assertEqual(result["validated_timeframes"], ["1m"])
+        self.assertIn("distinct", result["validation_note"])
+
     def test_verification_rejects_small_sample_for_family_hypothesis(self):
         group = [{
             "id": "small|RF|NATIVE|RISE|1m",
