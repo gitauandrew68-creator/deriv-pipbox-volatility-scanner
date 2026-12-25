@@ -3982,7 +3982,8 @@ if($('quantAgentMTFToggle'))$('quantAgentMTFToggle').checked=quantAgentMultiTime
 const WEEKLY_AI_DB_NAME='pipbox-weekly-live-ticks-v1';
 const WEEKLY_AI_STORE='minuteChunks';
 const WEEKLY_AI_SECONDS=7*24*60*60;
-const WEEKLY_AI_CACHE_TTL_MS=8*24*60*60*1000;
+const WEEKLY_AI_RETENTION_SECONDS=14*24*60*60;
+const WEEKLY_AI_CACHE_TTL_MS=15*24*60*60*1000;
 const WEEKLY_AI_BACKFILL_PAGE_SIZE=5000;
 const WEEKLY_AI_BACKFILL_DELAY_MS=375;
 const WEEKLY_AI_BACKFILL_MAX_IN_FLIGHT=3;
@@ -4015,7 +4016,7 @@ let weeklyAISessionId=localStorage.getItem('pipbox.weekCacheSession')||Math.rand
 try{localStorage.setItem('pipbox.weekCacheSession',weeklyAISessionId);}catch(_){};
 let weeklyAIHistoryReqs=new Map(),weeklyAIBackfillStates=new Map();
 let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0,weeklyAIBackfillPreparing=false,weeklyAIBackfillRefreshTimer=null;
-let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='',weeklyAIBackfillLastRequestAt=0,weeklyAIBackfillLookbackSeconds=0;
+let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='',weeklyAIBackfillLastRequestAt=0,weeklyAIBackfillLookbackSeconds=0,weeklyAIBackfillScopeKey='';
 let weeklyAIBackfillWaiters=[],weeklyAIBackfillCurrentSymbol='',weeklyAISweepBusy=false;
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
@@ -4113,12 +4114,14 @@ async function storeWeeklyAIHistoryPage(symbol,rows){
   });
   return saved;
 }
-async function loadWeeklyAIWindow(requiredSeconds=WEEKLY_AI_SECONDS){
+async function loadWeeklyAIWindow(requiredSeconds=WEEKLY_AI_SECONDS,scopeSymbols=[...SCAN_SYMBOLS]){
   await flushWeeklyAIBuffers();
   const db=await weeklyAIDb(),nowSec=Math.floor(Date.now()/1000);
-  const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
-  const cutoff=nowSec-lookbackSeconds,retentionCutoff=nowSec-WEEKLY_AI_SECONDS;
+  const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_RETENTION_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
+  const cutoff=nowSec-lookbackSeconds,retentionCutoff=nowSec-WEEKLY_AI_RETENTION_SECONDS;
   const cacheCutoff=Date.now()-WEEKLY_AI_CACHE_TTL_MS;
+  const requiredSymbols=[...new Set((scopeSymbols||[]).map(String))].filter(symbol=>SCAN_SYMBOLS.has(symbol));
+  const requiredSet=new Set(requiredSymbols);
   const bySymbol=new Map();
   let earliest=Infinity,latest=0,totalTicks=0;
   await new Promise((resolve,reject)=>{
@@ -4130,6 +4133,9 @@ async function loadWeeklyAIWindow(requiredSeconds=WEEKLY_AI_SECONDS){
       const row=cur.value,cachedAt=Number(row.cachedAt);
       if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.lastTime)<retentionCutoff){
         cur.delete();
+      }else if(!requiredSet.has(String(row.symbol||''))){
+        cur.continue();
+        return;
       }else if(Number(row.lastTime)<cutoff){
         // Keep older chunks inside the seven-day rolling cache for a later, longer selection.
         cur.continue();
@@ -4159,7 +4165,6 @@ async function loadWeeklyAIWindow(requiredSeconds=WEEKLY_AI_SECONDS){
     tx.onerror=()=>reject(tx.error||new Error('Could not finish reading weekly history.'));
   });
   for(const chunks of bySymbol.values())chunks.sort((a,b)=>a.firstTime-b.firstTime||a.lastTime-b.lastTime||a.id.localeCompare(b.id));
-  const requiredSymbols=[...SCAN_SYMBOLS];
   const marketCoverage={};
   let completeMarkets=0;
   for(const symbol of requiredSymbols){
@@ -4197,9 +4202,13 @@ function updateWeeklyAIBackfillProgress(){
   const failed=states.filter(item=>item.failed).length,total=states.length;
   if(state&&weeklyAIBackfillActive)state.textContent='FETCHING SELECTED HISTORY';
   if(coverage&&total){
-    coverage.textContent='Historical backfill '+done+'/'+total+' markets complete · '+weeklyAIBackfillTicks.toLocaleString()+
+    coverage.textContent='Historical backfill '+done+'/'+total+' selected market(s) complete · '+weeklyAIBackfillTicks.toLocaleString()+
       ' ticks received · '+weeklyAIBackfillPages+' pages · current '+(weeklyAIBackfillCurrentSymbol||'preparing')+
-      ' · '+(weeklyAICaptureEnabled?'rolling week cache ON':'capture OFF')+'.';
+      ' · '+(weeklyAICaptureEnabled?'14-day local history ON':'capture OFF')+'.';
+  }
+  if(weeklyAIBackfillActive&&quantAgentBusy&&$('quantAgentProgress')){
+    $('quantAgentProgress').textContent='Backfilling '+(weeklyAIBackfillCurrentSymbol||'selected market')+' · '+done+'/'+total+
+      ' complete · '+weeklyAIBackfillTicks.toLocaleString()+' ticks saved · '+weeklyAIBackfillPages+' pages. Live scanner continues.';
   }
   if(status){
     if(weeklyAIBackfillActive)status.textContent='Quant Lab is paging older public ticks for the selected timeframe lookback while live ticks continue updating. '+done+'/'+total+
@@ -4272,8 +4281,13 @@ async function refreshWeeklyAIBackfill(){
   }
 }
 function startWeeklyAIBackfill(symbols,requiredSeconds=weeklyRequiredLookbackSeconds()){
+  const requestedSymbols=[...new Set((symbols||[]).map(String))].filter(symbol=>SCAN_SYMBOLS.has(symbol));
   return new Promise(resolve=>{
     weeklyAIBackfillWaiters.push(resolve);
+    if(!requestedSymbols.length){
+      settleWeeklyAIBackfillWaiters({complete:false,error:'No supported Volatility market was selected for history collection.'});
+      return;
+    }
     if(!weeklyAICaptureEnabled){
       settleWeeklyAIBackfillWaiters({complete:false,error:'Weekly history capture is OFF. Switch it ON, then run the sweep again.'});
       return;
@@ -4286,15 +4300,16 @@ function startWeeklyAIBackfill(symbols,requiredSeconds=weeklyRequiredLookbackSec
     weeklyAIBackfillPreparing=true;
     (async()=>{
       try{
-        const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
-        if(weeklyAIBackfillLookbackSeconds!==lookbackSeconds){
+        const lookbackSeconds=Math.max(60,Math.min(WEEKLY_AI_RETENTION_SECONDS,Number(requiredSeconds)||WEEKLY_AI_SECONDS));
+        const scopeKey=requestedSymbols.slice().sort().join('|')+'|'+lookbackSeconds;
+        if(weeklyAIBackfillScopeKey!==scopeKey){
           weeklyAIBackfillStates.clear();weeklyAIBackfillPages=0;weeklyAIBackfillTicks=0;weeklyAIBackfillIndex=0;
-          weeklyAIBackfillLookbackSeconds=lookbackSeconds;
+          weeklyAIBackfillLookbackSeconds=lookbackSeconds;weeklyAIBackfillScopeKey=scopeKey;
         }
-        // Reuse recent history already saved; backfill only the selected missing range.
-        const meta=await loadWeeklyAIWindow(lookbackSeconds);
+        // Reuse local cache; only request missing pages for the selected market(s).
+        const meta=await loadWeeklyAIWindow(lookbackSeconds,requestedSymbols);
         const cutoff=Math.floor(Date.now()/1000)-lookbackSeconds;
-        for(const symbol of symbols||[]){
+        for(const symbol of requestedSymbols){
           const cached=meta.marketCoverage?.[symbol]||null;
           let state=weeklyAIBackfillStates.get(symbol);
           const resumeEnd=cached?.first?Math.max(0,Math.floor(cached.first)-1):'latest';
@@ -4321,7 +4336,7 @@ function startWeeklyAIBackfill(symbols,requiredSeconds=weeklyRequiredLookbackSec
         weeklyAIBackfillLastError='';
         if(!weeklyAIBackfillActive){
           updateWeeklyAIBackfillProgress();
-          const complete=all.length===SCAN_SYMBOLS.size&&all.every(item=>item.complete);
+          const complete=all.length===requestedSymbols.length&&all.every(item=>item.complete);
           settleWeeklyAIBackfillWaiters({complete,failed:all.filter(item=>item.failed).map(item=>item.symbol)});
           return;
         }
@@ -4351,7 +4366,7 @@ function finishWeeklyAIBackfillIfDone(){
   weeklyAIDataLoadedAt=0;
   renderWeeklyAIBoardStatus();
   updateWeeklyAIBackfillProgress();
-  const complete=all.length===SCAN_SYMBOLS.size&&all.every(item=>item.complete);
+  const complete=all.length>0&&all.every(item=>item.complete);
   const failed=all.filter(item=>item.failed).map(item=>item.symbol);
   settleWeeklyAIBackfillWaiters({complete,failed});
   if(complete&&weeklyAIAutoEnabled&&currentPageRoute()==='ai')runWeeklyAISweep(true);
