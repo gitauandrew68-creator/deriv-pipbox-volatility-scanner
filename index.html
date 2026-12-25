@@ -4136,7 +4136,7 @@ function updateWeeklyAIBackfillProgress(){
   if(status){
     if(weeklyAIBackfillActive)status.textContent='Quant Lab is paging older public ticks for the selected timeframe lookback while live ticks continue updating. '+done+'/'+total+
       ' markets complete; '+failed+' market(s) need retry or have an API history error. Backfill is paced to protect the public WebSocket limit.';
-    else if(total&&done===total)status.textContent='Historical backfill reached the selected lookback boundary for all '+total+' markets. The sweep can now evaluate the seven time splits against this cached sample.';
+    else if(total&&done===total)status.textContent='Historical backfill reached the selected lookback boundary for all '+total+' markets. RUN FAMILY SWEEP can now calculate the selected timeframe(s) from this cached sample.';
     else if(failed)status.textContent='Historical backfill paused with '+failed+' market(s) incomplete. Latest available data remains usable for provisional timeframe calculations.';
   }
 }
@@ -4495,8 +4495,7 @@ function weeklySnapshot(symbol,chunks,from,latest){
     const less=(a,b)=>{
       const ap=Number(a.chunk.packed[a.index]),bp=Number(b.chunk.packed[b.index]);
       if(ap!==bp)return ap<bp;
-      const aq=Number(a.chunk.packed[a.index+1]),bq=Number(b.chunk.packed[b.index+1]);
-      return aq!==bq?aq<bq:a.order<b.order;
+      return a.order!==b.order?a.order<b.order:a.index<b.index;
     };
     const push=node=>{
       let i=heap.length;heap.push(node);
