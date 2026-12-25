@@ -107,7 +107,7 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.0 PIPBOX-STYLE MULTI-PAGE CLONE</span></p></div>
+    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.2 FIVE-FAMILY AI AUTO + CHALKBOARD</span></p></div>
     <div class="badges"><span id="scanStateBadge" class="badge">IDLE</span><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
@@ -185,7 +185,7 @@
         <div class="kpi"><div id="resolvedKpi" class="v">0</div><div class="l">Paper checks resolved</div></div>
         <div class="kpi"><div id="rateKpi" class="v">—</div><div class="l">Observed paper win rate</div></div>
       </div>
-      <div class="notice">Choose a scan family above: ALL compares Rise/Fall, Even/Odd, Over/Under and Matches; selecting one family limits ranking to that family. Over/Under has only UNDER 6 descending (5→4→3, 4→3→2, 3→2→1, 2→1→0) and OVER 4 ascending (5→6→7, 6→7→8, 7→8→9). In a frequency tie, the winning side must contain at least one tied MOST digit and at least one tied LEAST digit in the latest 300 digits. A valid setup arms for 10 seconds; every new tick rechecks the exact latest three consecutive digits and both frequency gates before AUTO can BUY. Matches uses only the five-window Digit Transition Mesh to select a destination digit; price zones, confluence and price-touch conditions are not used. The mesh uses five chronological 60-digit windows, at least 15 observations per current digit in each window, agreement from at least 3/5 windows, destination share and lead over the runner-up. AUTO still needs score ≥75 and fresh-tick validation. These are research gates, not guaranteed predictions. REAL orders use real funds.</div>
+      <div class="notice">Choose a scan family above: ALL compares Rise/Fall, Even/Odd, Over/Under, Matches and Differs; selecting one family limits ranking to that family. Over/Under has only UNDER 6 descending (5→4→3, 4→3→2, 3→2→1, 2→1→0) and OVER 4 ascending (5→6→7, 6→7→8, 7→8→9). In a frequency tie, the winning side must contain at least one tied MOST digit and at least one tied LEAST digit in the latest 300 digits. A valid setup arms for 10 seconds; every new tick rechecks the exact latest three consecutive digits and both frequency gates before AUTO can BUY. Matches uses only the five-window Digit Transition Mesh to select a destination digit; price zones, confluence and price-touch conditions are not used. The mesh uses five chronological 60-digit windows, at least 15 observations per current digit in each window, agreement from at least 3/5 windows, destination share and lead over the runner-up. AUTO still needs score ≥75 and fresh-tick validation. These are research gates, not guaranteed predictions. REAL orders use real funds.</div>
     </section>
 
     <section class="panel" data-page-view="overview,RF,EO,OU,MT,DF">
@@ -241,17 +241,17 @@
     <div class="pip-kpis">
       <div class="kpi"><div id="aiMarkets" class="v">0</div><div class="l">Markets evaluated</div></div>
       <div class="kpi"><div id="aiCandidates" class="v">0</div><div class="l">Strategy candidates</div></div>
-      <div class="kpi"><div id="aiQualified" class="v">0</div><div class="l">Evidence-qualified</div></div>
+      <div class="kpi"><div id="aiQualified" class="v">0</div><div class="l">AUTO-ready · gate + score 75+</div></div>
       <div class="kpi"><div id="aiTopScore" class="v">—</div><div class="l">Highest research score</div></div>
     </div>
     <div id="aiNarrative" class="hero" style="margin-top:12px">Waiting for live market data and family analysis.</div>
     <div class="panel section" style="margin-top:14px">
       <div class="rowhead"><h3 style="margin:0">AI account & execution controls</h3><span id="aiExecutionBadge" class="route-badge">DISARMED</span></div>
-      <p class="smallmuted">Connect, select the account, arm, and execute here without opening the Bots page. Stake, compounding, Martingale and session caps use the scanner's shared risk controls. REAL remains locked behind an extra confirmation.</p>
+      <p class="smallmuted">Connect Deriv, choose DEMO or REAL, select AUTO, ARM ACCOUNT, then choose ALL five families or one family and press ARM AI AUTO. Default stays DEMO + MANUAL + DISARMED; opening the site never arms orders. Stake, compounding, Martingale and session caps use the scanner's shared risk controls. REAL remains locked behind the exact TRADE REAL confirmation.</p>
       <div class="pip-setting-grid">
         <label class="pip-field">Account type<select id="aiTradeMode"><option value="demo" selected>DEMO · virtual funds</option><option value="real">REAL · real funds</option></select></label>
         <label class="pip-field">Authorized account<select id="aiTradeAccount"><option value="">Connect Deriv first</option></select></label>
-        <label class="pip-field">Execution style<select id="aiExecutionStyle"><option value="manual" selected>MANUAL · confirm every order</option><option value="auto">AUTO · family locked</option></select></label>
+        <label class="pip-field">Execution style<select id="aiExecutionStyle"><option value="manual" selected>MANUAL · confirm every order</option><option value="auto">AUTO · selected scope</option></select></label>
         <label class="pip-field" id="aiRealPhraseWrap" style="display:none">REAL confirmation<input id="aiRealPhrase" type="text" autocomplete="off" placeholder="Type TRADE REAL"></label>
       </div>
       <div class="controls" style="margin-top:10px">
@@ -262,11 +262,11 @@
       </div>
       <div style="margin:14px 0;border-top:1px solid var(--line)"></div>
       <div class="rowhead">
-        <h3 style="margin:0">AI execution table · one family at a time</h3>
-        <label class="pip-field" style="min-width:185px">Active family<select id="aiTradeFamily"><option value="RF" selected>Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></label>
+        <h3 style="margin:0">AI execution table · ALL five or one family</h3>
+        <label class="pip-field" style="min-width:185px">Active family<select id="aiTradeFamily"><option value="ALL" selected>ALL · five families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></label>
       </div>
       <div class="controls" style="margin:8px 0 12px">
-        <button id="aiArmAutoBtn" type="button" class="btn primary" disabled>ARM AI AUTO FOR THIS FAMILY</button>
+        <button id="aiArmAutoBtn" type="button" class="btn primary" disabled>ARM AI AUTO FOR SELECTED SCOPE</button>
         <button id="aiStopAutoBtn" type="button" class="btn danger" disabled>STOP AI AUTO</button>
         <span id="aiAutoState" class="route-badge">AI AUTO OFF</span>
       </div>
@@ -297,7 +297,15 @@
       <div class="rowhead"><h3 style="margin:0">AI ranked research across all families</h3><span class="route-badge">SIGNAL EVIDENCE</span></div>
       <div id="aiTable" class="tablewrap" style="margin-top:10px"></div>
     </div>
-    <p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, six-page execution workspace and weekly five-family Quant Lab sweep. Matches keeps its dedicated five-window Digit Transition Mesh on the Matches page. A score is not a guarantee. The Quant Lab DeepSeek agent is a separate Over/Under research service and still requires its server-side API key.</p>
+    <section id="aiChalkboard" class="panel section" style="margin-top:14px">
+      <div class="rowhead"><h3 style="margin:0">AI Chalkboard · Live calculations</h3><span id="aiChalkboardState" class="route-badge">WAITING FOR LIVE DATA</span></div>
+      <p class="smallmuted">A live audit of the actual input values, strategy formula, adjustments and gate results. Choose a candidate to see its calculation steps. The same result powers the signal list and AI execution table.</p>
+      <label class="pip-field" style="max-width:280px">Inspect family<select id="aiChalkboardFamily"><option value="ALL" selected>ALL · five families</option><option value="RF">Rise / Fall</option><option value="EO">Even / Odd</option><option value="OU">Over / Under</option><option value="MT">Matches</option><option value="DF">Differs</option></select></label>
+      <div id="aiChalkboardFamilyLeaders" class="family-strategy-logic" style="margin-top:10px"></div>
+      <div id="aiChalkboardCandidates" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">Start Scan to calculate all five families.</div></div>
+      <div id="aiChalkboardDetails" class="family-strategy-logic" style="margin-top:12px"><div class="family-strategy-card">Select a candidate to inspect the live formula and results.</div></div>
+    </section>
+<p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, ALL-five-family AI AUTO, a live calculation chalkboard and weekly five-family research sweep. Matches keeps its dedicated five-window Digit Transition Mesh on the Matches page. A score is not a guarantee. The Quant Lab DeepSeek agent is a separate Over/Under research service and still requires its server-side API key.</p>
   </section>
 
   <section class="panel section" id="quantLabPage" data-page-view="ai">
@@ -1054,7 +1062,7 @@ function renderBubbleStrategy(){
 function armBubbleCandidate(symbol,family,pick){
   if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to arm a Bubble strategy candidate.');return;}
   if(aiAutoFamily&&aiAutoFamily!==family)stopAIAuto();
-  if($('aiTradeFamily')?.value!==family){
+  if($('aiTradeFamily')?.value!=='ALL'&&$('aiTradeFamily')?.value!==family){
     $('aiTradeFamily').value=family;
     aiManualArmedKey='';
     renderAIExecutionControls();renderAITradeTable();
@@ -1070,7 +1078,7 @@ function disarmBubbleCandidate(){
 async function tradeBubbleCandidate(symbol,family,pick){
   if(currentPageRoute()!=='ai'){showAIExecutionError('Open the AI page to trade a Bubble candidate.');return;}
   if(aiAutoFamily&&aiAutoFamily!==family)stopAIAuto();
-  if($('aiTradeFamily')?.value!==family){$('aiTradeFamily').value=family;aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();}
+  if($('aiTradeFamily')?.value!=='ALL'&&$('aiTradeFamily')?.value!==family){$('aiTradeFamily').value=family;aiManualArmedKey='';renderAIExecutionControls();renderAITradeTable();}
   await tradeAICandidate(symbol,family,pick,'BUBBLE');
   renderBubbleStrategy();
 }
@@ -1351,7 +1359,7 @@ function renderPrediction(){
   if($('quickTradeState'))$('quickTradeState').textContent=tradeArmed?'ARMED · '+tradeMode().toUpperCase():'DISARMED';
   if($('quickTradeBtn'))$('quickTradeBtn').disabled=!(tradeArmed&&currentSignal.eligible&&!tradeBusy);$('predMarket').textContent=m.name;$('predPick').textContent=s.pick;$('predFamily').textContent=`${familyName(s.family)} · ${autoEligible?'AUTO-eligible':s.eligible?'evidence passed · below 75 AUTO floor':'WATCH · evidence gate not passed'} · ${s.horizon}-tick verification horizon`;$('predScore').textContent=String(s.score);$('scoreMeter').style.width=`${clamp(s.score,0,100)}%`;$('predQuality').textContent=autoEligible?s.quality:(s.eligible?'QUALIFIED · BELOW AUTO FLOOR':'WATCH · NOT QUALIFIED');$('predHorizon').textContent=s.horizon===5?'5 exact ticks':'1 exact tick';const meshOnly=s.family==='MT';$('predRegime').textContent=meshOnly?'MESH ONLY':(s.reg||'—');$('predTrans').textContent=s.transition||'—';$('predRsi').textContent=meshOnly?'Not used':(Number.isFinite(s.rsi)?s.rsi.toFixed(1):'—');$('predSr').textContent=meshOnly?'Not used':(s.sr||'—');$('predStructure').textContent=meshOnly?'Not used':(s.fract?.state||'—');$('predBB').textContent=meshOnly?'Not used':(s.bb?(`${s.bb.location} · %B ${s.bb.percentB.toFixed(2)}`):'—');$('predReason').textContent=[...(s.reasons||[]),...(autoEligible?[]:[s.eligible?'AUTO requires score ≥75; no order is sent below that floor.':'Not eligible for execution yet; the reasons above show which evidence gates are still missing.'])].join(' · ');
 }
-function familyName(f){return ({RF:'Rise / Fall',EO:'Even / Odd',OU:'Over / Under',MT:'Matches',DF:'Differs'})[f]||f;}
+function familyName(f){return ({ALL:'ALL · Five families',RF:'Rise / Fall',EO:'Even / Odd',OU:'Over / Under',MT:'Matches',DF:'Differs'})[f]||f;}
 function renderMesh(){
   const mesh=pooledMeshStats(),count=mesh.total,pooled=mesh.edges;
   const rows=Object.entries(pooled).sort((a,b)=>b[1]-a[1]).slice(0,12),distinct=Object.keys(pooled).length;
@@ -1890,13 +1898,13 @@ function renderAIExecutionControls(){
   $('aiExecutionBadge').className='route-badge'+(armed?' good':'');
   $('aiArmAccountBtn').disabled=tradeBusy||!authorized||!account;
   $('aiDisarmAccountBtn').disabled=!tradeArmed;
-  $('aiArmAutoBtn').disabled=!armed||styleSelect.value!=='auto'||!running||!['RF','EO','OU','MT','DF'].includes($('aiTradeFamily')?.value);
+  $('aiArmAutoBtn').disabled=!armed||styleSelect.value!=='auto'||!running||!['ALL','RF','EO','OU','MT','DF'].includes($('aiTradeFamily')?.value);
   $('aiStopAutoBtn').disabled=!aiAutoFamily;
-  $('aiAutoState').textContent=aiAutoFamily?'AI AUTO ON · '+aiAutoFamily:'AI AUTO OFF';
+  $('aiAutoState').textContent=aiAutoFamily?'AI AUTO ON · '+(aiAutoFamily==='ALL'?'ALL FIVE FAMILIES':familyName(aiAutoFamily)):'AI AUTO OFF';
   $('aiAutoState').className='route-badge'+(aiAutoFamily?' good':'');
   $('aiExecutionStatus').textContent=!authorized?'Deriv is not authorized. Connect Deriv here; this page remains the execution workspace after authorization.':
     !account?'No '+mode.toUpperCase()+' Options account is available in this OAuth session.':
-    armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+styleSelect.value.toUpperCase()+' execution'+(aiAutoFamily?' · '+aiAutoFamily+' AUTO active':'')+'.':
+    armed?'Connected · '+(account.loginid||account.account_id)+' · '+mode.toUpperCase()+' · '+styleSelect.value.toUpperCase()+' execution'+(aiAutoFamily?' · '+(aiAutoFamily==='ALL'?'ALL FIVE FAMILIES':familyName(aiAutoFamily))+' AUTO active':'')+'.':
     'Select '+mode.toUpperCase()+' account '+(account.loginid||account.account_id)+' and press ARM ACCOUNT. Risk caps use the shared scanner settings.';
 }
 function syncAIExecutionToGlobal(){
@@ -1941,9 +1949,9 @@ function armAIAccount(){
 }
 function armAIAutoForFamily(){
   try{
-    if(currentPageRoute()!=='ai')throw new Error('Open the AI page to arm its family-scoped AUTO.');
-    const family=$('aiTradeFamily')?.value;
-    if(!['RF','EO','OU','MT','DF'].includes(family))throw new Error('Choose one family first.');
+    if(currentPageRoute()!=='ai')throw new Error('Open the AI page to arm its AI AUTO scope.');
+    const family=$('aiTradeFamily')?.value||'ALL';
+    if(!['ALL','RF','EO','OU','MT','DF'].includes(family))throw new Error('Choose ALL five families or one family first.');
     syncAIExecutionToGlobal();
     if($('executionStyle').value!=='auto')throw new Error('Choose AUTO execution style in the AI controls first.');
     if(!running)throw new Error('Start Scan first. AI AUTO waits for fresh live ticks.');
@@ -1951,12 +1959,12 @@ function armAIAutoForFamily(){
     const account=selectedTradeAccount(),mode=tradeMode();
     if(!account||!tradeSocket||tradeSocket.readyState!==WebSocket.OPEN||tradeSocketKey!==mode+':'+account.account_id)throw new Error('The authorized Deriv trading channel is not ready. Press ARM ACCOUNT again.');
     if(mode==='real'&&$('realPhrase').value.trim()!=='TRADE REAL')throw new Error('REAL confirmation is missing.');
-    aiAutoFamily=family;familyAutoActive='';
-    aiManualArmedKey='';
+    aiAutoFamily=family;familyAutoActive='';aiManualArmedKey='';
     clearAIExecutionError();
-    $('aiExecutionStatus').textContent='AI AUTO armed for '+familyName(family)+' only. Other family candidates are blocked.';
-    renderAIExecutionControls();renderAITradeTable();
-    log('AI AUTO ARMED · '+familyName(family)+' only. The shared digit mesh is research context; family gates remain unchanged.');
+    const scope=family==='ALL'?'ALL FIVE FAMILIES':familyName(family);
+    $('aiExecutionStatus').textContent='AI AUTO armed for '+scope+'. A candidate must pass its own family gate, score ≥75, fresh tick and account/session risk checks.';
+    renderAIExecutionControls();renderAITradeTable();renderAIChalkboard();
+    log('AI AUTO ARMED · '+scope+' · separate strategy engines · score ≥75 · fresh-tick, account and risk checks remain active.');
   }catch(error){showAIExecutionError(error.message||String(error));}
 }
 function stopAIAuto(){
@@ -2000,7 +2008,7 @@ async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
   const key=aiCandidateKey(symbol,family,pick,exactStrategy);
   try{
     if(currentPageRoute()!=='ai')throw new Error('Stay on the AI page to execute an AI candidate.');
-    if($('aiTradeFamily')?.value!==family)throw new Error('Select the same family in the AI execution table first.');
+    if($('aiTradeFamily')?.value!=='ALL'&&$('aiTradeFamily')?.value!==family)throw new Error('Select the same family or ALL in the AI execution table first.');
     if(aiManualArmedKey!==key)throw new Error('Press ARM on this AI row before TRADE NOW.');
     const aiAccountId=$('aiTradeAccount')?.value||'';
     if(!tradeArmed||String(selectedTradeAccount()?.account_id)!==String(aiAccountId)||tradeMode()!==$('aiTradeMode')?.value||$('executionStyle')?.value!==$('aiExecutionStyle')?.value)throw new Error('ARM ACCOUNT on this AI page for the selected account and execution style before trading.');
@@ -2026,25 +2034,29 @@ async function tradeAICandidate(symbol,family,pick,strategy='NATIVE'){
 }
 function renderAITradeTable(){
   const host=$('aiTradeTable');if(!host)return;
-  const family=$('aiTradeFamily')?.value||'RF';
-  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).filter(row=>row.s.family===family&&String(row.s.strategy||'NATIVE')==='NATIVE')
-    .sort((a,b)=>Number(b.s.eligible)-Number(a.s.eligible)||Number(b.s.score)-Number(a.s.score)).slice(0,40);
+  const scope=$('aiTradeFamily')?.value||'ALL';
+  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0})
+    .filter(row=>scope==='ALL'||row.s.family===scope)
+    .sort((a,b)=>Number(Boolean(b.s.eligible))-Number(Boolean(a.s.eligible))||Number(b.s.score)-Number(a.s.score)||Number(b.s.n||0)-Number(a.s.n||0)).slice(0,60);
   const now=Date.now(),account=selectedTradeAccount();
   const accountMatches=Boolean(tradeArmed&&account&&String(account.account_id)===String($('aiTradeAccount')?.value)&&tradeMode()===($('aiTradeMode')?.value||'demo')&&$('executionStyle')?.value===$('aiExecutionStyle')?.value);
   if(!rows.length){
-    host.innerHTML='<div class="smallmuted" style="padding:12px">No '+esc(familyName(family))+' candidates yet. Keep Start Scan running; the AI table refreshes from this family only.</div>';
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No '+esc(familyName(scope))+' candidates yet. Start Scan to build live family candidates.</div>';
   }else{
-    host.innerHTML='<table><thead><tr><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Readiness</th><th>Action</th></tr></thead><tbody>'+
+    host.innerHTML='<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Latest price</th><th>Readiness</th><th>Action</th></tr></thead><tbody>'+
       rows.map(({m,s})=>{
-        const strategy=s.strategy||'NATIVE',key=aiCandidateKey(m.symbol,family,s.pick,strategy),armed=aiManualArmedKey===key;
+        const family=s.family,strategy=s.strategy||'NATIVE',key=aiCandidateKey(m.symbol,family,s.pick,strategy),armed=aiManualArmedKey===key;
         const tickEpoch=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickEpoch)?now-tickEpoch*1000:Infinity;
         const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
         const bubble=strategy==='BUBBLE',bubbleArmReady=!bubble||bubbleManualArmedKey===m.symbol+'|'+family+'|'+s.pick;
         const ouArmReady=family!=='OU'||(bubble?(bubbleOuArmExpiry.get(m.symbol+'|'+s.pick)||0):(ouArmExpiry.get(m.symbol+'|'+s.pick)||0))>now;
         const scoreReady=Boolean(s.eligible&&Number(s.score)>=75);
-        const ready=Boolean(armed&&scoreReady&&fresh&&ouArmReady&&bubbleArmReady&&accountMatches&&!tradeBusy);
-        const state=!s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmReady?'WAITING FOR 10s ARM':!bubbleArmReady?'PRESS ARM':!armed?'PRESS ARM TO SELECT':!accountMatches?'ARM ACCOUNT HERE':tradeBusy?'ORDER IN PROGRESS':'READY · EXECUTE NOW';
-        return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—'))+'</td><td class="'+(ready?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn" data-ai-arm="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(armed?'disabled':'')+'>ARM</button> <button type="button" class="btn trade" data-ai-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(ready?'':'disabled')+'>TRADE NOW</button></td></tr>';
+        const scopeArmed=Boolean(aiAutoFamily&&(aiAutoFamily==='ALL'||aiAutoFamily===family)&&accountMatches&&$('executionStyle')?.value==='auto');
+        const autoReady=Boolean(scopeArmed&&scoreReady&&fresh&&ouArmReady&&!tradeBusy);
+        const manualReady=Boolean(armed&&scoreReady&&fresh&&ouArmReady&&bubbleArmReady&&accountMatches&&!tradeBusy&&$('executionStyle')?.value==='manual');
+        const state=autoReady?'AI AUTO ACTIVE · WAITING FOR FRESH ENTRY':
+          !s.eligible?'FAMILY GATE BLOCKED':Number(s.score)<75?'BELOW 75 TRADE FLOOR':!fresh?'WAITING FOR FRESH TICK':!ouArmReady?'WAITING FOR 10s ARM':scopeArmed?'AUTO WILL RECHECK THIS ROW':!armed?'PRESS ARM TO SELECT':!accountMatches?'ARM ACCOUNT HERE':tradeBusy?'ORDER IN PROGRESS':'READY · EXECUTE NOW';
+        return '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td><td>'+esc(familyName(family))+'</td><td>'+esc(bubble?'BUBBLE HEATMAP':'NATIVE')+'</td><td><b>'+esc(s.pick)+'</b></td><td><b>'+esc(String(s.score))+'/100</b></td><td class="'+(s.eligible?'green':'red')+'">'+(s.eligible?'PASS':'BLOCKED')+'</td><td>'+esc(m.quoteTexts?.at(-1)||String(m.prices.at(-1)??'—'))+'</td><td class="'+(autoReady||manualReady?'green':'yellow')+'">'+esc(state)+'</td><td><button type="button" class="btn" data-ai-arm="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(armed?'disabled':'')+'>ARM</button> <button type="button" class="btn trade" data-ai-trade="1" data-symbol="'+esc(m.symbol)+'" data-family="'+esc(family)+'" data-pick="'+esc(s.pick)+'" data-strategy="'+esc(strategy)+'" '+(manualReady?'':'disabled')+'>TRADE NOW</button></td></tr>';
       }).join('')+'</tbody></table>';
   }
   host.querySelectorAll('[data-ai-arm]').forEach(button=>button.addEventListener('click',()=>armAICandidate(button.dataset.symbol,button.dataset.family,button.dataset.pick,button.dataset.strategy)));
@@ -2057,6 +2069,66 @@ function renderAITradeTable(){
       ?'<h4>AI execution history · Deriv settlement</h4><table><thead><tr><th>Market</th><th>Family</th><th>Pick</th><th>Contract</th><th>Result</th><th>Actual P/L</th></tr></thead><tbody>'+records.map(row=>'<tr><td>'+esc(row.market||row.symbol)+'</td><td>'+esc(familyName(row.family))+'</td><td>'+esc(row.pick)+'</td><td>'+esc(row.contractId||'—')+'</td><td>'+esc(row.result||'OPEN')+'</td><td>'+(Number.isFinite(row.actualProfit)?row.actualProfit.toFixed(2):'—')+'</td></tr>').join('')+'</tbody></table>'
       :'<div class="smallmuted" style="padding:10px">AI orders accepted by Deriv will appear here until settlement.</div>';
   }
+}
+let aiChalkboardKey='';
+function aiChalkboardKeyFor(row){
+  return aiCandidateKey(row.m.symbol,row.s.family,row.s.pick,String(row.s.strategy||'NATIVE'));
+}
+function aiChalkboardRank(a,b){
+  return Number(Boolean(b.s.eligible))-Number(Boolean(a.s.eligible))||
+    Number(b.s.score)-Number(a.s.score)||Number(b.s.n||0)-Number(a.s.n||0);
+}
+function renderAIChalkboard(){
+  const selector=$('aiChalkboardFamily'),leaders=$('aiChalkboardFamilyLeaders');
+  const host=$('aiChalkboardCandidates'),details=$('aiChalkboardDetails'),state=$('aiChalkboardState');
+  if(!selector||!leaders||!host||!details||!state)return;
+  const scope=selector.value||'ALL';
+  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0})
+    .filter(row=>scope==='ALL'||row.s.family===scope).slice().sort(aiChalkboardRank);
+  if(!rows.length){
+    state.textContent='WAITING FOR LIVE DATA';
+    leaders.innerHTML='<div class="family-strategy-card">No candidate is ready yet. Start Scan and wait for public Deriv ticks.</div>';
+    host.innerHTML='<div class="smallmuted" style="padding:12px">No live calculations to show for this scope.</div>';
+    details.innerHTML='<div class="family-strategy-card">Waiting for a strategy candidate.</div>';
+    return;
+  }
+  const familyLeaders=(scope==='ALL'?FAMILY_DESK_CODES:[scope]).map(family=>
+    rows.filter(row=>row.s.family===family).slice().sort(aiChalkboardRank)[0]
+  ).filter(Boolean).sort(aiChalkboardRank);
+  leaders.innerHTML=familyLeaders.map((row,index)=>{
+    const key=aiChalkboardKeyFor(row);
+    return '<div class="family-strategy-card" style="margin-top:8px"><div class="rowhead"><b>#'+(index+1)+' · '+esc(familyName(row.s.family))+'</b><span class="route-badge">'+(row.s.eligible?'FAMILY GATE PASS':'WATCH')+'</span></div><div><b>'+esc(row.m.name)+' · '+esc(row.s.pick)+'</b></div><div class="smallmuted">'+esc(String(row.s.strategy||'NATIVE'))+' · '+esc(String(row.s.score))+'/100 · n='+esc(String(row.s.n||0))+'</div><button class="btn" type="button" data-ai-chalkboard-select="1" data-key="'+esc(key)+'">OPEN CALCULATION</button></div>';
+  }).join('');
+  host.innerHTML='<table><thead><tr><th>Rank</th><th>Family</th><th>Market</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Evidence n</th><th>Family gate</th><th>Inspect</th></tr></thead><tbody>'+
+    rows.slice(0,80).map((row,index)=>{
+      const key=aiChalkboardKeyFor(row),selected=key===aiChalkboardKey;
+      return '<tr'+(selected?' style="background:var(--panel2)"':'')+'><td><b>'+(index+1)+'</b></td><td>'+esc(familyName(row.s.family))+'</td><td>'+esc(row.m.symbol)+'</td><td>'+esc(String(row.s.strategy||'NATIVE'))+'</td><td><b>'+esc(row.s.pick)+'</b></td><td>'+esc(String(row.s.score))+'/100</td><td>'+esc(String(row.s.n||0))+'</td><td class="'+(row.s.eligible?'green':'yellow')+'">'+(row.s.eligible?'PASS':'WATCH')+'</td><td><button class="btn" type="button" data-ai-chalkboard-select="1" data-key="'+esc(key)+'">OPEN CALCULATIONS</button></td></tr>';
+    }).join('')+'</tbody></table>';
+  const row=rows.find(item=>aiChalkboardKeyFor(item)===aiChalkboardKey)||rows[0];
+  aiChalkboardKey=aiChalkboardKeyFor(row);
+  const s=row.s,m=row.m,strategy=String(s.strategy||'NATIVE'),description=FAMILY_STRATEGY_DETAILS[s.family]||{};
+  const values=Object.entries(s.calculation||{});
+  const valueTable=values.length
+    ?'<table><thead><tr><th>Step / input</th><th>Measured value / result</th></tr></thead><tbody>'+values.map(([key,value])=>'<tr><td>'+esc(key)+'</td><td>'+esc(String(value??'—'))+'</td></tr>').join('')+'</tbody></table>'
+    :'<div class="smallmuted">No expanded calculation fields were returned by this candidate.</div>';
+  const reasons=(s.reasons||[]).map(item=>'<li>'+esc(item)+'</li>').join('');
+  const tickTime=Number(m.raw?.at(-1)?.t),ageMs=Number.isFinite(tickTime)?Date.now()-tickTime*1000:Infinity;
+  const fresh=Boolean(m.connected&&m.liveTickSeen&&ageMs>=-2000&&ageMs<=8000);
+  const autoReady=Boolean(s.eligible&&Number(s.score)>=75&&fresh);
+  state.textContent='LIVE · '+m.symbol+' · '+familyName(s.family)+' · '+(fresh?'FRESH':'STALE');
+  details.innerHTML='<div class="family-strategy-card"><h3>'+esc(m.name)+' · '+esc(s.pick)+'</h3>'+
+    '<p><b>'+esc(description.title||familyStrategyLabel(s.family,strategy))+'</b> · '+esc(strategy)+' · <b>'+esc(String(s.score))+'/100</b></p>'+
+    '<p><b>Inputs:</b> '+esc(description.input||'Latest live prices and last-digit transition evidence.')+'</p>'+
+    '<p><b>Formula:</b> '+esc(description.formula||'See the calculation output below.')+'</p>'+
+    '<p><b>Family gates:</b> '+esc(description.gates||'See each individual gate result below.')+'</p>'+
+    '<p><b>Readiness:</b> family gate '+(s.eligible?'PASS':'FAIL')+' · score ≥75 '+(Number(s.score)>=75?'PASS':'FAIL')+' · fresh tick '+(fresh?'PASS':'FAIL')+' · '+(autoReady?'candidate may be considered by AUTO after account/risk checks':'not AUTO-ready; no order can be sent')+'.</p>'+
+    '<p><b>Pick:</b> '+esc(s.pick)+' · <b>Expiry:</b> '+esc(String(s.horizon||'—'))+' tick(s) · <b>Transition:</b> '+esc(String(s.transition||'—'))+' · <b>Evidence n:</b> '+esc(String(s.n||0))+'</p>'+
+    '<h4>Step-by-step calculation</h4>'+valueTable+
+    '<h4>Strategy evidence / gate notes</h4><ul>'+reasons+'</ul>'+
+    '<p class="smallmuted">These are the exact candidate calculation fields used by live ranking and execution checks. This display does not calculate a replacement score.</p></div>';
+  host.querySelectorAll('[data-ai-chalkboard-select]').forEach(button=>button.addEventListener('click',()=>{
+    aiChalkboardKey=button.dataset.key||'';renderAIChalkboard();
+  }));
 }
 function renderAIDigitMesh(){
   const mesh=pooledMeshStats(),windows=pooledMeshWindowStats();
@@ -2099,12 +2171,13 @@ function renderAIDigitMesh(){
   $('aiMeshWindows').innerHTML='<h4 style="margin:10px">Five chronological 60-digit windows · shared research coverage</h4><table><thead><tr><th>Window</th><th>Transitions</th><th>Top observed edge</th><th>Share</th><th>Status</th></tr></thead><tbody>'+windowRows+'</tbody></table>';
 }
 function renderAIPage(){
+  if($('familyFilter'))$('familyFilter').value='ALL';
   const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).slice(0,100);
   const qualified=rows.filter(x=>x.s.eligible&&x.s.score>=75).length;
   const best=rows.slice().sort((a,b)=>Number(b.s.score)-Number(a.s.score))[0];
   $('aiMarkets').textContent=String(markets.size);$('aiCandidates').textContent=String(rows.length);$('aiQualified').textContent=String(qualified);$('aiTopScore').textContent=best?String(best.s.score):'—';
   $('aiNarrative').textContent=best?'Top setup: '+best.m.name+' · '+familyName(best.s.family)+' · '+best.s.pick+' · '+best.s.score+'/100 · '+best.s.quality+'. Evidence: '+(best.s.reasons||[]).join(' · '):'No candidate available yet. Start the public scan to build market history.';
-  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Qualified</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
+  $('aiTable').innerHTML=rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Family gate</th><th>Evidence</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.m.name)+'</td><td>'+esc(familyName(x.s.family))+'</td><td>'+esc(x.s.strategy||'NATIVE')+'</td><td><b>'+esc(x.s.pick)+'</b></td><td>'+x.s.score+'/100</td><td class="'+(x.s.eligible?'green':'yellow')+'">'+(x.s.eligible?'YES':'WATCH')+'</td><td>'+esc((x.s.reasons||[]).join(' · '))+'</td></tr>').join('')+'</tbody></table>':'<div class="smallmuted" style="padding:10px">No evaluated candidates.</div>';
   renderAIExecutionControls();renderAITradeTable();renderWeeklyAIBoardStatus();
 }
 function renderQuantLab(){
@@ -3346,7 +3419,7 @@ function maybeAutoExecute(tickedSymbol){
   // AUTO stays inside the one family explicitly selected and armed on this page.
   const selectedAutoFamily=aiActive?aiAutoFamily:activeRoute;
   const top=rankedFamilyStrategySignals({eligibleOnly:true,minScore:75})
-    .filter(x=>x.m.symbol===tickedSymbol&&x.s.family===selectedAutoFamily&&(aiActive||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
+    .filter(x=>x.m.symbol===tickedSymbol&&(selectedAutoFamily==='ALL'||x.s.family===selectedAutoFamily)&&(aiActive||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
   if(!top)return;
   const signal={...top.s,symbol:top.m.symbol,market:top.m.name,aiTrade:Boolean(aiActive),aiAutoTrade:Boolean(aiActive)};
   if(autoPerformanceBrake(signal))return;
@@ -3542,6 +3615,7 @@ $('aiArmAccountBtn')?.addEventListener('click',armAIAccount);
 $('aiDisarmAccountBtn')?.addEventListener('click',()=>{disarmTrading('AI execution disarmed on the AI page.');renderAIExecutionControls();renderAITradeTable();renderBubbleStrategy();});
 $('aiArmAutoBtn')?.addEventListener('click',armAIAutoForFamily);
 $('aiStopAutoBtn')?.addEventListener('click',stopAIAuto);
+$('aiChalkboardFamily')?.addEventListener('change',()=>{aiChalkboardKey='';renderAIChalkboard();});
 $('aiTradeFamily')?.addEventListener('change',()=>{
   aiManualArmedKey='';bubbleManualArmedKey='';
   if(aiAutoFamily&&aiAutoFamily!==$('aiTradeFamily').value)stopAIAuto();
@@ -3831,16 +3905,16 @@ async function runWeeklyAISweep(auto=false){
         }
       }
     }
-    rowsOut.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.edge-a.edge||b.score-a.score||b.n-a.n||a.family.localeCompare(b.family));
+    rowsOut.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.score-a.score||b.n-a.n||a.family.localeCompare(b.family));
     const coverageDays=meta.coverageSeconds/86400,complete=meta.completeWeek;
     const rows=rowsOut.slice(0,250);
     const table=rows.length
       ?'<table><thead><tr><th>Rank</th><th>Time split</th><th>Family</th><th>Market</th><th>Best pick</th><th>Family baseline delta</th><th>Heuristic score</th><th>Sample</th><th>Gate</th><th>Calculation notes</th></tr></thead><tbody>'+
-       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?'QUALIFIED':'WATCH')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
+       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?(complete?'FORMULA GATE PASS · NOT VALIDATED':'PROVISIONAL GATE PASS'):'WATCH · GATE FAILED')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
        '</tbody></table>'
       :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Keep the scanner running and refresh after more data arrives.</div>';
     weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days saved. This board is not a complete one-week sweep yet.</div>')+
-      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the strongest evidence-qualified family/timeframe/market result. Rows are ordered best to worst by each family qualification gate, baseline-adjusted model index, heuristic score and sample size. The index is not a measured win probability. Results are strategy calculations, not a win-rate validation.</div>'+table;
+      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the highest-ranked model candidate. Rows are ordered by their own family formula gate, then heuristic score and local evidence count. Scores from different families are not calibrated or directly comparable probabilities. FORMULA GATE PASS only means that formula conditions passed; it is not a held-out backtest, verified win rate or permission to trade.</div>'+table;
     if(board)board.innerHTML=weeklyAIResults;
     weeklyAILastSweepAt=Date.now();
     if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString();
@@ -3876,6 +3950,6 @@ setInterval(()=>{flushWeeklyAIBuffers().catch(()=>{});},60000);
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V4.1 QUANTLAB-AI-AGENT loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V4.2 FIVE-FAMILY AI AUTO + CHALKBOARD loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
