@@ -12,7 +12,7 @@ function section(start, end) {
 }
 
 const familyShell = section('<section id="familyIntro"', '<section id="matchesMeshPanel"');
-for (const family of ['RF', 'EO', 'OU', 'MT']) {
+for (const family of ['RF', 'EO', 'OU', 'MT', 'DF']) {
   assert.match(familyShell, new RegExp('id="familyTradeDesk' + family + '"[^>]*data-page-view="' + family + '"'),
     family + ' must have its own family trade desk mount');
 }
@@ -110,6 +110,10 @@ const strategyRanking = section('function rankedFamilyStrategySignals(', 'functi
 assert.match(strategyRanking, /for\(const candidate of evaluated\.candidates\|\|\[\]\)/,
   'AI strategy ranking must still expose native and Bubble candidates as separate rows');
 
+assert.match(html, /family:'DF'/, 'Differs must have its own native candidate family');
+assert.match(html, /contract_type='DIGITDIFF'/, 'Differs must map to Deriv DIGITDIFF');
+assert.match(html, /pos\.family==='DF'\)win=digit!==pos\.barrier/, 'Differs paper settlement must win when the barrier digit is not matched');
+assert.match(html, /id="weeklyAIPanel"/, 'sixth AI page must include the weekly family writing board');
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
@@ -118,7 +122,7 @@ const autoDispatch = section('function maybeAutoExecute(', 'async function drain
 assert.match(autoDispatch, /rankedFamilyStrategySignals\(\{eligibleOnly:true,minScore:75\}\)/, 'AUTO must select among the separate strategies inside the active family');
 const executeAuto = section('async function executeSignal(', 'async function manualTrade(');
 assert.match(executeAuto, /rankedFamilyStrategySignals\(\{eligibleOnly:true,minScore:75\}\)[\s\S]{0,350}signal\.strategy/, 'AUTO must revalidate the exact strategy before sending a buy');
-assert.match(auto, /\['RF','EO','OU','MT'\]\.includes\(activeRoute\)/, 'family AUTO must be limited to four family routes');
+assert.match(auto, /\['RF','EO','OU','MT','DF'\]\.includes\(activeRoute\)/, 'family AUTO must be limited to five family routes');
 
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /familyAutoActive!==route/, 'leaving a family page must stop its AUTO latch');
