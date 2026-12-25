@@ -3906,7 +3906,7 @@ let weeklyAICaptureEnabled=localStorage.getItem('pipbox.weekCaptureEnabled')!=='
 let weeklyAIAutoEnabled=false;
 let weeklyAISessionId=Math.random().toString(36).slice(2,10);
 let weeklyAIHistoryReqs=new Map(),weeklyAIBackfillStates=new Map();
-let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0,weeklyAIBackfillPreparing=false;
+let weeklyAIBackfillActive=false,weeklyAIBackfillTimer=null,weeklyAIBackfillIndex=0,weeklyAIBackfillPreparing=false,weeklyAIBackfillRefreshTimer=null;
 let weeklyAIBackfillPages=0,weeklyAIBackfillTicks=0,weeklyAIBackfillLastError='';
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
@@ -4017,7 +4017,7 @@ async function loadWeeklyAIWindow(){
       const cur=cursor.result;
       if(!cur)return;
       const row=cur.value,cachedAt=Number(row.cachedAt);
-      if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.minute)<cutoff){
+      if(!Number.isFinite(cachedAt)||cachedAt<cacheCutoff||Number(row.lastTime)<cutoff){
         cur.delete();
       }else{
         let packed=null;
@@ -4051,9 +4051,14 @@ async function loadWeeklyAIWindow(){
     const chunks=bySymbol.get(symbol)||[];
     let first=Infinity,last=0,count=0;
     for(const chunk of chunks){
-      first=Math.min(first,chunk.firstTime);
-      last=Math.max(last,chunk.lastTime);
-      count+=Math.floor(chunk.packed.length/3);
+      const packed=chunk.packed;
+      for(let i=0;i+2<packed.length;i+=3){
+        const timestamp=Number(packed[i]);
+        if(timestamp<cutoff)continue;
+        count++;
+        if(timestamp<first)first=timestamp;
+        if(timestamp>last)last=timestamp;
+      }
     }
     const ready=count>=MIN_TICKS&&first<=cutoff+120&&last>=nowSec-300;
     marketCoverage[symbol]={first:Number.isFinite(first)?first:0,last,count,ready};
@@ -4109,6 +4114,39 @@ async function clearPreviousWeeklyAISessionCache(){
     tx.onerror=()=>reject(tx.error||new Error('Could not clear prior-session tick cache.'));
   });
 }
+async function clearCurrentWeeklyAIHistoryCache(){
+  const db=await weeklyAIDb();
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(WEEKLY_AI_STORE,'readwrite'),cursor=tx.objectStore(WEEKLY_AI_STORE).openCursor();
+    cursor.onsuccess=()=>{
+      const current=cursor.result;
+      if(!current)return;
+      if(current.value.sessionId===weeklyAISessionId&&current.value.source==='history')current.delete();
+      current.continue();
+    };
+    cursor.onerror=()=>reject(cursor.error||new Error('Could not refresh the historical tick cache.'));
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error||new Error('Historical cache refresh failed.'));
+  });
+}
+async function refreshWeeklyAIBackfill(){
+  weeklyAIBackfillRefreshTimer=null;
+  if(!weeklyAICaptureEnabled)return;
+  if(!running||!ws||ws.readyState!==WebSocket.OPEN){
+    weeklyAIBackfillRefreshTimer=setTimeout(refreshWeeklyAIBackfill,60*60*1000);
+    return;
+  }
+  try{
+    await clearCurrentWeeklyAIHistoryCache();
+    weeklyAIBackfillStates.clear();
+    weeklyAIBackfillPages=0;weeklyAIBackfillTicks=0;weeklyAIBackfillIndex=0;
+    weeklyAIBackfillActive=false;
+    await startWeeklyAIBackfill(discovered.map(item=>item.symbol));
+  }catch(error){
+    weeklyAIBackfillLastError=error.message||String(error);
+    weeklyAIBackfillRefreshTimer=setTimeout(refreshWeeklyAIBackfill,60*60*1000);
+  }
+}
 async function startWeeklyAIBackfill(symbols){
   if(!weeklyAICaptureEnabled||!running||!ws||ws.readyState!==WebSocket.OPEN)return;
   if(weeklyAIBackfillActive||weeklyAIBackfillPreparing||weeklyAIHistoryReqs.size)return;
@@ -4158,6 +4196,11 @@ function requestNextWeeklyAIHistoryPage(){
     updateWeeklyAIBackfillProgress();
     weeklyAIDataLoadedAt=0;
     renderWeeklyAIBoardStatus();
+    const allComplete=all.length>0&&all.every(item=>item.complete);
+    if(allComplete&&weeklyAICaptureEnabled&&running){
+      if(weeklyAIBackfillRefreshTimer)clearTimeout(weeklyAIBackfillRefreshTimer);
+      weeklyAIBackfillRefreshTimer=setTimeout(refreshWeeklyAIBackfill,20*60*60*1000);
+    }
     if(weeklyAIAutoEnabled&&currentPageRoute()==='ai')runWeeklyAISweep(true);
     return;
   }
