@@ -1,4 +1,4 @@
-"""DeepSeek-backed ReAct + Reflexion research agent for Quant Lab.
+"""Xiaomi MiMo-backed ReAct + Reflexion research agent for Quant Lab.
 
 The agent only studies last-digit Over/Under hypotheses. It cannot place orders,
 read Deriv credentials, or change the scanner's execution settings.
@@ -16,8 +16,8 @@ import urllib.request
 from bisect import bisect_left
 from typing import Any
 
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
-DEEPSEEK_MODEL = "deepseek-flash"
+MIMO_URL = "https://api.xiaomimimo.com/v1/chat/completions"
+MIMO_MODEL = "mimo-v2.6-pro"
 MIN_LIVE_SPAN_SECONDS = 20 * 60
 MIN_MARKET_TICKS = 100
 MIN_SIGNALS = 80
@@ -58,9 +58,9 @@ def public_status() -> dict[str, Any]:
         report_count = len(_reports)
         latest = _reports[-1] if _reports else None
     return {
-        "configured": bool(os.getenv("DEEPSEEK_API_KEY", "").strip()),
-        "provider": "DeepSeek",
-        "model": DEEPSEEK_MODEL,
+        "configured": bool(os.getenv("MIMO_API_KEY", "").strip()),
+        "provider": "Xiaomi MiMo",
+        "model": MIMO_MODEL,
         "agent": "ReAct + Reflexion",
         "memory_count": memory_count,
         "report_count": report_count,
@@ -74,25 +74,25 @@ def _json_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def _deepseek_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
-    api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+def _mimo_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+    api_key = os.getenv("MIMO_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("DeepSeek AI is not connected. The site owner must set DEEPSEEK_API_KEY in Render Environment.")
+        raise RuntimeError("Xiaomi MiMo is not connected. The site owner must set MIMO_API_KEY in Render Environment.")
     body = {
-        "model": DEEPSEEK_MODEL,
+        "model": MIMO_MODEL,
         "messages": messages,
         "thinking": {"type": "enabled"},
-        "max_tokens": 2200,
+        "max_completion_tokens": 4096,
         "temperature": 0.15,
     }
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
     request = urllib.request.Request(
-        DEEPSEEK_URL,
+        MIMO_URL,
         data=_json_bytes(body),
         headers={
-            "Authorization": "Bearer " + api_key,
+            "api-key": api_key,
             "Content-Type": "application/json",
             "Accept": "application/json",
             "User-Agent": "DerivQuantLabResearchAgent/1.0",
@@ -105,15 +105,15 @@ def _deepseek_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) 
     except urllib.error.HTTPError as exc:
         try:
             detail = json.loads(exc.read().decode("utf-8", "replace"))
-            message = detail.get("error", {}).get("message", "DeepSeek rejected the request.")
+            message = detail.get("error", {}).get("message", "Xiaomi MiMo rejected the request.")
         except Exception:
-            message = "DeepSeek API request failed."
-        raise RuntimeError(f"DeepSeek API error ({exc.code}): {str(message)[:280]}") from None
+            message = "Xiaomi MiMo API request failed."
+        raise RuntimeError(f"Xiaomi MiMo API error ({exc.code}): {str(message)[:280]}") from None
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError("Could not reach DeepSeek AI. Check the server's outbound connection and try again.") from exc
+        raise RuntimeError("Could not reach Xiaomi MiMo. Check the server's outbound connection and try again.") from exc
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        raise RuntimeError("DeepSeek returned an incomplete agent response.")
+        raise RuntimeError("Xiaomi MiMo returned an incomplete agent response.")
     return choices[0].get("message") or {}
 
 
@@ -525,7 +525,7 @@ class QuantLabAgent:
             tools = _agent_tools()
             final_text = ""
             for _ in range(MAX_AGENT_STEPS):
-                message = _deepseek_call(messages, tools)
+                message = _mimo_call(messages, tools)
                 calls = message.get("tool_calls") if isinstance(message, dict) else None
                 if not calls:
                     final_text = str(message.get("content") or "").strip()
@@ -535,7 +535,7 @@ class QuantLabAgent:
                     "content": message.get("content"),
                     "tool_calls": calls,
                 }
-                # DeepSeek thinking-mode tool calls require reasoning_content to
+                 # Xiaomi MiMo thinking-mode tool calls require reasoning_content to
                 # be preserved in the next request's assistant message.
                 if message.get("reasoning_content") is not None:
                     assistant_turn["reasoning_content"] = message.get("reasoning_content")
@@ -562,14 +562,14 @@ class QuantLabAgent:
                         "content": json.dumps(result, ensure_ascii=False)[:18000],
                     })
             if not final_text:
-                message = _deepseek_call(messages, [])
+                message = _mimo_call(messages, [])
                 final_text = str(message.get("content") or "").strip()
             if not final_text:
                 final_text = self._fallback_summary(context)
             return {
                 "ok": True,
-                "provider": "DeepSeek",
-                "model": DEEPSEEK_MODEL,
+                "provider": "Xiaomi MiMo",
+                "model": MIMO_MODEL,
                 "agent": "ReAct + Reflexion",
                 "profile": profile,
                 "steps": context["steps"],
