@@ -308,7 +308,7 @@
       <p class="smallmuted">The AI stores public live ticks locally in this browser for a rolling seven-day window. It then splits that window into 1m, 5m, 15m, 1h, 4h, 1d and 1w calculation windows, runs each family’s own native strategy, and ranks the best candidate answers from rank 1 down. Scores are research heuristics, not guaranteed win rates.</p>
       <div class="pip-setting-grid" style="margin-top:10px">
         <label class="pip-toggle"><input id="weeklyCaptureToggle" type="checkbox" checked> Capture live ticks automatically</label>
-        <label class="pip-toggle"><input id="weeklyAutoToggle" type="checkbox" checked> Auto-run when a complete week is available</label>
+        <label class="pip-toggle"><input id="weeklyAutoToggle" type="checkbox"> Auto-run when a complete 7-day sample is available (OFF on each site opening)</label>
       </div>
       <div id="weeklyAICoverage" class="smallmuted" style="margin:10px 0">Opening local weekly market history…</div>
       <div class="controls">
@@ -3617,7 +3617,7 @@ let weeklyAIDbPromise=null,weeklyAIBuffers=new Map(),weeklyAISequence=0;
 let weeklyAIDataBySymbol=new Map(),weeklyAIDataLoadedAt=0,weeklyAIStatusLoading=false;
 let weeklyAIResults=[],weeklyAILastSweepAt=0,weeklyAIAutoRunning=false;
 let weeklyAICaptureEnabled=localStorage.getItem('pipbox.weekCaptureEnabled')!=='false';
-let weeklyAIAutoEnabled=localStorage.getItem('pipbox.weekAutoSweep')!=='false';
+let weeklyAIAutoEnabled=false;
 let weeklyAISessionId=Math.random().toString(36).slice(2,10);
 function weeklyAIDb(){
   if(weeklyAIDbPromise)return weeklyAIDbPromise;
@@ -3862,7 +3862,7 @@ $('weeklyCaptureToggle')?.addEventListener('change',()=>{
 });
 $('weeklyAutoToggle')?.addEventListener('change',()=>{
   weeklyAIAutoEnabled=Boolean($('weeklyAutoToggle').checked);
-  localStorage.setItem('pipbox.weekAutoSweep',String(weeklyAIAutoEnabled));
+  $('weeklyAIStatus').textContent=weeklyAIAutoEnabled?'Automatic weekly sweep is enabled for this browser session once the seven-day sample is complete.':'Automatic sweep is OFF. Press RUN FAMILY SWEEP whenever you want to calculate the saved data.';
   renderWeeklyAIBoardStatus();
 });
 $('weeklyRefreshBtn')?.addEventListener('click',async()=>{
