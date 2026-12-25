@@ -2289,6 +2289,32 @@ function renderQuantLab(){
   if(!quantAgentStatusChecked)loadQuantLabAgentStatus();
   renderQuantLabAgentStatus();
 }
+const QUANT_AGENT_MEMORY_KEY='pipbox-quant-agent-memory-v1';
+function loadQuantAgentMemory(){
+  try{
+    const value=JSON.parse(localStorage.getItem(QUANT_AGENT_MEMORY_KEY)||'[]');
+    return Array.isArray(value)?value.filter(row=>row&&typeof row==='object').slice(-100):[];
+  }catch(_){return [];}
+}
+function persistQuantAgentMemory(updates){
+  if(!Array.isArray(updates)||!updates.length)return;
+  const current=loadQuantAgentMemory();
+  const byKey=new Map(current.map(row=>[String(row.hypothesis_id||'')+'|'+String(row.created_at||''),row]));
+  updates.filter(row=>row&&row.hypothesis_id&&row.validated_timeframes).forEach(row=>{
+    const note={
+      created_at:Number(row.created_at)||Math.floor(Date.now()/1000),
+      hypothesis_id:String(row.hypothesis_id),
+      symbol:String(row.symbol||''),
+      family:String(row.family||''),
+      strategy:String(row.strategy||''),
+      pick:String(row.pick||''),
+      validated_timeframes:Array.isArray(row.validated_timeframes)?row.validated_timeframes.slice(0,7):[],
+      research_only:true
+    };
+    byKey.set(note.hypothesis_id+'|'+note.created_at,note);
+  });
+  try{localStorage.setItem(QUANT_AGENT_MEMORY_KEY,JSON.stringify([...byKey.values()].slice(-100)));}catch(_){}
+}
 function quantAgentLiveCapture(force=false){
   const now=Date.now();
   if(!force&&now-quantAgentCaptureCacheAt<1000)return quantAgentCaptureCache;
@@ -2430,7 +2456,7 @@ function renderQuantLabAgentStatus(){
   const maxMinutes=scoped.length?Math.max(...scoped.map(row=>row.liveMinutes)):0;
   if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'MiMo V2.6 Pro'):'Not connected';
   if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
-  if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(quantAgentLastStatus?.memory_count??0);
+  if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(loadQuantAgentMemory().length+Number(quantAgentLastStatus?.memory_count||0));
   if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
   if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
   if($('quantAgentStatusText')){
@@ -2588,6 +2614,7 @@ async function pollQuantLabAgent(runId){
     if(data.status==='complete'){
       quantAgentBusy=false;quantAgentRunId='';
       quantAgentCompletedResult=data.result||null;
+      persistQuantAgentMemory(quantAgentCompletedResult?.shared_memory_updates||[]);
       const statusResponse=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
       quantAgentLastStatus=await statusResponse.json();
       if(quantAgentEnabled){
@@ -2625,7 +2652,7 @@ async function runQuantLabAgent(){
     const response=await fetch('/api/quantlab/agent',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({config,markets:ready.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
+      body:JSON.stringify({config,shared_memory:loadQuantAgentMemory(),markets:ready.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
     });
     const data=await response.json();
     if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the MiMo family research run.');
