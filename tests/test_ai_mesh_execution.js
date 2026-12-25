@@ -64,6 +64,13 @@ assert.match(autoArm, /aiAutoFamily=family/, 'AI AUTO must latch the chosen fami
 const autoExec = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(');
 assert.match(autoExec, /activeRoute==='ai'.*aiAutoFamily/s, 'AUTO dispatch must support the selected AI family');
 assert.match(autoExec, /selectedAutoFamily==='ALL'\|\|x\.s\.family===selectedAutoFamily/, 'AI AUTO ALL must select across the separate five family engines');
+const aiStop = section('function stopAIAuto(){', 'function aiCandidateKey(');
+assert.ok(aiStop.includes('autoOrderQueue') && aiStop.includes('aiAutoTrade') && aiStop.includes('autoQueuedKeys.delete'), 'STOP AI AUTO must cancel queued AI orders before they can be sent');
+const autoDrain = section('async function drainAutoOrderQueue(){', 'async function refreshAuth(){');
+assert.ok(autoDrain.includes("signal.aiAutoTrade") && autoDrain.includes("currentPageRoute()!=='ai'") && autoDrain.includes("aiAutoFamily!==signal.family"), 'AI queue drain must recheck active route and selected family scope');
+const executeAuto = section('async function executeSignal(', 'async function manualTrade(){');
+assert.ok(executeAuto.includes('AI AUTO was stopped or its family scope changed before execution'), 'AI AUTO latch must be checked when execution starts');
+assert.ok(executeAuto.includes('AI AUTO was stopped or its selected scope changed immediately before BUY'), 'AI AUTO latch must be checked at the direct BUY boundary');
 const route = section('function applyPageRoute(){', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /aiAutoFamily&&route!=='ai'/, 'leaving AI must stop AI AUTO');
 
