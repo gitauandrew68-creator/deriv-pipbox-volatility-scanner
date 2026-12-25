@@ -2294,11 +2294,15 @@ function quantAgentLiveCapture(force=false){
   if(!force&&now-quantAgentCaptureCacheAt<1000)return quantAgentCaptureCache;
   quantAgentCaptureCacheAt=now;
   quantAgentCaptureCache=[...markets.values()].map(m=>{
-    const ticks=(m.liveRows||[]).map(row=>[Number(row.time),lastDigit(m,row.text)])
-      .filter(row=>Number.isFinite(row[0])&&row[0]>0&&Number.isInteger(row[1])&&row[1]>=0&&row[1]<=9)
-      .slice(-3600);
+    const ticks=(m.liveRows||[]).map(row=>[
+      Number(row.time),lastDigit(m,row.text),Number(row.price)
+    ]).filter(row=>
+      Number.isFinite(row[0])&&row[0]>0&&
+      Number.isInteger(row[1])&&row[1]>=0&&row[1]<=9&&
+      Number.isFinite(row[2])
+    ).slice(-3600);
     const span=ticks.length>1?Math.max(0,ticks.at(-1)[0]-ticks[0][0]):0;
-    return {symbol:m.symbol,ticks,liveMinutes:span/60};
+    return {symbol:m.symbol,ticks,liveMinutes:span/60,spanSeconds:span};
   }).filter(row=>row.ticks.length>=100);
   return quantAgentCaptureCache;
 }
@@ -2420,8 +2424,10 @@ function renderQuantLabAgentStatus(){
   const panel=$('quantAiAgentPanel');if(!panel)return;
   const capture=quantAgentLiveCapture();
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
-  const ready=scannerLive?capture.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length:0;
-  const maxMinutes=capture.length?Math.max(...capture.map(row=>row.liveMinutes)):0;
+  const scope=$('quantAgentMarket')?.value||'ALL';
+  const scoped=scope==='ALL'?capture:capture.filter(row=>row.symbol===scope);
+  const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length:0;
+  const maxMinutes=scoped.length?Math.max(...scoped.map(row=>row.liveMinutes)):0;
   if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'MiMo V2.6 Pro'):'Not connected';
   if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
   if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(quantAgentLastStatus?.memory_count??0);
@@ -2429,15 +2435,15 @@ function renderQuantLabAgentStatus(){
   if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
   if($('quantAgentStatusText')){
     $('quantAgentStatusText').textContent=!quantAgentEnabled
-      ?'Quant Lab AI calculations are OFF. Switch ON when you want the research agent to begin. An in-flight API run, if any, can finish but cannot be used for manual arming while OFF.'
+      ?'Quant Lab AI calculations are OFF. Switch it ON to start Xiaomi MiMo research. Research never sends a trade.'
       :!quantAgentConfigured
-        ?'Xiaomi MiMo is not configured. The site owner must add MIMO_API_KEY in Render → Environment. The key is never entered in this page. The key is never entered in this page.'
-        :!scannerLive?'Start Scan first. Quant Lab AI will only use a running public WebSocket and recent live ticks.'
-        :ready+' market(s) have at least 20 minutes of fresh live ticks. '+capture.length+' market(s) have at least 100 live digit ticks. '+(ready?'Research can run now.':'Keep Start Scan running; historical ticks do not count toward this 20-minute live-capture gate.');
+        ?'Xiaomi MiMo is not configured. Set MIMO_API_KEY privately in Render Environment; never enter the key in the browser or chat.'
+        :!scannerLive?'Start Scan first. Quant Lab uses recent public WebSocket ticks, not historical ticks as live-capture time.'
+        :ready+' selected market(s) have at least 20 minutes of fresh live ticks. '+scoped.length+' market(s) have at least 100 live digit+price observations. '+(ready?'Research can run now.':'Keep Start Scan running; the 20-minute gate is measured from live tick capture only.');
   }
   if($('quantAgentRunBtn')){
     $('quantAgentRunBtn').disabled=!quantAgentEnabled||!quantAgentConfigured||!ready||quantAgentBusy;
-    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN / REFRESH RESEARCH';
+    $('quantAgentRunBtn').textContent=quantAgentBusy?'AI AGENT WORKING…':'RUN FAMILY SWEEP';
   }
   const selectedAccount=selectedTradeAccount();
   const manualAccountArmed=Boolean(tradeArmed&&selectedAccount&&$('executionStyle')?.value==='manual');
@@ -2450,7 +2456,7 @@ function renderQuantLabAgentStatus(){
   if($('quantAgentArmAccountStatus')&&manualAccountArmed){
     $('quantAgentArmAccountStatus').textContent='MANUAL ACCOUNT ARMED · '+(selectedAccount.loginid||selectedAccount.account_id)+'. Candidate ARM and fresh live checks are still required.';
   }else if($('quantAgentArmAccountStatus')&&selectedAccount){
-    $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Press ARM MANUAL ACCOUNT to authorize one-by-one Quant Lab orders.';
+    $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Research and execution remain separate.';
   }
   renderQuantLabManualTradeTable();
   if(quantAgentEnabled&&quantAgentConfigured&&ready&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
@@ -2470,35 +2476,105 @@ async function loadQuantLabAgentStatus(){
   }
   renderQuantLabAgentStatus();
 }
+function renderQuantAgentSurface3D(surfaceEvents,fallbackSurface=null){
+  const host=$('quantAgentSurface3D');if(!host)return;
+  const labels=['RF','EO','OU','MT','DF'];
+  const names={RF:'RISE / FALL',EO:'EVEN / ODD',OU:'OVER / UNDER',MT:'MATCHES',DF:'DIFFERS'};
+  const byTimeframe=new Map();
+  (surfaceEvents||[]).forEach(event=>{
+    if(event?.surface&&event.timeframe)byTimeframe.set(event.timeframe,event.surface);
+  });
+  const order=['1m','5m','15m','1h','4h','1d','1w'];
+  let rows=order.filter(tf=>byTimeframe.has(tf)).map(tf=>({timeframe:tf,surface:byTimeframe.get(tf)}));
+  if(!rows.length&&fallbackSurface)rows=[{timeframe:'CURRENT T0',surface:fallbackSurface}];
+  if(!rows.length){
+    host.innerHTML='<div class="smallmuted">Surface idle · waiting for the first calculation.</div>';
+    return;
+  }
+  host.innerHTML='<div class="quant-agent-surface-grid">'+rows.map(row=>
+    labels.map(family=>{
+      const value=Math.max(0,Math.min(100,Number(row.surface?.[family]??0)));
+      return '<div class="quant-agent-surface-cell" title="'+esc(names[family])+' · '+esc(row.timeframe)+' · score '+value.toFixed(1)+'"><b>'+esc(names[family])+'</b><span>'+esc(row.timeframe)+'</span><div class="quant-agent-surface-bar" style="height:'+Math.max(4,Math.round(value*.72))+'px"></div><span>'+value.toFixed(1)+'/100</span></div>';
+    }).join('')
+  ).join('')+'</div><p class="smallmuted" style="margin-top:10px">Bar height shows the strongest current-snapshot heuristic score per family/timeframe. It is not a win probability.</p>';
+}
+function renderQuantAgentChalkboard(events=[],runData={}){
+  const rows=Array.isArray(events)?events:[];
+  const latest=rows.at(-1)||null;
+  if($('quantAgentState'))$('quantAgentState').textContent=String(runData.status||'idle').toUpperCase();
+  const calc=[...rows].reverse().find(row=>row.kind==='calculation')||null;
+  if($('quantAgentLiveCalc'))$('quantAgentLiveCalc').textContent=calc
+    ?String(calc.timeframe||'LIVE')+' · '+String(calc.detail||calc.title||'calculation active')
+    :'idle · awaiting agent…';
+  if($('quantAgentChalkboardState'))$('quantAgentChalkboardState').textContent=rows.length?'LIVE · '+rows.length+' STEPS':'IDLE';
+  const board=$('quantAgentChalkboard');
+  if(board){
+    if(!rows.length){
+      board.innerHTML='<div class="smallmuted">the chalkboard is clean… waiting for the agent to start thinking.</div>';
+    }else{
+      board.innerHTML=rows.slice(-70).map((event,index)=>{
+        const seq=event.seq||Math.max(1,rows.length-69+index);
+        const meta=[event.market||event.symbol||'',event.family||'',event.strategy||'',event.timeframe||'',event.phase||''].filter(Boolean).join(' · ');
+        const metrics=event.top?event.top.slice(0,4).map(row=>
+          esc(row.market||row.symbol||'')+' '+esc(row.family||'')+'/'+esc(row.pick||'')+
+          ' · n '+esc(row.signals??'—')+' · edge '+esc(row.edge_pp??'—')+'pp'
+        ).join('<br>'):'';
+        return '<div class="quant-agent-event"><div class="event-index">STEP '+String(seq).padStart(2,'0')+'</div><div><b>'+esc(event.title||event.kind||'Research event')+'</b><p>'+esc(event.detail||'')+'</p>'+(meta?'<div class="event-meta">'+esc(meta)+'</div>':'')+(metrics?'<p style="margin-top:6px">'+metrics+'</p>':'')+'</div></div>';
+      }).join('');
+    }
+  }
+  renderQuantAgentSurface3D(rows.filter(row=>row.phase==='timeframe_complete'&&row.surface),latest?.surface||null);
+}
 function renderQuantLabAgentResult(result){
   if(!result||!quantAgentEnabled)return;
-  quantAgentVerifiedCandidates=(result.verified_hypotheses||[]).filter(group=>group&&group.validated===true);
-  const steps=result.steps||[];
-  $('quantAgentChalkboard').innerHTML=steps.length
-    ?'<div class="family-strategy-card"><h3>Agent chalkboard · tool observations</h3><ol>'+steps.map(step=>'<li><b>'+esc(step.tool)+'</b> · '+esc(step.observation||'Completed')+'</li>').join('')+'</ol></div>'
-    :'<div class="family-strategy-card">No tool observations were returned by the agent.</div>';
-  const hypotheses=result.sweep?.top_hypotheses||[];
+  const verified=result.verified_hypotheses||[];
+  // Only native OU has the existing Quant Lab manual order route. Other
+  // family findings stay research-only in the all-family reports.
+  quantAgentVerifiedCandidates=verified.filter(group=>
+    group&&group.validated===true&&group.family==='OU'&&group.strategy==='NATIVE'
+  );
+  renderQuantAgentChalkboard(result.events||[],{status:'complete'});
+  const sweep=result.sweep||{};
+  const hypotheses=sweep.top_hypotheses||[];
   const hypothesisTable=hypotheses.length
-    ?'<h3>Cross-timeframe hypothesis shortlist</h3><table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Best edge</th><th>Tested signals</th><th>Independent timeframe / windows</th></tr></thead><tbody>'+hypotheses.map(row=>'<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.side)+'</td><td>'+esc(row.feature)+'</td><td>'+esc(row.best_edge_pp??'—')+' pp</td><td>'+esc(row.total_signals)+'</td><td>'+esc((row.window_timeframe_results||[]).map(x=>x.timeframe+'/'+x.window_ticks).join(' · '))+'</td></tr>').join('')+'</tbody></table>'
-    :'<div class="smallmuted">No sweep candidates were available. Check the live sample and the agent observations.</div>';
-  const timeframeResults=result.sweep?.timeframe_results||{};
-  const timeframeTables=['1m','5m','15m'].map(timeframe=>{
+    ?'<h3>Cross-family evidence shortlist</h3><table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Best edge</th><th>Signals</th><th>Timeframes</th></tr></thead><tbody>'+hypotheses.map(row=>
+      '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(row.best_edge_pp??'—')+' pp</td><td>'+esc(row.total_signals??'—')+'</td><td>'+esc((row.timeframe_results||[]).map(x=>x.timeframe).join(' · ')||'—')+'</td></tr>'
+    ).join('')+'</tbody></table>'
+    :'<div class="smallmuted">No hypothesis groups were produced. Check timeframe coverage and family evidence.</div>';
+  const coverage=sweep.timeframe_coverage||{};
+  const coverageHtml='<h3 style="margin-top:14px">Timeframe coverage · current tick anchored</h3><table><thead><tr><th>Timeframe</th><th>Markets covered</th><th>Selected markets</th><th>Status</th></tr></thead><tbody>'+
+    ['1m','5m','15m','1h','4h','1d','1w'].map(tf=>{
+      const row=coverage[tf]||{};
+      return '<tr><td>'+tf+'</td><td>'+esc(row.markets_with_coverage??0)+'</td><td>'+esc(row.markets_selected??sweep.markets_selected??0)+'</td><td class="'+(row.status==='AVAILABLE'?'green':'yellow')+'">'+esc(row.status||'NO DATA')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+  const timeframeResults=sweep.timeframe_results||{};
+  const timeframeTables=['1m','5m','15m','1h','4h','1d','1w'].map(timeframe=>{
     const rows=timeframeResults[timeframe]||[];
     const table=rows.length
-      ?'<table><thead><tr><th>Market</th><th>Contract</th><th>Feature</th><th>Tick window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.side)+'</td><td>'+esc(row.feature)+'</td><td>'+esc(row.window_ticks)+'</td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td></tr>').join('')+'</tbody></table>'
-      :'<div class="smallmuted">No qualifying sample rows for this timeframe yet.</div>';
-    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' calculations · independent rolling time window</h3><p>Only '+timeframe+' candidates are ranked in this section; 60, 120 and 300 tick windows are evaluated separately.</p>'+table+'</div>';
+      ?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>Score</th></tr></thead><tbody>'+rows.slice(0,20).map(row=>
+        '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc(row.score??'—')+'</td></tr>'
+      ).join('')+'</tbody></table>'
+      :'<div class="smallmuted">No eligible walk-forward rows for '+timeframe+'. History or family evidence may be insufficient.</div>';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' · independent family calculations</h3>'+table+'</div>';
   }).join('');
-  const verification=result.verification||[];
-  const verificationTables=['1m','5m','15m'].map(timeframe=>{
-    const rows=verification.filter(row=>row.timeframe===timeframe);
-    const table=rows.length
-      ?'<table><thead><tr><th>Market</th><th>Contract</th><th>Window</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>95% CI</th><th>p-value</th><th>Gate</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.symbol||'—')+'</td><td>'+esc(row.side||'—')+'</td><td>'+esc(row.window_ticks??'—')+'</td><td>'+esc(row.signals??'—')+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–'))+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'"><b>'+(row.validated?'PASS':'NOT VALIDATED')+'</b></td></tr>').join('')+'</tbody></table>'
-      :'<div class="smallmuted">No Monte Carlo verification rows for '+timeframe+' yet.</div>';
-    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' Monte Carlo validation</h3>'+table+'</div>';
+  const verification=verified;
+  const verificationTable=verification.length
+    ?'<h3 style="margin-top:14px">Hypothesis verification</h3><table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Passed timeframes</th><th>Decision</th></tr></thead><tbody>'+verification.map(row=>
+      '<tr><td>'+esc(row.symbol)+'</td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td>'+esc(row.pick)+'</td><td>'+esc((row.validated_timeframes||[]).join(', ')||'—')+'</td><td class="'+(row.validated?'green':'yellow')+'"><b>'+(row.validated?'VALIDATED':'NOT VALIDATED')+'</b></td></tr>'
+    ).join('')+'</tbody></table>'
+    :'<div class="smallmuted">No hypotheses were selected for statistical verification in this run.</div>';
+  const verificationDetails=verification.map(group=>{
+    const rows=group.window_results||[];
+    if(!rows.length)return '';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+esc(group.family)+' · '+esc(group.symbol)+' · '+esc(group.pick)+' · statistical checks</h3><table><thead><tr><th>Timeframe</th><th>Signals</th><th>Win rate</th><th>Edge</th><th>95% CI</th><th>Null p</th><th>Gate</th></tr></thead><tbody>'+rows.map(row=>
+      '<tr><td>'+esc(row.timeframe)+'</td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–')||'—')+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'">'+esc(row.status||'NOT VALIDATED')+'</td></tr>'
+    ).join('')+'</tbody></table></div>';
   }).join('');
   const saved=result.saved_reports||[];
-  $('quantAgentResults').innerHTML='<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'AI')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+quantAgentVerifiedCandidates.length+' · <b>Execution touched:</b> NO</p></div>'+hypothesisTable+'<h3 style="margin-top:14px">Separate timeframe calculations</h3>'+timeframeTables+'<h3 style="margin-top:14px">Separate timeframe Monte Carlo checks</h3>'+verificationTables;
+  $('quantAgentResults').innerHTML=
+    '<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'Xiaomi MiMo')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Period:</b> '+esc(sweep.selected_period||result.config?.period||'—')+' · <b>Market:</b> '+esc(sweep.selected_market||result.config?.market||'—')+' · <b>Coverage:</b> '+esc(sweep.coverage_days??'—')+' days · <b>Anchor:</b> '+esc(sweep.anchor_timestamp?new Date(sweep.anchor_timestamp*1000).toLocaleString():'—')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+verified.filter(row=>row.validated).length+' · <b>Execution touched:</b> NO</p><p class="smallmuted">Historical predictions use only earlier ticks. Future observations verify outcomes only. Scores are not guaranteed win probabilities.</p></div>'+
+    coverageHtml+hypothesisTable+verificationTable+verificationDetails+
+    '<h3 style="margin-top:14px">Separate timeframe calculations</h3>'+timeframeTables;
   renderQuantLabManualTradeTable();
 }
 async function pollQuantLabAgent(runId){
