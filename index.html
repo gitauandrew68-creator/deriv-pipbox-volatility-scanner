@@ -3654,12 +3654,14 @@ function captureWeeklyTick(symbol,timestamp,price,digit){
 async function flushWeeklyAIBuffer(symbol,buffer){
   if(!buffer||!buffer.rows.length)return;
   const count=buffer.rows.length,rows=buffer.rows.slice(0,count),part=buffer.part++;
+  const packed=new Float64Array(count*3);
+  rows.forEach((row,index)=>{packed[index*3]=Number(row[0]);packed[index*3+1]=Number(row[1]);packed[index*3+2]=Number(row[2]);});
   const db=await weeklyAIDb();
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(WEEKLY_AI_STORE,'readwrite');
     tx.objectStore(WEEKLY_AI_STORE).put({
       id:symbol+'|'+buffer.minute+'|'+weeklyAISessionId+'|'+part,
-      symbol,minute:buffer.minute,ticks:rows
+      symbol,minute:buffer.minute,ticksPacked:packed
     });
     tx.oncomplete=()=>{buffer.rows.splice(0,count);resolve();};
     tx.onerror=()=>reject(tx.error||new Error('Could not save the weekly tick chunk.'));
@@ -3684,12 +3686,16 @@ async function loadWeeklyAIWindow(){
       if(!cur)return;
       const row=cur.value;
       if(Number(row.minute)<cutoff){cur.delete();}
-      else if(Array.isArray(row.ticks)){
-        let target=bySymbol.get(row.symbol);if(!target){target=[];bySymbol.set(row.symbol,target);}
-        for(const tick of row.ticks){
-          if(Array.isArray(tick)&&tick.length===3&&Number(tick[0])>=cutoff&&Number.isFinite(Number(tick[1]))&&Number.isInteger(Number(tick[2]))){
-            const timestamp=Number(tick[0]),quote=Number(tick[1]),digit=Number(tick[2]);
-            target.push([timestamp,quote,digit]);
+      else{
+        let packed=null;
+        if(row.ticksPacked instanceof Float64Array)packed=row.ticksPacked;
+        else if(Array.isArray(row.ticks))packed=Float64Array.from(row.ticks.flat());
+        if(packed&&packed.length>=3){
+          let target=bySymbol.get(row.symbol);if(!target){target=[];bySymbol.set(row.symbol,target);}
+          target.push({minute:Number(row.minute),id:String(row.id||''),packed});
+          for(let i=0;i+2<packed.length;i+=3){
+            const timestamp=Number(packed[i]),digit=Number(packed[i+2]);
+            if(timestamp<cutoff||!Number.isFinite(timestamp)||!Number.isInteger(digit)||digit<0||digit>9)continue;
             if(timestamp<earliest)earliest=timestamp;
             if(timestamp>latest)latest=timestamp;
             totalTicks++;
@@ -3702,7 +3708,7 @@ async function loadWeeklyAIWindow(){
     tx.oncomplete=()=>resolve();
     tx.onerror=()=>reject(tx.error||new Error('Could not finish reading weekly history.'));
   });
-  for(const rows of bySymbol.values())rows.sort((a,b)=>a[0]-b[0]);
+  for(const chunks of bySymbol.values())chunks.sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));
   if(!Number.isFinite(earliest))earliest=0;
   weeklyAIDataBySymbol=bySymbol;
   weeklyAIDataLoadedAt=Date.now();
@@ -3745,11 +3751,25 @@ function renderWeeklyAIBoardStatus(){
     $('weeklyAIWritingBoard').innerHTML=weeklyAIResults;
   }
 }
-function weeklySnapshot(symbol,rows){
+function weeklySnapshot(symbol,chunks,from,latest){
+  const prices=[],digits=[];
+  let first=Infinity,last=0;
+  for(const chunk of chunks){
+    const packed=chunk.packed;
+    for(let i=0;i+2<packed.length;i+=3){
+      const timestamp=Number(packed[i]);
+      if(timestamp<from||timestamp>latest)continue;
+      const price=Number(packed[i+1]),digit=Number(packed[i+2]);
+      if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
+      prices.push(price);digits.push(digit);
+      if(timestamp<first)first=timestamp;
+      if(timestamp>last)last=timestamp;
+    }
+  }
   return {
-    symbol,name:symbol,prices:rows.map(row=>row[1]),digits:rows.map(row=>row[2]),
-    quoteTexts:rows.map(row=>String(row[1])),raw:rows.map(row=>({t:row[0],p:row[1]})),
-    connected:true,liveTickSeen:true,historyLoaded:true,dataRevision:rows.length
+    symbol,name:symbol,prices,digits,quoteTexts:[],raw:[],
+    connected:true,liveTickSeen:true,historyLoaded:true,dataRevision:digits.length,
+    _firstTick:Number.isFinite(first)?first:0,_lastTick:last
   };
 }
 async function runWeeklyAISweep(auto=false){
@@ -3763,11 +3783,11 @@ async function runWeeklyAISweep(auto=false){
     for(const tf of WEEKLY_AI_TIMEFRAMES){
       const from=latest-tf.seconds;
       const snapshots=[];
-      for(const [symbol,rows] of meta.bySymbol){
-        const selected=rows.filter(row=>row[0]>=from&&row[0]<=latest);
-        const coverage=selected.length>1?selected.at(-1)[0]-selected[0][0]:0;
+      for(const [symbol,chunks] of meta.bySymbol){
+        const selected=weeklySnapshot(symbol,chunks,from,latest);
+        const coverage=selected._lastTick-selected._firstTick;
         const minimumRows=tf.label==='1m'?30:MIN_TICKS;
-        if(selected.length>=minimumRows&&coverage>=Math.max(0,tf.seconds-5))snapshots.push(weeklySnapshot(symbol,selected));
+        if(selected.digits.length>=minimumRows&&coverage>=Math.max(0,tf.seconds-5))snapshots.push(selected);
       }
       if(!snapshots.length)continue;
       for(const market of snapshots){
