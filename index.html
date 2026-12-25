@@ -3766,8 +3766,7 @@ function renderWeeklyAIBoardStatus(){
   }
 }
 function weeklySnapshot(symbol,chunks,from,latest){
-  const prices=[],digits=[];
-  let first=Infinity,last=0;
+  let count=0,first=Infinity,last=0;
   for(const chunk of chunks){
     const packed=chunk.packed;
     for(let i=0;i+2<packed.length;i+=3){
@@ -3775,9 +3774,21 @@ function weeklySnapshot(symbol,chunks,from,latest){
       if(timestamp<from||timestamp>latest)continue;
       const price=Number(packed[i+1]),digit=Number(packed[i+2]);
       if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
-      prices.push(price);digits.push(digit);
+      count++;
       if(timestamp<first)first=timestamp;
       if(timestamp>last)last=timestamp;
+    }
+  }
+  const prices=new Float64Array(count),digits=new Uint8Array(count);
+  let cursor=0;
+  for(const chunk of chunks){
+    const packed=chunk.packed;
+    for(let i=0;i+2<packed.length;i+=3){
+      const timestamp=Number(packed[i]);
+      if(timestamp<from||timestamp>latest)continue;
+      const price=Number(packed[i+1]),digit=Number(packed[i+2]);
+      if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
+      prices[cursor]=price;digits[cursor]=digit;cursor++;
     }
   }
   return {
@@ -3824,12 +3835,12 @@ async function runWeeklyAISweep(auto=false){
     const coverageDays=meta.coverageSeconds/86400,complete=meta.completeWeek;
     const rows=rowsOut.slice(0,250);
     const table=rows.length
-      ?'<table><thead><tr><th>Rank</th><th>Time split</th><th>Family</th><th>Market</th><th>Best pick</th><th>Edge vs baseline</th><th>Heuristic score</th><th>Sample</th><th>Gate</th><th>Calculation notes</th></tr></thead><tbody>'+
-       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' pp</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?'QUALIFIED':'WATCH')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
+      ?'<table><thead><tr><th>Rank</th><th>Time split</th><th>Family</th><th>Market</th><th>Best pick</th><th>Family baseline delta</th><th>Heuristic score</th><th>Sample</th><th>Gate</th><th>Calculation notes</th></tr></thead><tbody>'+
+       rows.map((row,index)=>'<tr><td><b>'+(index+1)+'</b></td><td>'+row.timeframe+'</td><td><b>'+esc(familyName(row.family))+'</b></td><td>'+esc(row.symbol)+'</td><td>'+esc(row.pick)+'</td><td>'+(row.edge*100).toFixed(2)+' index pts</td><td>'+row.score+'/100</td><td>'+row.n+'</td><td class="'+(row.eligible?'green':'yellow')+'">'+(row.eligible?'QUALIFIED':'WATCH')+'</td><td>'+esc(row.reason)+'</td></tr>').join('')+
        '</tbody></table>'
-      :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for the 100-tick strategy minimum yet. Keep the scanner running and refresh after more data arrives.</div>';
+      :'<div class="smallmuted" style="padding:12px">No timeframe has enough saved ticks for its family calculation gates yet. Keep the scanner running and refresh after more data arrives.</div>';
     weeklyAIResults=(complete?'':'<div class="notice">PROVISIONAL · '+coverageDays.toFixed(2)+' / 7 days saved. This board is not a complete one-week sweep yet.</div>')+
-      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the strongest evidence-qualified family/timeframe/market result. Rows are ordered best to worst by family gate, edge over the family baseline, score and sample. Results are strategy calculations, not a win-rate validation.</div>'+table;
+      '<div class="smallmuted" style="padding:8px 2px">Rank 1 is the strongest evidence-qualified family/timeframe/market result. Rows are ordered best to worst by each family's qualification gate, baseline-adjusted model index, heuristic score and sample size. The index is not a measured win probability. Results are strategy calculations, not a win-rate validation.</div>'+table;
     if(board)board.innerHTML=weeklyAIResults;
     weeklyAILastSweepAt=Date.now();
     if($('weeklySweepUpdated'))$('weeklySweepUpdated').textContent='Last sweep: '+new Date(weeklyAILastSweepAt).toLocaleString();
