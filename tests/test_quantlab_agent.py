@@ -1,11 +1,17 @@
+import json
+import os
 import time
 import unittest
+from unittest.mock import MagicMock, patch
 
 from quantlab_agent import (
     MIN_SIGNALS,
     SIDES,
     TIMEFRAMES,
     WINDOWS,
+    MIMO_MODEL,
+    MIMO_URL,
+    _mimo_call,
     _candidate_series,
     _monte_carlo,
     _normalise_payload,
@@ -140,6 +146,32 @@ class QuantLabResearchTests(unittest.TestCase):
             self.assertTrue(all(row["timeframe"] == label for row in timeframe_rows))
             self.assertTrue(all(f"|{label}|" in key for key in timeframe_by_id))
         self.assertEqual({row["timeframe"] for row in combined}, {label for label, _ in TIMEFRAMES})
+
+
+    def test_mimo_status_uses_xiaomi_provider_and_model(self):
+        with patch.dict(os.environ, {"MIMO_API_KEY": "test-key"}, clear=False):
+            from quantlab_agent import public_status
+            status = public_status()
+        self.assertTrue(status["configured"])
+        self.assertEqual(status["provider"], "Xiaomi MiMo")
+        self.assertEqual(status["model"], MIMO_MODEL)
+
+    def test_mimo_call_uses_official_endpoint_api_key_and_tool_payload(self):
+        response_payload = {"choices": [{"message": {"role": "assistant", "content": "ready"}}]}
+        fake_response = MagicMock()
+        fake_response.__enter__.return_value.read.return_value = json.dumps(response_payload).encode("utf-8")
+        with patch.dict(os.environ, {"MIMO_API_KEY": "test-key"}, clear=False):
+            with patch("quantlab_agent.urllib.request.urlopen", return_value=fake_response) as mocked:
+                message = _mimo_call([{"role": "user", "content": "test"}], [])
+        request = mocked.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request.full_url, MIMO_URL)
+        self.assertEqual(request.get_header("Api-key"), "test-key")
+        self.assertEqual(body["model"], MIMO_MODEL)
+        self.assertEqual(body["thinking"], {"type": "enabled"})
+        self.assertEqual(body["max_completion_tokens"], 4096)
+        self.assertNotIn("temperature", body)
+        self.assertEqual(message["content"], "ready")
 
 
 if __name__ == "__main__":
