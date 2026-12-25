@@ -233,18 +233,19 @@ assert.match(familyRendererCode, /String\(row\.s\.strategy\|\|'NATIVE'\)==='NATI
 assert.doesNotMatch(familyRendererCode, /bubbleManualArmedKey|!bubble/, 'native family trade tables must not depend on Bubble arming state');
 const aiRanking = section('function renderAIPage()', 'function renderQuantLab()');
 assert.match(aiRanking, /rankedFamilyStrategySignals\(/, 'AI overview must show each strategy separately, including Bubble');
-const aiNativeTable = section('function renderAITradeTable()', 'function renderQuantLab()');
-assert.match(aiNativeTable, /row\.s\.family===family&&String\(row\.s\.strategy\|\|'NATIVE'\)==='NATIVE'/, 'AI native trade table must keep Bubble rows separate from Bubble workspace');
+const aiExecutionTable = section('function renderAITradeTable()', 'function renderAIDigitMesh(){');
+assert.match(aiExecutionTable, /scope==='ALL'\|\|row\.s\.family===scope/, 'AI execution table must display all five families or one selected family');
+assert.match(aiExecutionTable, /strategy==='BUBBLE'/, 'AI execution table must keep Bubble candidates separate from native strategies');
 const routeCode = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(routeCode, /bubbleManualArmedKey&&route!=='ai'/, 'Bubble candidate arm must persist while staying on AI page and clear when leaving');
 
 const aiScope = section('function armAIAutoForFamily(){', 'function stopAIAuto(){');
-assert.match(aiScope, /\\['ALL','RF','EO','OU','MT','DF'\\]\\.includes\\(family\\)/, 'AI AUTO must accept ALL or one of five families');
-assert.match(aiScope, /aiAutoFamily=family/, 'AI AUTO must latch the selected scope');
+assert.ok(aiScope.includes("['ALL','RF','EO','OU','MT','DF'].includes(family)"), 'AI AUTO must accept ALL or one of five families');
+assert.ok(aiScope.includes("aiAutoFamily=family"), 'AI AUTO must latch the selected scope');
 const aiDispatch = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(');
-assert.match(aiDispatch, /selectedAutoFamily==='ALL'\\|\\|x\\.s\\.family===selectedAutoFamily/, 'AI AUTO ALL must select across the five separate family engines');
-assert.match(aiDispatch, /rankedFamilyStrategySignals\\(\\{eligibleOnly:true,minScore:75\\}\\)/, 'AI AUTO must preserve the 75+ qualified strategy floor');
-assert.match(html, /id="aiChalkboard"[\\s\\S]*?id="aiChalkboardDetails"/, 'AI page must include its calculation chalkboard');
-assert.match(html, /function renderAIChalkboard\\(\\)[\\s\\S]*?Object\\.entries\\(s\\.calculation\\|\\|\\{\\}\\)/, 'chalkboard must expose the real strategy calculation object');
+assert.ok(aiDispatch.includes("selectedAutoFamily==='ALL'||x.s.family===selectedAutoFamily"), 'AI AUTO ALL must select across the five separate family engines');
+assert.ok(aiDispatch.includes("rankedFamilyStrategySignals({eligibleOnly:true,minScore:75})"), 'AI AUTO must preserve the 75+ qualified strategy floor');
+assert.ok(html.includes('id="aiChalkboard"') && html.includes('id="aiChalkboardDetails"'), 'AI page must include its calculation chalkboard');
+assert.ok(html.includes("Object.entries(s.calculation||{})"), 'chalkboard must expose the real strategy calculation object');
 
 console.log('PASS: native family strategy separation, AI-only Bubble workspace, exact strategy ARM/MANUAL/AUTO execution, and Matches Mesh-only page.');
