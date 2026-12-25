@@ -88,8 +88,13 @@ assert.match(quantExecution, /await armTrading\(\)/, 'Quant Lab account ARM must
 assert.doesNotMatch(quantExecution, /armAIAuto|familyAutoActive=/, 'Quant Lab must not arm AUTO execution');
 const quantSweepUi = section('function renderQuantLabAgentResult(result){', 'async function pollQuantLabAgent(');
 assert.match(quantSweepUi, /timeframe_results/, 'Quant Lab report must render the backend per-timeframe calculations');
-for (const timeframe of ['1m','5m','15m']) assert.match(quantSweepUi, new RegExp(timeframe), 'Quant Lab report must show separate '+timeframe+' results');
+for (const timeframe of ['1m','5m','15m','1h','4h','1d','1w']) assert.match(quantSweepUi, new RegExp(timeframe), 'Quant Lab report must show separate '+timeframe+' results');
 assert.match(html, /quantAgentEnabled=true;quantAgentArmedCandidate=''/, 'Quant Lab calculations must be enabled by default in the initial state');
-assert.match(quantSweepUi, /60, 120 and 300 tick windows/, 'Quant Lab must display the independent tick-window analysis rule');
+assert.match(quantSweepUi, /only earlier ticks/, 'Quant Lab must state its point-in-time backward-only input rule');
+assert.ok(quantLab.includes('PIPBOX::AGENT'), 'Quant Lab must show the developer-style agent status panel');
+assert.ok(quantLab.includes('id="quantAgentChalkboard"'), 'Quant Lab must include the live agent Chalkboard');
+assert.ok(quantLab.includes('id="quantAgentSurface3D"'), 'Quant Lab must include the live 3D Quant Surface');
+assert.ok(quantLab.includes('id="quantAgentMarket"'), 'Quant Lab must expose a market selector');
+assert.ok(quantLab.includes('id="quantAgentPeriod"'), 'Quant Lab must expose a research-period selector');
 
 console.log('PASS: separate Matches Mesh and AI Bubble pages, public Deriv tick input, live family chalkboard and five-family AI AUTO.');
