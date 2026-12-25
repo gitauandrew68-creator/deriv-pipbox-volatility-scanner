@@ -4465,40 +4465,75 @@ function renderWeeklyAIBoardStatus(){
   if(weeklyAIBackfillActive)updateWeeklyAIBackfillProgress();
 }
 function weeklySnapshot(symbol,chunks,from,latest){
-  let count=0,first=Infinity,last=0,lastKey='';
-  for(const chunk of chunks){
-    if(Number(chunk.lastTime)<from||Number(chunk.firstTime)>latest)continue;
-    const packed=chunk.packed;
-    for(let i=0;i+2<packed.length;i+=3){
-      const timestamp=Number(packed[i]);
-      if(timestamp<from||timestamp>latest)continue;
-      const price=Number(packed[i+1]),digit=Number(packed[i+2]);
-      if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
-      const key=String(timestamp)+'|'+String(price);
-      if(key===lastKey)continue;
-      lastKey=key;count++;
-      if(timestamp<first)first=timestamp;
-      if(timestamp>last)last=timestamp;
-    }
+  const relevant=chunks.filter(chunk=>Number(chunk.lastTime)>=from&&Number(chunk.firstTime)<=latest);
+  let overlaps=false,coveredUntil=-Infinity;
+  for(const chunk of relevant){
+    if(Number(chunk.firstTime)<=coveredUntil)overlaps=true;
+    coveredUntil=Math.max(coveredUntil,Number(chunk.lastTime));
   }
-  const prices=new Float64Array(count),digits=new Uint8Array(count),times=new Float64Array(count);
-  let cursor=0;lastKey='';
-  for(const chunk of chunks){
-    if(Number(chunk.lastTime)<from||Number(chunk.firstTime)>latest)continue;
-    const packed=chunk.packed;
-    for(let i=0;i+2<packed.length;i+=3){
-      const timestamp=Number(packed[i]);
-      if(timestamp<from||timestamp>latest)continue;
-      const price=Number(packed[i+1]),digit=Number(packed[i+2]);
-      if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
-      const key=String(timestamp)+'|'+String(price);
-      if(key===lastKey)continue;
-      lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
+  const maxCount=relevant.reduce((sum,chunk)=>sum+Math.floor(chunk.packed.length/3),0);
+  const prices=new Float64Array(maxCount),digits=new Uint8Array(maxCount),times=new Float64Array(maxCount);
+  let cursor=0,first=Infinity,last=0,lastKey='';
+  if(!overlaps){
+    for(const chunk of relevant){
+      const packed=chunk.packed;
+      for(let i=0;i+2<packed.length;i+=3){
+        const timestamp=Number(packed[i]);
+        if(timestamp<from||timestamp>latest)continue;
+        const price=Number(packed[i+1]),digit=Number(packed[i+2]);
+        if(!Number.isFinite(price)||!Number.isInteger(digit)||digit<0||digit>9)continue;
+        const key=String(timestamp)+'|'+String(price);
+        if(key===lastKey)continue;
+        lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
+        if(timestamp<first)first=timestamp;if(timestamp>last)last=timestamp;
+      }
+    }
+  }else{
+    // A first-load history chunk can overlap the live subscription. Merge the
+    // already-sorted chunks by timestamp so indicators never see time running backwards.
+    const heap=[];
+    const less=(a,b)=>{
+      const ap=Number(a.chunk.packed[a.index]),bp=Number(b.chunk.packed[b.index]);
+      if(ap!==bp)return ap<bp;
+      const aq=Number(a.chunk.packed[a.index+1]),bq=Number(b.chunk.packed[b.index+1]);
+      return aq!==bq?aq<bq:a.order<b.order;
+    };
+    const push=node=>{
+      let i=heap.length;heap.push(node);
+      while(i>0){const parent=(i-1)>>1;if(!less(heap[i],heap[parent]))break;[heap[i],heap[parent]]=[heap[parent],heap[i]];i=parent;}
+    };
+    const pop=()=>{
+      const root=heap[0],tail=heap.pop();
+      if(heap.length){heap[0]=tail;let i=0;while(true){
+        const left=i*2+1,right=left+1;let best=i;
+        if(left<heap.length&&less(heap[left],heap[best]))best=left;
+        if(right<heap.length&&less(heap[right],heap[best]))best=right;
+        if(best===i)break;[heap[i],heap[best]]=[heap[best],heap[i]];i=best;
+      }}
+      return root;
+    };
+    relevant.forEach((chunk,order)=>{
+      const packed=chunk.packed;let index=0;
+      while(index+2<packed.length&&Number(packed[index])<from)index+=3;
+      if(index+2<packed.length&&Number(packed[index])<=latest)push({chunk,index,order});
+    });
+    while(heap.length){
+      const node=pop(),packed=node.chunk.packed,index=node.index;
+      const timestamp=Number(packed[index]),price=Number(packed[index+1]),digit=Number(packed[index+2]);
+      if(timestamp>=from&&timestamp<=latest&&Number.isFinite(price)&&Number.isInteger(digit)&&digit>=0&&digit<=9){
+        const key=String(timestamp)+'|'+String(price);
+        if(key!==lastKey){
+          lastKey=key;times[cursor]=timestamp;prices[cursor]=price;digits[cursor]=digit;cursor++;
+          if(timestamp<first)first=timestamp;if(timestamp>last)last=timestamp;
+        }
+      }
+      node.index+=3;
+      if(node.index+2<packed.length&&Number(packed[node.index])<=latest)push(node);
     }
   }
   return {
-    symbol,name:symbol,prices,digits,times,quoteTexts:[],raw:[],
-    connected:true,liveTickSeen:true,historyLoaded:true,dataRevision:digits.length,
+    symbol,name:symbol,prices:prices.subarray(0,cursor),digits:digits.subarray(0,cursor),times:times.subarray(0,cursor),quoteTexts:[],raw:[],
+    connected:true,liveTickSeen:true,historyLoaded:true,dataRevision:cursor,
     _firstTick:Number.isFinite(first)?first:0,_lastTick:last
   };
 }
@@ -4715,7 +4750,7 @@ $('weeklyRefreshBtn')?.addEventListener('click',async()=>{
 $('weeklySweepBtn')?.addEventListener('click',()=>runWeeklyAISweep(false));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushWeeklyAIBuffers().catch(()=>{});});
 window.addEventListener('pagehide',()=>{flushWeeklyAIBuffers().catch(()=>{});});
-setInterval(()=>{flushWeeklyAIBuffers().catch(()=>{});},60000);
+setInterval(()=>{flushWeeklyAIBuffers().catch(()=>{});},3000);
 
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
