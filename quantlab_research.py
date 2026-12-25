@@ -485,6 +485,20 @@ def _outcome(candidate: dict[str, Any], target: tuple[int, int, float | None], e
     return None
 
 
+
+def _history_before_target(
+    ticks: list[tuple[int, int, float | None]],
+    target_index: int,
+    timeframe_seconds: int,
+) -> list[tuple[int, int, float | None]]:
+    """Return only observations strictly before the target tick, walking backward in time."""
+    if target_index <= 0 or target_index >= len(ticks):
+        return []
+    target_timestamp = ticks[target_index][0]
+    timestamps = [row[0] for row in ticks]
+    start_index = bisect_left(timestamps, target_timestamp - timeframe_seconds, 0, target_index)
+    return ticks[start_index:target_index]
+
 def build_family_sweep(
     markets: list[dict[str, Any]],
     config: dict[str, Any] | None = None,
@@ -556,8 +570,7 @@ def build_family_sweep(
             start_index = max(1, bisect_left(timestamps, timestamps[-1] - period_seconds))
             for target_index in range(start_index, len(rows) - 1, stride):
                 target = rows[target_index]
-                history_start = bisect_left(timestamps, target[0] - tf_seconds, 0, target_index)
-                history = rows[history_start:target_index]
+                history = _history_before_target(rows, target_index, tf_seconds)
                 if len(history) < minimum_eval:
                     continue
                 family_signals = _family_candidates(history)
