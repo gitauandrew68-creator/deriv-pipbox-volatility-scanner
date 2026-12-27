@@ -101,9 +101,11 @@ assert.match(html, /last>=nowSeconds-60&&last<=nowSeconds\+5/, 'Research must re
 assert.match(html, /config\.multi_timeframe!==false/, 'ALL plus seven-timeframe MTF must be blocked with guidance to select one market');
 assert.match(html, /Fresh live ticks confirmed for '\+scope\+'\. Local cached history will be analysed immediately/, 'A selected-market run must use cached history immediately after fresh live ticks pass');
 const quantCapture = section('async function quantAgentResearchCapture(scope,liveRows,config){', 'function quantAgentSidePick(');
-assert.match(quantCapture, /loadWeeklyAIWindow\(/, 'Native research must read available local cached history');
-assert.doesNotMatch(quantCapture, /startWeeklyAIBackfill\(/, 'Native calculations must not block on a full week-long backfill');
-assert.match(quantCapture, /unavailableTimeframes/, 'uncovered MTF windows must be explicitly reported instead of blocking shorter windows');
+assert.match(quantCapture, /loadWeeklyAIWindow\(requiredSeconds,\[scope\]\)/, 'Native research must load the full requested evaluation and timeframe history');
+assert.match(quantCapture, /startWeeklyAIBackfill\(\[scope\],requiredSeconds\)/, 'Native research must request missing public Deriv ticks automatically');
+assert.match(quantCapture, /periodSeconds\+maxTimeframeSeconds/, 'Native MTF research must calculate its real combined history requirement');
+assert.match(quantCapture, /minimumUsableSpan/, 'Native research must refuse to generate an empty report when the shortest timeframe is uncovered');
+assert.match(quantCapture, /unavailableTimeframes/, 'uncovered longer MTF windows must remain explicit while shorter covered splits are calculated');
 assert.match(html, /\.slice\(-7200\)/, 'ALL market capture must retain a longer but bounded live sample');
 assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server cooldown before accepting another sweep');
 assert.match(html, /research cooldown/i, 'Native research cooldown feedback must match the shorter server cooldown');
