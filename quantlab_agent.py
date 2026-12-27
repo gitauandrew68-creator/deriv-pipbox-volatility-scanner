@@ -605,6 +605,7 @@ class QuantLabAgent:
                 "selected_hypotheses": [], "verified_groups": {}, "saved": [],
                 "steps": [], "events": [],
                 "client_memory": [row for row in (payload.get("shared_memory") or []) if isinstance(row, dict)][-100:],
+                "memory_snapshot": {"validated_findings": [], "research_lessons": []},
                 "memory_updates": [], "lessons": [], "multiple_testing": {},
             }
 
@@ -642,6 +643,8 @@ class QuantLabAgent:
                     "detail": "Executing a bounded native research action.", "tool": name,
                 })
                 result = self._execute_tool(name, {}, context, emit)
+                if name == "read_shared_research_memory":
+                    context["memory_snapshot"] = result
                 context["steps"].append({
                     "tool": name, "observation": self._step_summary(name, result),
                     "ok": bool(result.get("ok", True)),
@@ -652,10 +655,42 @@ class QuantLabAgent:
                     "detail": self._step_summary(name, result),
                     "tool": name, "ok": bool(result.get("ok", True)),
                 })
+                if name == "read_shared_research_memory":
+                    emit({
+                        "kind": "agent", "phase": "memory_review",
+                        "title": "PIPBOX::AGENT · review prior research memory",
+                        "detail": (
+                            f"Loaded {len(result.get('validated_findings', []))} prior validated finding(s) "
+                            f"and {len(result.get('research_lessons', []))} structured rejection lesson(s). "
+                            "Memory can guide what deserves rechecking, but never changes a family formula, baseline, "
+                            "sample gate, statistical threshold or trade setting."
+                        ),
+                        "memory_count": result.get("memory_count", 0),
+                    })
 
             selected_hypotheses = _select_native_hypotheses(context["sweep"])
             context["selected_hypotheses"] = selected_hypotheses
+            prior_notes = (
+                context["memory_snapshot"].get("validated_findings", [])
+                + context["memory_snapshot"].get("research_lessons", [])
+            )
             for item in selected_hypotheses:
+                matching_notes = [
+                    note for note in prior_notes
+                    if note.get("hypothesis_id") == item["hypothesis_id"]
+                ]
+                prior_lessons = [
+                    str(lesson)
+                    for note in matching_notes
+                    for lesson in (note.get("lessons") or [])
+                ][:4]
+                prior_summary = (
+                    " Prior memory for this exact hypothesis: " + " | ".join(prior_lessons)
+                    + " It is being reassessed on this run's holdout; old notes do not relax gates."
+                    if prior_lessons else
+                    (" A previous validated note exists for this hypothesis; it must pass the current holdout again."
+                     if matching_notes else "")
+                )
                 emit({
                     "kind": "agent", "phase": "hypothesis_selected",
                     "title": "PIPBOX::AGENT · hypothesis selected",
@@ -663,10 +698,12 @@ class QuantLabAgent:
                         f"{item['symbol']} {item['family']} {item['strategy']} {item['pick']}: "
                         f"{item['development_positive_timeframes']} development split(s) show >=1.5 pp edge "
                         "with at least 80 observations. Holdout results have not been inspected."
+                        + prior_summary
                     ),
                     "hypothesis_id": item["hypothesis_id"], "family": item["family"],
                     "strategy": item["strategy"], "market": item["symbol"],
                     "timeframes": item["timeframes_available"], "evidence": item,
+                    "prior_memory_notes": len(matching_notes),
                 })
             if not selected_hypotheses:
                 emit({
@@ -787,6 +824,7 @@ class QuantLabAgent:
                 "saved_reports": context["saved"],
                 "shared_memory_updates": context["memory_updates"],
                 "research_lessons": context["lessons"],
+                "memory_review": context["memory_snapshot"],
                 "shared_memory_count": public_status()["memory_count"],
                 "multiple_testing": context["multiple_testing"],
                 "summary": summary[:7000], "research_only": True, "execution_touched": False,
