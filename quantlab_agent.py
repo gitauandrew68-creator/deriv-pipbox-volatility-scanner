@@ -1,26 +1,25 @@
-"""Xiaomi MiMo-backed ReAct + Reflexion research agent for Quant Lab.
+"""PIPBOX Native quantitative reasoning agent.
 
-The agent researches five independent families plus separate EO/OU Bubble strategies. It cannot place orders,
-read Deriv credentials, or change the scanner execution settings.
+This self-contained agent observes public Deriv ticks, plans family-specific research,
+calculates and critiques hypotheses, verifies them on a chronological holdout, and
+stores evidence-based lessons. It cannot place orders or change execution settings.
 """
 from __future__ import annotations
 
-import json
 import math
-import os
 import random
 import secrets
 import threading
 import time
-import urllib.error
-import urllib.request
 from bisect import bisect_left
 from typing import Any, Callable
 
-from quantlab_research import build_family_sweep, verify_group, TIMEFRAMES as FAMILY_TIMEFRAMES
+from quantlab_research import build_family_sweep, verify_group, TIMEFRAMES as RESEARCH_TIMEFRAMES, MIN_RESEARCH_SIGNALS
 
-MIMO_URL = "https://api.xiaomimimo.com/v1/chat/completions"
-MIMO_MODEL = "mimo-v2.6-pro"
+AGENT_PROVIDER = "PIPBOX Native"
+AGENT_MODEL = "Quant Reasoning Engine v1"
+MAX_AGENT_HYPOTHESES = 7
+HOLM_ALPHA = 0.05
 MIN_LIVE_SPAN_SECONDS = 20 * 60
 MIN_MARKET_TICKS = 100
 MIN_SIGNALS = 80
@@ -37,7 +36,6 @@ EDGE_TRIGGER = 0.015
 MONTE_CARLO_RUNS = 1000
 MAX_MARKETS = 13
 MAX_TICKS_PER_MARKET = 1_300_000
-MAX_AGENT_STEPS = 8
 MAX_LIVE_TICK_AGE_SECONDS = 60
 MAX_FUTURE_CLOCK_SKEW_SECONDS = 5
 ALLOWED_MARKETS = frozenset({
@@ -64,10 +62,9 @@ def public_status() -> dict[str, Any]:
         active_run = any(row.get("status") in {"queued", "running"} for row in _runs.values())
     cooldown_seconds = max(0, int(math.ceil(300 - (time.time() - _last_start_time))))
     return {
-        "configured": bool(os.getenv("MIMO_API_KEY", "").strip()),
-        "provider": "Xiaomi MiMo",
-        "model": MIMO_MODEL,
-        "agent": "ReAct + Reflexion",
+        "configured": True, "available": True,
+        "provider": AGENT_PROVIDER, "model": AGENT_MODEL,
+        "agent": "Observe · Plan · Calculate · Critique · Verify · Reflect",
         "memory_count": memory_count,
         "report_count": report_count,
         "latest_report": latest,
@@ -77,53 +74,6 @@ def public_status() -> dict[str, Any]:
         "max_ticks_per_market": MAX_TICKS_PER_MARKET,
         "scope": "five independent families; separate EO/OU Bubble research",
     }
-
-
-def _json_bytes(value: Any) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-
-
-def _mimo_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
-    api_key = os.getenv("MIMO_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("Xiaomi MiMo is not connected. The site owner must set MIMO_API_KEY in Render Environment.")
-    body = {
-        "model": MIMO_MODEL,
-        "messages": messages,
-        "thinking": {"type": "enabled"},
-        "max_completion_tokens": 4096,
-    }
-    if tools:
-        body["tools"] = tools
-        body["tool_choice"] = "auto"
-    request = urllib.request.Request(
-        MIMO_URL,
-        data=_json_bytes(body),
-        headers={
-            "api-key": api_key,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "DerivQuantLabResearchAgent/1.0",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=75) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = json.loads(exc.read().decode("utf-8", "replace"))
-            error = detail.get("error", {})
-            message = error.get("message", "Xiaomi MiMo rejected the request.") if isinstance(error, dict) else str(error or "Xiaomi MiMo rejected the request.")
-        except Exception:
-            message = "Xiaomi MiMo API request failed."
-        raise RuntimeError(f"Xiaomi MiMo API error ({exc.code}): {str(message)[:280]}") from None
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError("Could not reach Xiaomi MiMo. Check the server's outbound connection and try again.") from exc
-    choices = payload.get("choices")
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        raise RuntimeError("Xiaomi MiMo returned an incomplete agent response.")
-    return choices[0].get("message") or {}
 
 
 def _normalise_payload(payload: Any) -> list[dict[str, Any]]:
@@ -410,75 +360,160 @@ def _monte_carlo(candidate: dict[str, Any], simulations: int = MONTE_CARLO_RUNS)
     }
 
 
-def _agent_tools() -> list[dict[str, Any]]:
-    def tool(name: str, description: str, properties: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
-        return {
-            "type": "function",
-            "function": {
-                "name": name,
-                "description": description,
-                "parameters": {
-                    "type": "object",
-                    "properties": properties or {},
-                    "required": required or [],
-                    "additionalProperties": False,
-                },
-            },
-        }
+def _select_native_hypotheses(sweep: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rank development hypotheses separately by family and strategy."""
+    groups = sweep.get("groups", {})
+    selected = []
+    for family in ("RF", "EO", "OU", "MT", "DF"):
+        for strategy in ("NATIVE", "BUBBLE"):
+            if strategy == "BUBBLE" and family not in {"EO", "OU"}:
+                continue
+            candidates = []
+            for summary in sweep.get("hypothesis_groups", []):
+                if summary.get("family") != family or summary.get("strategy", "NATIVE") != strategy:
+                    continue
+                hypothesis_id = summary.get("hypothesis_id")
+                if hypothesis_id not in groups:
+                    continue
+                usable = [
+                    row for row in summary.get("timeframe_results", [])
+                    if int(row.get("signals", 0) or 0) >= MIN_RESEARCH_SIGNALS
+                    and row.get("edge_pp") is not None
+                ]
+                positive = [row for row in usable if float(row["edge_pp"]) >= 1.5]
+                if not positive:
+                    continue
+                n = sum(int(row.get("signals", 0) or 0) for row in usable)
+                weighted_edge = sum(
+                    float(row["edge_pp"]) * int(row["signals"]) for row in usable
+                ) / max(1, n)
+                rank = (
+                    len(positive),
+                    sum(float(row["edge_pp"]) for row in positive) / len(positive),
+                    weighted_edge, n,
+                )
+                candidates.append((rank, summary, usable))
+            if not candidates:
+                continue
+            _rank, summary, usable = max(candidates, key=lambda item: item[0])
+            selected.append({
+                "hypothesis_id": summary["hypothesis_id"],
+                "symbol": summary.get("symbol", ""),
+                "family": family, "strategy": strategy,
+                "pick": summary.get("pick", ""),
+                "development_positive_timeframes": len([
+                    row for row in usable if float(row["edge_pp"]) >= 1.5
+                ]),
+                "development_signals": sum(int(row.get("signals", 0) or 0) for row in usable),
+                "development_weighted_edge_pp": round(_rank[2], 3),
+                "timeframes_available": [str(row.get("timeframe", "")) for row in usable],
+                "selection_reason": "Selected using development data only; the holdout has not been inspected.",
+            })
+    return selected[:MAX_AGENT_HYPOTHESES]
 
-    return [
-        tool("profile_live_deriv_data", "Inspect selected live Deriv market data, coverage and the strict 20-minute fresh-capture gate."),
-        tool("read_shared_research_memory", "Read previous validated notes across five independent family engines and separate EO/OU Bubble variants."),
-        tool("run_family_sweep", "Run deterministic backward-looking walk-forward calculations for RF, EO, OU, MT and DF independently, plus distinct EO/OU Bubble variants, using the market, period, timeframe and direction settings supplied in this run. The newest tick is T0; every historical prediction input ends before its target tick."),
-        tool(
-            "verify_family_hypotheses",
-            "Run server-side 1,000-simulation block-bootstrap and null Monte Carlo checks for one to five hypothesis IDs selected from the sweep. Never alter a family baseline or gate.",
-            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5}},
-            ["hypothesis_ids"],
-        ),
-        tool(
-            "save_validated_research",
-            "Save research notes only when a hypothesis passes the server-side independent-timeframe and statistical-validation gates.",
-            {"hypothesis_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5}},
-            ["hypothesis_ids"],
-        ),
-    ]
+
+def _apply_holm_correction(groups: list[dict[str, Any]], alpha: float = HOLM_ALPHA) -> dict[str, Any]:
+    """Apply Holm-Bonferroni to all timeframe p-values in one agent run."""
+    tests = []
+    for group in groups:
+        for row in group.get("window_results", []):
+            p_value = row.get("null_monte_carlo_p_value")
+            if p_value is not None and row.get("status") != "DUPLICATE_SAMPLE":
+                tests.append((float(p_value), row))
+    tests.sort(key=lambda item: item[0])
+    running, total = 0.0, len(tests)
+    for index, (p_value, row) in enumerate(tests):
+        running = max(running, min(1.0, (total - index) * p_value))
+        raw_valid = bool(row.get("validated"))
+        row["pre_holm_validated"] = raw_valid
+        row["holm_adjusted_p_value"] = round(running, 6)
+        row["multiple_testing_alpha"] = alpha
+        row["multiple_testing_tests"] = total
+        row["multiple_testing_pass"] = running <= alpha
+        row["validated"] = raw_valid and running <= alpha
+        if row["validated"]:
+            row["status"] = "VALIDATED"
+        elif raw_valid:
+            row["status"] = "NOT_VALIDATED_MULTIPLE_TESTS"
+    for group in groups:
+        passed = list(dict.fromkeys(
+            str(row.get("timeframe", ""))
+            for row in group.get("window_results", []) if row.get("validated")
+        ))
+        group["validated_timeframes"] = passed
+        group["validated"] = len(passed) >= 2
+        group["validation_note"] = (
+            "Different timeframe holdout sequences passed after Holm correction. "
+            "Timeframe windows may overlap and are not claimed to be statistically independent."
+            if group["validated"] else
+            f"Only {len(passed)} timeframe holdout sequence(s) passed Holm correction; at least two are required."
+        )
+    return {
+        "tests": total, "alpha": alpha,
+        "method": "Holm-Bonferroni step-down family-wise error correction",
+        "hypotheses_tested": len(groups),
+    }
+
+
+def _reflection_for_group(group: dict[str, Any]) -> list[str]:
+    """Write auditable lessons from the observed holdout failures."""
+    lessons = []
+    for row in group.get("window_results", []):
+        tf = str(row.get("timeframe", "timeframe"))
+        if row.get("status") == "DUPLICATE_SAMPLE":
+            lessons.append(f"{tf}: repeated holdout sequence; it cannot count as new evidence.")
+        elif row.get("status") == "INSUFFICIENT_SAMPLE":
+            lessons.append(f"{tf}: holdout sample {row.get('signals', 0)} is below the required {row.get('required_signals', MIN_RESEARCH_SIGNALS)}.")
+        elif row.get("edge_pp") is not None and float(row["edge_pp"]) < 1.5:
+            lessons.append(f"{tf}: holdout edge {row['edge_pp']} pp did not reach the 1.5 pp gate.")
+        elif row.get("block_bootstrap_windows") and not all(
+            item.get("lower_bound_pass") and item.get("probability_pass")
+            for item in row["block_bootstrap_windows"]
+        ):
+            lessons.append(f"{tf}: bootstrap confidence did not exceed the family baseline at every block size.")
+        elif row.get("holm_adjusted_p_value") is not None and not row.get("multiple_testing_pass"):
+            lessons.append(f"{tf}: Holm-adjusted p={row['holm_adjusted_p_value']} failed the run-wide threshold.")
+        elif not row.get("validated"):
+            lessons.append(f"{tf}: holdout statistical acceptance was not achieved.")
+    if group.get("validated"):
+        lessons.append("Passed distinct chronological holdout sequences after multiple-testing correction; research evidence only.")
+    return lessons or ["No single failure reason was isolated; keep the gates fixed and gather more holdout data."]
 
 
 class QuantLabAgent:
+    """PIPBOX Native agent: observe, plan, calculate, critique, verify and reflect."""
+
     def start(self, payload: Any) -> str:
         global _last_start_time
         markets = _normalise_payload(payload)
         config = payload.get("config", {}) if isinstance(payload, dict) else {}
-        requested_market = str(config.get("market", "ALL") or "ALL")
-        selected = markets if requested_market in {"ALL", "all", ""} else [
-            market for market in markets if market["symbol"] == requested_market
+        requested = str(config.get("market", "ALL") or "ALL")
+        selected = markets if requested in {"ALL", "all", ""} else [
+            row for row in markets if row["symbol"] == requested
         ]
         if not selected:
-            raise ValueError("The selected research market has no fresh live tick sample.")
+            raise ValueError("The selected market has no fresh public Deriv ticks.")
         profile = _profile(selected)
         if not profile["sweep_ready"]:
-            raise ValueError("Quant Lab needs at least 20 minutes of fresh live tick capture for the selected market scope.")
+            raise ValueError("PIPBOX Native needs at least 20 minutes of fresh public Deriv tick capture.")
         now = time.time()
         with _runs_lock:
             if self._has_running_job():
-                raise RuntimeError("A Quant Lab agent run is already active.")
+                raise RuntimeError("A PIPBOX Native research run is already active.")
             if now - _last_start_time < 300:
-                raise RuntimeError("Quant Lab research has a 5-minute safety cooldown. Please retry after it expires.")
+                raise RuntimeError("PIPBOX Native has a five-minute research cooldown.")
             _last_start_time = now
             run_id = secrets.token_urlsafe(18)
             _runs[run_id] = {
                 "status": "queued", "created_at": int(now), "result": None,
-                "error": None, "events": [], "progress": "Agent queued.",
+                "error": None, "events": [], "progress": "PIPBOX Native queued.",
             }
         self._append_event(run_id, {
             "kind": "agent", "phase": "queued", "title": "PIPBOX::AGENT queued",
-            "detail": "Waiting for Xiaomi MiMo to begin the research run.",
+            "detail": "Native planner is waiting to inspect the public Deriv sample.",
         })
         threading.Thread(
-            target=self._run_background,
-            args=(run_id, selected, config),
-            daemon=True,
+            target=self._run_background, args=(run_id, selected, config), daemon=True
         ).start()
         return run_id
 
@@ -493,41 +528,28 @@ class QuantLabAgent:
             if not row:
                 return
             events = row.setdefault("events", [])
-            events.append({
-                "seq": len(events) + 1,
-                "timestamp": int(time.time() * 1000),
-                **event,
-            })
+            events.append({"seq": len(events) + 1, "timestamp": int(time.time() * 1000), **event})
             del events[:-180]
-            row["progress"] = str(event.get("detail") or event.get("title") or row.get("progress", ""))[:500]
+            row["progress"] = str(event.get("detail") or event.get("title") or "")[:500]
 
-    def _run_background(
-        self,
-        run_id: str,
-        markets: list[dict[str, Any]],
-        config: dict[str, Any],
-    ) -> None:
+    def _run_background(self, run_id: str, markets: list[dict[str, Any]], config: dict[str, Any]) -> None:
         with _runs_lock:
             if run_id in _runs:
                 _runs[run_id]["status"] = "running"
         self._append_event(run_id, {
             "kind": "agent", "phase": "running", "title": "PIPBOX::AGENT running",
-            "detail": "MiMo is profiling live Deriv data and reading shared research memory.",
+            "detail": "Auditing live Deriv data and building the five-family research plan.",
         })
         try:
-            result = self.run({
-                "markets": [
-                    {"symbol": market["symbol"], "ticks": market["ticks"]}
-                    for market in markets
-                ],
-                "config": config,
-            }, event_sink=lambda event: self._append_event(run_id, event))
+            result = self.run(
+                {"markets": [{"symbol": row["symbol"], "ticks": row["ticks"]} for row in markets], "config": config},
+                event_sink=lambda event: self._append_event(run_id, event),
+            )
             with _runs_lock:
                 if run_id in _runs:
                     _runs[run_id].update({
                         "status": "complete", "result": result,
-                        "finished_at": int(time.time()),
-                        "progress": "The research run is complete.",
+                        "finished_at": int(time.time()), "progress": "PIPBOX Native research complete.",
                     })
         except Exception as exc:
             with _runs_lock:
@@ -537,7 +559,7 @@ class QuantLabAgent:
                         "finished_at": int(time.time()),
                     })
             self._append_event(run_id, {
-                "kind": "agent", "phase": "failed", "title": "Research run failed",
+                "kind": "agent", "phase": "failed", "title": "Native research failed",
                 "detail": str(exc)[:500],
             })
 
@@ -546,477 +568,379 @@ class QuantLabAgent:
         with _runs_lock:
             row = _runs.get(run_id)
             if not row:
-                return {"ok": False, "status": "not_found", "error": "Quant Lab run was not found or has expired."}
+                return {"ok": False, "status": "not_found", "error": "PIPBOX Native run not found or expired."}
             result = dict(row)
             result["events"] = list(row.get("events", []))
             return result
 
-    def run(
-        self,
-        payload: Any,
-        event_sink: Callable[[dict[str, Any]], None] | None = None,
-    ) -> dict[str, Any]:
+    def run(self, payload: Any, event_sink: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
         if not _agent_lock.acquire(blocking=False):
-            raise RuntimeError("A Quant Lab agent run is already active. Wait for that run to finish.")
+            raise RuntimeError("A PIPBOX Native research run is already active.")
         try:
             markets = _normalise_payload(payload)
             config = payload.get("config", {}) if isinstance(payload, dict) else {}
-            selected_market = str(config.get("market", "ALL") or "ALL")
-            selected = markets if selected_market in {"ALL", "all", ""} else [
-                market for market in markets if market["symbol"] == selected_market
+            market_scope = str(config.get("market", "ALL") or "ALL")
+            selected = markets if market_scope in {"ALL", "all", ""} else [
+                row for row in markets if row["symbol"] == market_scope
             ]
             if not selected:
-                raise ValueError("No live market data was received for the selected market.")
+                raise ValueError("No public Deriv data was received for the selected market.")
             profile = _profile(selected)
+            if not profile["sweep_ready"]:
+                raise ValueError("The selected market scope has not met the 20-minute live capture gate.")
             run_config = {
-                "market": selected_market,
-                "period": str(config.get("period", "1w") or "1w"),
-                "timeframe": str(config.get("timeframe", "1d") or "1d"),
+                "market": market_scope,
+                "period": str(config.get("period", "20m") or "20m"),
+                "timeframe": str(config.get("timeframe", "5m") or "5m"),
                 "multi_timeframe": config.get("multi_timeframe", True) is not False,
                 "direction": str(config.get("direction", "DOWN") or "DOWN").upper(),
             }
+            selected_timeframes = (
+                [label for label, _ in RESEARCH_TIMEFRAMES]
+                if run_config["multi_timeframe"] else [run_config["timeframe"]]
+            )
             context: dict[str, Any] = {
-                "markets": selected,
-                "profile": profile,
-                "config": run_config,
-                "candidates": {},
-                "groups": {},
-                "sweep": None,
-                "sweep_done": False,
-                "verification": {},
-                "verified_groups": {},
-                "saved": [],
-                "steps": [],
-                "events": [],
+                "markets": selected, "profile": profile, "config": run_config,
+                "sweep": None, "sweep_done": False, "groups": {},
+                "selected_hypotheses": [], "verified_groups": {}, "saved": [],
+                "steps": [], "events": [],
                 "client_memory": [row for row in (payload.get("shared_memory") or []) if isinstance(row, dict)][-100:],
-                "memory_updates": [],
+                "memory_updates": [], "lessons": [], "multiple_testing": {},
             }
 
             def emit(event: dict[str, Any]) -> None:
-                safe_event = dict(event)
-                context["events"].append(safe_event)
+                context["events"].append(dict(event))
                 del context["events"][:-180]
                 if event_sink:
-                    event_sink(safe_event)
+                    event_sink(dict(event))
 
+            latest = max((row["ticks"][-1] for row in selected), key=lambda row: row[0])
             emit({
-                "kind": "agent", "phase": "initializing",
-                "title": "MiMo · research session initialized",
-                "detail": "Reading market, research period, timeframe and direction settings.",
-                "config": run_config,
-                "coverage": {
-                    "markets": profile["markets_received"],
-                    "markets_passing_20m_gate": profile["markets_passing_20m_gate"],
-                },
+                "kind": "agent", "phase": "observe",
+                "title": "PIPBOX::AGENT · observe public Deriv data",
+                "detail": (
+                    f"{profile['markets_received']} allowed markets; {profile['markets_passing_20m_gate']} pass "
+                    "the fresh 20-minute gate. Checking timestamps, digit bounds, prices and sample coverage."
+                ),
+                "coverage": profile,
             })
-            system = (
-                "You are the Xiaomi MiMo autonomous quantitative research agent for a Deriv Volatility scanner. "
-                "You are a research agent, NOT a trading agent. Never place orders, ask for account credentials, "
-                "change strategy code, arm execution, claim guaranteed profit, or invent measurements. "
-                "The deterministic research tools are the only source of numeric truth. Use ReAct: observe, "
-                "choose a tool, inspect its observation, reflect on weak or contradictory evidence, verify, "
-                "and save only validated findings. RF, EO, OU, MT and DF are five independent families. "
-                "Bubble is a separate optional strategy only within EO and OU; never merge it with native logic. "
-                "RF uses price momentum and price context; EO uses conditional digit parity transitions; OU uses "
-                "300-digit MOST/LEAST frequency leaders plus its exact three-tick cascade; MT uses only the "
-                "five-window Digit Transition Mesh and MUST NOT use price zones, price touch or technical-price "
-                "confluence; DF uses the least-likely next digit as a non-match barrier. "
-                "Each historical prediction is anchored at its decision tick and uses only earlier ticks. "
-                "Future ticks are used only to verify already-created predictions. Respect per-timeframe data "
-                "coverage and explicitly mark insufficient history or sample sizes. When multi-timeframe mode is OFF, "
-                "calculate only the selected focus timeframe and never claim independent multi-timeframe validation. "
-                "Scores are research heuristics, "
-                "not calibrated probabilities. Do not relax family, sample, bootstrap or Monte Carlo gates. "
-                "Compare evidence within each family, not by mixing incomparable score scales. "
-                "Do not reveal private chain-of-thought; give concise summaries of tool actions and evidence."
-            )
-            messages: list[dict[str, Any]] = [
-                {"role": "system", "content": system},
-                {
-                    "role": "user",
-                    "content": (
-                        "Run a five-family research sweep using the supplied public live Deriv sample. "
-                        "Profile the sample, read shared memory, run the deterministic family sweep, review "
-                        "its separate family/timeframe results, choose up to five evidence-backed hypotheses "
-                        "for statistical verification, and save only validated findings. "
-                        "The current tick is T0; all input calculations must look backward from it. "
-                        "Research settings: " + json.dumps(run_config, ensure_ascii=False) +
-                        ". Live sample profile: " + json.dumps(profile, ensure_ascii=False)
-                    ),
-                },
-            ]
-            # Run the numeric preflight deterministically before calling the language model.
-            # This guarantees that the Chalkboard receives real family calculations even
-            # when MiMo is still considering which hypotheses should be verified.
-            preflight_results = {}
-            for preflight_tool in (
-                "profile_live_deriv_data",
-                "read_shared_research_memory",
-                "run_family_sweep",
-            ):
+            emit({
+                "kind": "agent", "phase": "plan",
+                "title": "PIPBOX::AGENT · plan locked",
+                "detail": (
+                    f"Scope {market_scope}; period {run_config['period']}; "
+                    f"{len(selected_timeframes)} timeframe split(s). RF, EO, OU, MT and DF remain separate. "
+                    "EO/OU Bubble is separate. Development data selects candidates; holdout is sealed for verification."
+                ),
+                "config": run_config, "timeframes": selected_timeframes,
+                "anchor_timestamp": latest[0], "anchor_digit": latest[1], "anchor_price": latest[2],
+            })
+            for name in ("profile_live_deriv_data", "read_shared_research_memory", "run_family_sweep"):
                 emit({
                     "kind": "agent", "phase": "tool_start",
-                    "title": "PIPBOX::AGENT · " + preflight_tool,
-                    "detail": "Running the deterministic research preflight.",
-                    "tool": preflight_tool,
+                    "title": "PIPBOX::AGENT · " + name,
+                    "detail": "Executing a bounded native research action.", "tool": name,
                 })
-                observation = self._execute_tool(preflight_tool, {}, context, emit)
-                preflight_results[preflight_tool] = observation
+                result = self._execute_tool(name, {}, context, emit)
                 context["steps"].append({
-                    "tool": preflight_tool,
-                    "observation": self._step_summary(preflight_tool, observation),
-                    "ok": bool(observation.get("ok", True)),
+                    "tool": name, "observation": self._step_summary(name, result),
+                    "ok": bool(result.get("ok", True)),
                 })
                 emit({
                     "kind": "agent", "phase": "tool_complete",
-                    "title": "Preflight observation · " + preflight_tool,
-                    "detail": self._step_summary(preflight_tool, observation),
-                    "tool": preflight_tool,
-                    "ok": bool(observation.get("ok", True)),
+                    "title": "Observation · " + name,
+                    "detail": self._step_summary(name, result),
+                    "tool": name, "ok": bool(result.get("ok", True)),
                 })
-            sweep_observation = preflight_results.get("run_family_sweep", {})
-            messages[1]["content"] += (
-                "\nDeterministic preflight observations (numeric source of truth): "
-                + json.dumps({
-                    "data_profile": preflight_results.get("profile_live_deriv_data", {}),
-                    "shared_memory": preflight_results.get("read_shared_research_memory", {}),
-                    "family_sweep": {
-                        key: sweep_observation.get(key)
-                        for key in (
-                            "selected_market", "selected_period", "selected_timeframe",
-                            "direction", "anchor_timestamp", "coverage_days",
-                            "timeframe_coverage", "hypothesis_groups", "candidate_count",
-                            "tested_families", "tested_bubble_variants", "tested_timeframes",
-                            "family_shortlists", "method",
-                        )
-                    },
-                }, ensure_ascii=False)[:26000]
-            )
-            emit({
-                "kind": "agent", "phase": "thinking",
-                "title": "PIPBOX::AGENT · MiMo reasoning",
-                "detail": "Reading deterministic family calculations and selecting hypotheses for statistical verification.",
-            })
-            final_text = ""
-            tool_schemas = _agent_tools()
-            for step_index in range(MAX_AGENT_STEPS):
-                message = _mimo_call(messages, tool_schemas)
-                calls = message.get("tool_calls") if isinstance(message, dict) else None
-                if not calls:
-                    final_text = str(message.get("content") or "").strip()
-                    emit({
-                        "kind": "agent", "phase": "summary",
-                        "title": "MiMo · research interpretation",
-                        "detail": final_text[:700],
+
+            selected_hypotheses = _select_native_hypotheses(context["sweep"])
+            context["selected_hypotheses"] = selected_hypotheses
+            for item in selected_hypotheses:
+                emit({
+                    "kind": "agent", "phase": "hypothesis_selected",
+                    "title": "PIPBOX::AGENT · hypothesis selected",
+                    "detail": (
+                        f"{item['symbol']} {item['family']} {item['strategy']} {item['pick']}: "
+                        f"{item['development_positive_timeframes']} development split(s) show >=1.5 pp edge "
+                        "with at least 80 observations. Holdout results have not been inspected."
+                    ),
+                    "hypothesis_id": item["hypothesis_id"], "family": item["family"],
+                    "strategy": item["strategy"], "market": item["symbol"],
+                    "timeframes": item["timeframes_available"], "evidence": item,
+                })
+            if not selected_hypotheses:
+                emit({
+                    "kind": "agent", "phase": "critique",
+                    "title": "No development hypothesis cleared the screen",
+                    "detail": (
+                        "No family/strategy group had at least 80 development observations and >=1.5 pp edge "
+                        "in one or more timeframe splits. Current T0 candidates remain visible; no weak hypothesis is verified."
+                    ),
+                })
+            else:
+                emit({
+                    "kind": "agent", "phase": "critique",
+                    "title": "PIPBOX::AGENT · falsification review",
+                    "detail": (
+                        "Checking family-specific baselines, development sample sizes, backward-only features, "
+                        "purged outcome horizons and the sealed holdout. Timeframes can overlap; they are not treated as independent."
+                    ),
+                })
+                verification = self._execute_tool(
+                    "verify_family_hypotheses",
+                    {"hypothesis_ids": [row["hypothesis_id"] for row in selected_hypotheses]},
+                    context, emit,
+                )
+                context["steps"].append({
+                    "tool": "verify_family_hypotheses",
+                    "observation": self._step_summary("verify_family_hypotheses", verification),
+                    "ok": bool(verification.get("ok", True)),
+                })
+                group_rows = list(verification.get("groups", []))
+                context["multiple_testing"] = _apply_holm_correction(group_rows)
+                context["verified_groups"] = {row["hypothesis_id"]: row for row in group_rows}
+                for group in group_rows:
+                    lessons = _reflection_for_group(group)
+                    context["lessons"].append({
+                        "hypothesis_id": group.get("hypothesis_id"),
+                        "symbol": group.get("symbol"), "family": group.get("family"),
+                        "strategy": group.get("strategy"), "pick": group.get("pick"),
+                        "validated": bool(group.get("validated")),
+                        "lessons": lessons, "research_only": True,
                     })
-                    break
-                assistant_turn = {
-                    "role": "assistant",
-                    "content": message.get("content"),
-                    "tool_calls": calls,
-                }
-                # Keep MiMo thinking context for subsequent tool-call rounds.
-                # Private reasoning is never exposed in the browser Chalkboard.
-                if message.get("reasoning_content") is not None:
-                    assistant_turn["reasoning_content"] = message.get("reasoning_content")
-                messages.append(assistant_turn)
-                for call in calls:
-                    fn = call.get("function", {}) if isinstance(call, dict) else {}
-                    name = str(fn.get("name", ""))
-                    try:
-                        arguments = json.loads(fn.get("arguments") or "{}")
-                        if not isinstance(arguments, dict):
-                            raise ValueError("Tool arguments must be an object.")
-                        emit({
-                            "kind": "agent", "phase": "tool_start",
-                            "title": "MiMo selected tool · " + (name or "unknown"),
-                            "detail": "Running a deterministic research operation and recording its observations.",
-                            "tool": name,
-                        })
-                        result = self._execute_tool(name, arguments, context, emit)
-                        observation = self._step_summary(name, result)
-                        step = {
-                            "tool": name, "observation": observation,
-                            "ok": bool(result.get("ok", True)) if isinstance(result, dict) else True,
-                        }
-                        context["steps"].append(step)
-                        emit({
-                            "kind": "agent", "phase": "tool_complete",
-                            "title": "MiMo observation · " + (name or "unknown"),
-                            "detail": observation,
-                            "tool": name, "ok": step["ok"],
-                        })
-                    except Exception as exc:
-                        result = {"ok": False, "error": str(exc)[:350]}
-                        context["steps"].append({
-                            "tool": name or "unknown_tool",
-                            "observation": str(exc)[:350], "ok": False,
-                        })
-                        emit({
-                            "kind": "agent", "phase": "tool_error",
-                            "title": "Research tool blocked",
-                            "detail": str(exc)[:500], "tool": name, "ok": False,
-                        })
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": str(call.get("id", "")),
-                        "content": json.dumps(result, ensure_ascii=False)[:18000],
+                    emit({
+                        "kind": "agent", "phase": "reflexion",
+                        "title": "Evidence accepted" if group.get("validated") else "Rejection analysis",
+                        "detail": " ".join(lessons),
+                        "hypothesis_id": group.get("hypothesis_id"),
+                        "family": group.get("family"), "strategy": group.get("strategy"),
+                        "market": group.get("symbol"), "validated": bool(group.get("validated")),
+                        "window_results": group.get("window_results", []),
                     })
                 emit({
-                    "kind": "agent", "phase": "reflexion",
-                    "title": "MiMo · inspect and reflect",
-                    "detail": "Comparing family outcomes, timeframe coverage, baselines and failed validation gates.",
-                    "step": step_index + 1,
+                    "kind": "agent", "phase": "multiple_testing",
+                    "title": "Run-wide multiple-testing correction",
+                    "detail": (
+                        f"Holm-Bonferroni applied to {context['multiple_testing']['tests']} holdout tests "
+                        f"from {context['multiple_testing']['hypotheses_tested']} hypotheses at alpha 0.05."
+                    ),
+                    "multiple_testing": context["multiple_testing"],
                 })
-            if not final_text:
-                message = _mimo_call(messages, [])
-                final_text = str(message.get("content") or "").strip()
-            if not final_text:
-                final_text = self._fallback_summary(context)
+                valid_ids = [
+                    key for key, row in context["verified_groups"].items()
+                    if row.get("validated") is True
+                ]
+                if valid_ids:
+                    saved = self._execute_tool(
+                        "save_validated_research", {"hypothesis_ids": valid_ids}, context, emit
+                    )
+                    context["steps"].append({
+                        "tool": "save_validated_research",
+                        "observation": self._step_summary("save_validated_research", saved),
+                        "ok": bool(saved.get("ok", True)),
+                    })
+                    emit({
+                        "kind": "agent", "phase": "tool_complete",
+                        "title": "Validated research memory updated",
+                        "detail": self._step_summary("save_validated_research", saved),
+                        "tool": "save_validated_research",
+                    })
+                else:
+                    emit({
+                        "kind": "agent", "phase": "review_complete",
+                        "title": "No hypothesis passed holdout",
+                        "detail": "No finding was promoted. Rejection lessons were stored; family gates and trading settings were not changed.",
+                    })
+                with _memory_lock:
+                    for lesson in context["lessons"]:
+                        _shared_memory.append({
+                            "created_at": int(time.time()), "kind": "research_lesson", **lesson
+                        })
+                    del _shared_memory[:-100]
+            if not context["multiple_testing"]:
+                context["multiple_testing"] = {
+                    "tests": 0, "alpha": HOLM_ALPHA,
+                    "method": "Holm-Bonferroni step-down family-wise error correction",
+                    "hypotheses_tested": 0,
+                }
+            summary = self._native_summary(context)
+            emit({
+                "kind": "agent", "phase": "summary",
+                "title": "PIPBOX::AGENT · final research decision",
+                "detail": summary[:700],
+                "validated_hypotheses": sum(bool(row.get("validated")) for row in context["verified_groups"].values()),
+                "selected_hypotheses": len(selected_hypotheses),
+            })
             emit({
                 "kind": "agent", "phase": "complete",
                 "title": "PIPBOX::AGENT complete",
-                "detail": "Research completed. No trading execution was requested or touched.",
+                "detail": "Native research complete. No trade was executed or armed by the agent.",
             })
             return {
-                "ok": True,
-                "provider": "Xiaomi MiMo",
-                "model": MIMO_MODEL,
-                "agent": "ReAct + Reflexion",
-                "profile": profile,
-                "config": run_config,
-                "steps": context["steps"],
-                "events": context["events"],
-                "sweep": self._public_sweep(context),
-                "verification": list(context["verification"].values()),
+                "ok": True, "provider": AGENT_PROVIDER, "model": AGENT_MODEL,
+                "agent": "Observe → Plan → Calculate → Rank → Critique → Verify → Reflect",
+                "profile": profile, "config": run_config, "steps": context["steps"],
+                "events": context["events"], "sweep": self._public_sweep(context),
+                "selected_hypotheses": selected_hypotheses,
+                "verification": list(context["verified_groups"].values()),
                 "verified_hypotheses": list(context["verified_groups"].values()),
                 "saved_reports": context["saved"],
                 "shared_memory_updates": context["memory_updates"],
+                "research_lessons": context["lessons"],
                 "shared_memory_count": public_status()["memory_count"],
-                "summary": final_text[:7000],
-                "research_only": True,
-                "execution_touched": False,
+                "multiple_testing": context["multiple_testing"],
+                "summary": summary[:7000], "research_only": True, "execution_touched": False,
             }
         finally:
             _agent_lock.release()
 
-    def _execute_tool(
-        self,
-        name: str,
-        arguments: dict[str, Any],
-        context: dict[str, Any],
-        emit: Callable[[dict[str, Any]], None] | None = None,
-    ) -> dict[str, Any]:
+    def _execute_tool(self, name: str, arguments: dict[str, Any], context: dict[str, Any], emit=None) -> dict[str, Any]:
         if name == "profile_live_deriv_data":
             return {"ok": True, **context["profile"]}
         if name == "read_shared_research_memory":
             with _memory_lock:
-                server_notes = list(_shared_memory[-12:])
-                server_count = len(_shared_memory)
-            client_notes = list(context.get("client_memory", [])[-40:])
-            combined = (server_notes + client_notes)[-40:]
+                notes, count = list(_shared_memory[-20:]), len(_shared_memory)
+            client = list(context.get("client_memory", [])[-40:])
+            combined = (notes + client)[-50:]
             return {
-                "ok": True,
-                "memory_count": server_count + len(client_notes),
-                "server_memory_count": server_count,
-                "browser_persistent_memory_count": len(client_notes),
-                "notes": combined,
-                "scope": "five families and separate EO/OU Bubble strategies; browser memory is local to this browser",
+                "ok": True, "memory_count": count + len(client),
+                "validated_findings": [row for row in combined if row.get("validated") is True][-20:],
+                "research_lessons": [row for row in combined if row.get("validated") is False][-20:],
+                "scope": "memory can prioritise research only; it cannot alter formulas, baselines, gates or trading",
             }
         if name == "run_family_sweep":
             if context.get("sweep_done"):
-                previous = context.get("sweep_tool_result", {})
-                return {**previous, "cached": True, "note": "The deterministic family sweep is already complete for this run; returning the same observations without recalculating."}
-            if not context["profile"]["sweep_ready"]:
-                return {
-                    "ok": False, "status": "WAITING_FOR_20_MINUTES",
-                    "markets_passing_20m_gate": context["profile"]["markets_passing_20m_gate"],
-                    "minimum_live_minutes": MIN_LIVE_SPAN_SECONDS // 60,
-                }
+                return {"ok": True, "cached": True}
             if emit:
                 emit({
                     "kind": "calculation", "phase": "family_sweep_start",
-                    "title": "Deterministic five-family calculation engine",
-                    "detail": "RF, EO, OU, MT and DF calculate independently; EO/OU Bubble remains separate.",
+                    "title": "Native five-family calculation sweep",
+                    "detail": "RF, EO, OU, MT and DF remain separate; EO/OU Bubble remains separate. Ranking reads development outcomes only.",
                     "families": ["RF", "EO", "OU", "MT", "DF"],
                 })
             sweep = build_family_sweep(context["markets"], context["config"], progress=emit)
-            context["sweep"] = sweep
-            context["candidates"] = sweep["candidates"]
-            context["groups"] = sweep["groups"]
-            context["sweep_done"] = True
-            summaries = sweep["hypothesis_groups"]
-            by_family: dict[str, list[dict[str, Any]]] = {}
-            for family in ("RF", "EO", "OU", "MT", "DF"):
-                family_rows = [row for row in summaries if row["family"] == family]
-                family_rows.sort(key=lambda row: (
-                    row["best_edge_pp"] if row["best_edge_pp"] is not None else -999,
-                    row["total_signals"],
-                ), reverse=True)
-                by_family[family] = family_rows[:6]
-
-            timeframe_results: dict[str, list[dict[str, Any]]] = {}
-            for label in sweep["timeframe_results"]:
-                rows = sweep["timeframe_results"].get(label, [])
-                rows = sorted(rows, key=lambda row: (
-                    row["edge_pp"], row["signals"], row["score"]
-                ), reverse=True)
-                timeframe_results[label] = [{
-                    "hypothesis_id": row["hypothesis_id"],
-                    "symbol": row["symbol"], "family": row["family"],
-                    "strategy": row["strategy"], "pick": row["pick"],
-                    "signals": row["signals"], "wins": row["wins"],
-                    "losses": row["losses"], "win_rate_pct": row["win_rate_pct"],
-                    "baseline_pct": row["baseline_pct"], "edge_pp": row["edge_pp"],
-                    "score": row["score"],
-                } for row in rows[:20]]
-            top_hypotheses = [
-                row for family in ("RF", "EO", "OU", "MT", "DF")
-                for row in by_family[family][:3]
-            ]
-            if emit:
-                emit({
-                    "kind": "calculation", "phase": "current_snapshot",
-                    "title": "Current tick · live candidate snapshot",
-                    "detail": "All current candidates use data ending at T0. Future ticks are excluded from the inputs.",
-                    "anchor_timestamp": sweep["anchor_timestamp"],
-                    "coverage_days": sweep["coverage_days"],
-                    "top_by_family": sweep["top_by_family"],
-                    "surface": sweep["surface"],
-                })
-            tool_result = {
-                "ok": True,
-                "selected_market": sweep["selected_market"],
-                "selected_period": sweep["selected_period"],
-                "selected_timeframe": sweep["selected_timeframe"],
-                "multi_timeframe": sweep["multi_timeframe"],
+            context["sweep"], context["groups"], context["sweep_done"] = sweep, sweep["groups"], True
+            return {
+                "ok": True, "selected_market": sweep["selected_market"],
+                "selected_period": sweep["selected_period"], "multi_timeframe": sweep["multi_timeframe"],
                 "timeframes_calculated": sweep["timeframes_calculated"],
-                "direction": sweep["direction"],
-                "anchor_timestamp": sweep["anchor_timestamp"],
-                "coverage_days": sweep["coverage_days"],
-                "markets_selected": sweep["markets_selected"],
-                "timeframe_coverage": sweep["timeframe_coverage"],
-                "hypothesis_groups": len(summaries),
+                "anchor_timestamp": sweep["anchor_timestamp"], "coverage_days": sweep["coverage_days"],
+                "markets_selected": sweep["markets_selected"], "timeframe_coverage": sweep["timeframe_coverage"],
+                "hypothesis_groups": len(sweep["hypothesis_groups"]),
                 "candidate_count": sum(len(rows) for rows in sweep["timeframe_results"].values()),
                 "tested_families": ["RF", "EO", "OU", "MT", "DF"],
                 "tested_bubble_variants": ["EO BUBBLE", "OU BUBBLE"],
                 "tested_timeframes": list(sweep["timeframes_calculated"]),
-                "top_by_family": {
-                    family: sweep["top_by_family"][family][:4]
-                    for family in ("RF", "EO", "OU", "MT", "DF")
-                },
-                "family_shortlists": by_family,
-                "timeframe_results": timeframe_results,
-                "top_hypotheses": top_hypotheses,
-                "method": sweep["method"],
-                "note": "Point-in-time walk-forward. Each target prediction uses only earlier ticks; future ticks are used only for outcome verification.",
+                "development_holdout_split": "70/30 chronological", "method": sweep["method"],
             }
-            context["sweep_tool_result"] = tool_result
-            return tool_result
         if name == "verify_family_hypotheses":
-            if not context["sweep_done"]:
-                return {"ok": False, "error": "Run the deterministic five-family sweep before verification."}
             ids = arguments.get("hypothesis_ids", [])
-            if not isinstance(ids, list) or not 1 <= len(ids) <= 5:
-                raise ValueError("Select one to five hypothesis IDs from the family sweep.")
-            verified_groups = []
-            for group_id in ids:
-                if group_id not in context["groups"]:
-                    raise ValueError("A hypothesis ID is not part of this run's sweep results.")
-                result = verify_group(group_id, context["groups"][group_id])
-                context["verification"][group_id] = result
-                context["verified_groups"][group_id] = result
-                verified_groups.append(result)
+            if not context.get("sweep_done"):
+                return {"ok": False, "error": "Development sweep has not completed."}
+            if not isinstance(ids, list) or not 1 <= len(ids) <= MAX_AGENT_HYPOTHESES:
+                raise ValueError(f"Choose 1 to {MAX_AGENT_HYPOTHESES} hypothesis IDs.")
+            results = []
+            for hypothesis_id in ids:
+                if hypothesis_id not in context["groups"]:
+                    raise ValueError("Hypothesis ID is not part of this development sweep.")
+                result = verify_group(hypothesis_id, context["groups"][hypothesis_id])
+                results.append(result)
                 if emit:
                     emit({
                         "kind": "verification", "phase": "hypothesis_verified",
-                        "title": "Statistical verification · " + result["family"] + " · " + result["pick"],
-                        "detail": (
-                            str(len(result["validated_timeframes"])) + " timeframe(s) passed"
-                            if result["validated"] else
-                            "Not validated · sample, baseline edge or statistical confidence gates did not all pass."
-                        ),
+                        "title": "Holdout verification · " + result["family"] + " · " + result["pick"],
+                        "detail": result["validation_note"],
                         "family": result["family"], "strategy": result["strategy"],
-                        "market": result["symbol"], "hypothesis_id": group_id,
+                        "market": result["symbol"], "hypothesis_id": hypothesis_id,
                         "validated": result["validated"],
                         "validated_timeframes": result["validated_timeframes"],
                     })
-            return {"ok": True, "groups": verified_groups}
+            return {"ok": True, "groups": results}
         if name == "save_validated_research":
             ids = arguments.get("hypothesis_ids", [])
             if not isinstance(ids, list) or not ids:
-                raise ValueError("Supply hypothesis IDs that have passed verification.")
+                raise ValueError("No validated hypothesis IDs were supplied.")
             saved = []
-            for group_id in ids[:5]:
-                result = context.get("verified_groups", {}).get(group_id)
+            for hypothesis_id in ids[:MAX_AGENT_HYPOTHESES]:
+                result = context["verified_groups"].get(hypothesis_id)
                 if not result or not result.get("validated"):
                     continue
                 report = {
-                    "created_at": int(time.time()),
-                    "hypothesis_id": group_id,
+                    "created_at": int(time.time()), "hypothesis_id": hypothesis_id,
                     "symbol": result["symbol"], "family": result["family"],
                     "strategy": result["strategy"], "pick": result["pick"],
                     "validated_timeframes": result["validated_timeframes"],
-                    "research_only": True,
+                    "data_split": "OUT_OF_SAMPLE_HOLDOUT",
+                    "multiple_testing_method": "Holm-Bonferroni",
+                    "validated": True, "research_only": True,
                 }
-                memory_note = {**report, "validation": result.get("acceptance_rule", "")}
-                context["memory_updates"].append(memory_note)
+                note = {**report, "kind": "validated_finding", "validation": result.get("acceptance_rule", "")}
+                context["memory_updates"].append(note)
                 with _memory_lock:
                     _reports.append(report)
                     del _reports[:-40]
-                    _shared_memory.append(memory_note)
+                    _shared_memory.append(note)
                     del _shared_memory[:-100]
                 saved.append(report)
             context["saved"] = saved
             return {
                 "ok": True, "saved_count": len(saved), "saved_reports": saved,
-                "rejected_count": len(ids[:5]) - len(saved),
-                "note": "Only statistically validated findings are saved. Shared memory is in process memory and clears on restart/redeploy unless persistent storage is added.",
+                "rejected_count": len(ids) - len(saved),
+                "note": "Only holdout hypotheses passing Holm correction are saved; memory never edits live trading logic.",
             }
-        return {"ok": False, "error": "Unknown research tool. No action was performed."}
+        return {"ok": False, "error": "Unknown native research action. No action was performed."}
 
     @staticmethod
     def _step_summary(name: str, result: dict[str, Any]) -> str:
         if name == "profile_live_deriv_data":
-            return (
-                f"{result.get('markets_passing_20m_gate', 0)} selected market(s) passed "
-                f"the 20-minute fresh live-data gate."
-            )
+            return f"{result.get('markets_passing_20m_gate', 0)} market(s) passed the 20-minute live-data gate."
         if name == "read_shared_research_memory":
-            return f"Read {result.get('memory_count', 0)} shared validated family research notes."
+            return f"Read {result.get('memory_count', 0)} validated findings and research lessons."
         if name == "run_family_sweep":
-            return (
-                f"Tested {result.get('candidate_count', 0)} point-in-time candidate rows "
-                f"across {len(result.get('tested_families', []))} native families and "
-                f"{len(result.get('tested_timeframes', []))} timeframes."
-            )
+            return f"Calculated {result.get('candidate_count', 0)} rows using development-only ranking and a 70/30 holdout."
         if name == "verify_family_hypotheses":
-            groups = result.get("groups", [])
-            passed = sum(1 for row in groups if row.get("validated"))
-            return f"Statistically verified {len(groups)} hypothesis group(s); {passed} passed independent-timeframe gates."
+            passed = sum(bool(row.get("validated")) for row in result.get("groups", []))
+            return f"Verified {len(result.get('groups', []))} hypotheses on holdout; {passed} passed before Holm correction."
         if name == "save_validated_research":
-            return f"Saved {result.get('saved_count', 0)} validated family research reports."
+            return f"Saved {result.get('saved_count', 0)} holdout-validated reports."
         return str(result)[:300]
+
+    @staticmethod
+    def _native_summary(context: dict[str, Any]) -> str:
+        sweep = context.get("sweep") or {}
+        selected = context.get("selected_hypotheses", [])
+        groups = list(context.get("verified_groups", {}).values())
+        validated = [row for row in groups if row.get("validated")]
+        correction = context.get("multiple_testing", {})
+        status = []
+        for family in ("RF", "EO", "OU", "MT", "DF"):
+            group = next((row for row in groups if row.get("family") == family), None)
+            if group:
+                status.append(f"{family}: {'VALIDATED' if group.get('validated') else 'NOT VALIDATED'}")
+            elif not any(row.get("family") == family for row in selected):
+                status.append(f"{family}: no development candidate met the shortlist gate")
+        return (
+            f"PIPBOX Native analysed {sweep.get('markets_selected', 0)} market(s) across "
+            f"{len(sweep.get('timeframes_calculated', []))} timeframe split(s). "
+            f"It shortlisted {len(selected)} hypothesis(es), verified {len(groups)} on holdout, "
+            f"and validated {len(validated)} after Holm-Bonferroni correction of {correction.get('tests', 0)} tests. "
+            + "; ".join(status)
+            + ". The first 70% chose candidates; the final 30% tested them. "
+            "Rejected candidates were recorded as lessons only. No trade was placed and live trading rules were not changed."
+        )
 
     @staticmethod
     def _public_sweep(context: dict[str, Any]) -> dict[str, Any] | None:
         sweep = context.get("sweep")
         if not sweep:
             return None
-        top_hypotheses = [
+        top = [
             row for family in ("RF", "EO", "OU", "MT", "DF")
-            for row in [candidate for candidate in sweep["hypothesis_groups"] if candidate["family"] == family][:3]
+            for row in [item for item in sweep["hypothesis_groups"] if item["family"] == family][:3]
         ]
-        current_snapshots = [
-            row for family in ("RF", "EO", "OU", "MT", "DF")
-            for row in sweep["top_by_family"].get(family, [])
-        ]
-        current_snapshots.sort(
-            key=lambda row: (
-                bool(row.get("eligible")),
-                float(row.get("score", 0)),
-                int(row.get("sample", 0)),
-            ),
+        snapshots = sorted(
+            sweep.get("current_snapshots", []),
+            key=lambda row: (bool(row.get("eligible")), float(row.get("score", 0)), int(row.get("sample", 0))),
             reverse=True,
         )
         return {
@@ -1031,28 +955,10 @@ class QuantLabAgent:
             "markets_selected": sweep["markets_selected"],
             "timeframe_coverage": sweep["timeframe_coverage"],
             "hypothesis_groups": len(sweep["hypothesis_groups"]),
-            "top_hypotheses": top_hypotheses,
-            "timeframe_results": {
-                label: rows[:20] for label, rows in sweep["timeframe_results"].items()
-            },
-            "current_snapshots": current_snapshots,
+            "top_hypotheses": top,
+            "timeframe_results": {label: rows[:20] for label, rows in sweep["timeframe_results"].items()},
+            "current_snapshots": snapshots[:100],
             "current_snapshots_by_family": sweep["top_by_family"],
             "surface": sweep["surface"],
             "method": sweep["method"],
         }
-
-    @staticmethod
-    def _fallback_summary(context: dict[str, Any]) -> str:
-        if not context.get("sweep_done"):
-            return "The five-family research sweep did not complete. No report was saved."
-        groups = context.get("verified_groups", {})
-        passed = [key for key, value in groups.items() if value.get("validated")]
-        sweep = context["sweep"]
-        count = sum(len(rows) for rows in sweep["timeframe_results"].values())
-        return (
-            "Completed deterministic research across five independent families and separate EO/OU Bubble variants. "
-            + str(count) + " timeframe candidate rows were tested; "
-            + str(len(passed)) + " hypotheses passed independent-timeframe validation. "
-            "This is research evidence, not a guarantee of future profit, and no trade was executed."
-        )
-
