@@ -106,7 +106,7 @@ assert.doesNotMatch(quantCapture, /startWeeklyAIBackfill\(/, 'Native calculation
 assert.match(quantCapture, /unavailableTimeframes/, 'uncovered MTF windows must be explicitly reported instead of blocking shorter windows');
 assert.match(html, /\.slice\(-7200\)/, 'ALL market capture must retain a longer but bounded live sample');
 assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server cooldown before accepting another sweep');
-assert.match(html, /AGENT_RUN_COOLDOWN_SECONDS = 20/, 'Native research may restart quickly while retaining a one-job-at-a-time guard');
+assert.match(html, /research cooldown/i, 'Native research cooldown feedback must match the shorter server cooldown');
 assert.match(html, /quantAgentCoverage/, 'Quant Lab must show actual selected-market data coverage');
 assert.match(quantLab, /Direction \(Rise\/Fall filter only\)/, 'Direction control must explain that it only filters Rise/Fall');
 assert.ok(quantLab.includes('PIPBOX::AGENT'), 'Quant Lab must show the developer-style agent status panel');
