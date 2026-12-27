@@ -567,6 +567,7 @@ def build_family_sweep(
     for tf_label, tf_seconds in selected_timeframes:
         tf_rows: list[dict[str, Any]] = []
         eligible_markets = []
+        effective_period_by_symbol: dict[str, int] = {}
         for market in selected:
             ticks_for_market = market["ticks"]
             times_for_market = [row[0] for row in ticks_for_market]
@@ -575,13 +576,22 @@ def build_family_sweep(
                 times_for_market, times_for_market[-1] - tf_seconds, 0, end_index
             )
             span = times_for_market[-1] - times_for_market[0] if times_for_market else 0
-            has_evaluation_history = span >= period_seconds + tf_seconds
+            # Progressive MTF: use the longest evaluation window currently
+            # supported by this market, rather than blocking every short TF
+            # until the full requested period + W1 lookback has accumulated.
+            effective_period = min(period_seconds, max(0, span - tf_seconds))
+            has_evaluation_history = effective_period >= 20 * 60
             has_recent_window = end_index - start_index_for_tf >= 25
             if has_evaluation_history and has_recent_window:
                 eligible_markets.append(market)
+                effective_period_by_symbol[market["symbol"]] = effective_period
         coverage[tf_label] = {
             "required_seconds": tf_seconds,
             "required_history_seconds": period_seconds + tf_seconds,
+            "effective_evaluation_seconds": min(effective_period_by_symbol.values(), default=0),
+            "progressive_period": bool(eligible_markets) and any(
+                value < period_seconds for value in effective_period_by_symbol.values()
+            ),
             "markets_with_coverage": len(eligible_markets),
             "markets_selected": market_count,
             "status": "AVAILABLE" if eligible_markets else "INSUFFICIENT_HISTORY",
@@ -597,7 +607,8 @@ def build_family_sweep(
             rows = market["ticks"]
             timestamps = [row[0] for row in rows]
             span = timestamps[-1] - timestamps[0] if timestamps else 0
-            if span < period_seconds + tf_seconds:
+            eval_period_seconds = effective_period_by_symbol.get(market["symbol"], 0)
+            if eval_period_seconds < 20 * 60 or span < eval_period_seconds + tf_seconds:
                 continue
             aggregates: dict[str, dict[str, Any]] = {}
             minimum_eval = max(25, 1)
@@ -605,7 +616,7 @@ def build_family_sweep(
             # For each historical target, use only rows strictly before that
             # target. The time slice is anchored to the target tick, then walks
             # backwards by the selected timeframe. The target is never in input.
-            start_index = max(1, bisect_left(timestamps, timestamps[-1] - period_seconds))
+            start_index = max(1, bisect_left(timestamps, timestamps[-1] - eval_period_seconds))
             # Rank hypotheses on an earlier development interval and verify
             # them on a later chronological holdout. The target outcome horizon
             # must remain inside its partition, otherwise that prediction is purged.
@@ -809,6 +820,7 @@ def build_family_sweep(
             "selection_and_validation": "chronological 70/30 development/holdout split; ranking uses development outcomes only; verification uses holdout outcomes only",
             "boundary_purge": "development predictions whose outcome horizon crosses into holdout are excluded",
             "timeframe_caveat": "timeframe windows can overlap; different outcome sequences do not prove statistical independence",
+            "progressive_mtf": "each timeframe uses the longest evaluation period supported by its available history; short timeframes calculate immediately while longer windows remain insufficient",
             "families": list(FAMILY_NAMES),
             "bubble_strategies": ["EO", "OU"],
             "multi_timeframe": multi_timeframe,
