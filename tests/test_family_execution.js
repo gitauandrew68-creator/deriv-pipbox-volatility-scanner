@@ -125,8 +125,9 @@ assert.match(html, /weeklySweepBtn[\s\S]*?runWeeklyAISweep\(false\)/, 'manual Ru
 const auto = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(auto, /familyActive=.*familyAutoActive===activeRoute/s, 'family AUTO must require its exact active family latch');
 assert.match(auto, /aiActive=activeRoute==='ai'.*aiAutoFamily/s, 'AI AUTO must retain its separate latch');
+assert.match(auto, /quantLabActive=activeRoute==='quant-lab'.*quantLabAutoFamily/s, 'Quant Lab AUTO must have its own explicit family-scope latch');
 assert.match(auto, /globalActive=activeRoute==='bots'&&globalAutoActive/, 'Bots page AUTO must have its own explicit global AUTO latch');
-assert.match(auto, /if\(!aiActive&&!familyActive&&!globalActive\)return/, 'AUTO must require explicit AI, family, or Bots AUTO arming');
+assert.match(auto, /if\(!aiActive&&!familyActive&&!quantLabActive&&!globalActive\)return/, 'AUTO must require explicit AI, family, Quant Lab, or Bots AUTO arming');
 const autoDispatch = section('function maybeAutoExecute(', 'async function drainAutoOrderQueue(');
 assert.match(autoDispatch, /rankedFamilyStrategySignals\(\{eligibleOnly:true,minScore:75\}\)/, 'AUTO must select among the separate strategies inside the active family');
 const executeAuto = section('async function executeSignal(', 'async function manualTrade(');
@@ -136,6 +137,7 @@ assert.match(auto, /\['RF','EO','OU','MT','DF'\]\.includes\(activeRoute\)/, 'fam
 const route = section('function applyPageRoute(', 'window.addEventListener(\'hashchange\'');
 assert.match(route, /familyAutoActive!==route/, 'leaving a family page must stop its AUTO latch');
 assert.match(route, /globalAutoActive&&route!=='bots'/, 'leaving Bots page must stop its global AUTO latch');
+assert.match(route, /quantLabAutoFamily&&route!=='quant-lab'[\s\S]*?stopQuantLabAuto/, 'leaving Quant Lab must stop its AUTO latch');
 assert.match(route, /activateFamilyDeskProfile\(route\)/, 'opening a family page must activate that family profile');
 assert.match(route, /saveFamilyDeskProfile\(activeFamilyDeskProfile\)/, 'leaving a family page must save its own settings');
 assert.match(route, /familyManualArmedKey/, 'leaving a family page must clear candidate ARM');
