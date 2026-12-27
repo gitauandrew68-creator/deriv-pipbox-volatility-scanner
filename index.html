@@ -2626,7 +2626,7 @@ function quantAgentResearchGate(scope,capture,scannerLive,config={}){
   if(scope!=='ALL'){
     const selected=fresh.find(row=>row.symbol===scope);
     return selected
-      ?{ready:true,markets:[selected],freshCount:1,message:'Fresh live ticks confirmed for '+scope+'. The selected market history will now be checked and backfilled for the requested timeframe(s).'}
+      ?{ready:true,markets:[selected],freshCount:1,message:'Fresh live ticks confirmed for '+scope+'. Local cached history will be analysed immediately; uncovered timeframe windows are labelled INSUFFICIENT_HISTORY while history capture continues separately.'}
       :{ready:false,markets:[],freshCount:0,message:'Waiting for at least 100 fresh live ticks on '+scope+'. Historical data cannot replace the current live-connection check.'};
   }
   if(config.multi_timeframe!==false){
