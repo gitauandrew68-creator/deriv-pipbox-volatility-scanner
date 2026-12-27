@@ -142,3 +142,13 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Existing 3-second live tick-buffer persistence and the fast 5-minute default for the separate adjustable AI Writing Board remain unchanged. Selecting ALL on that board is still an explicit longer-history request; Quant Lab does not wait for a week of new live ticks.
 - The agent remains research-only. Its current candidate table does not place orders; the existing manual Quant Lab trade route remains limited to independently validated native Over/Under candidates and still requires the native live gate, fresh tick, explicit account authorization and manual confirmation.
 - Header, footer, backend startup and /health report the V4.5 release marker.
+
+
+## V5.1 — Quant Lab readiness and MTF research bootstrap (27 December 2026)
+
+- The Quant Lab default research scope is now one selected Volatility market with seven-timeframe MTF enabled. This avoids requesting a 13-market × seven-timeframe history payload that can exceed browser/server payload and memory limits.
+- A selected-market research run now requires a current Deriv public stream and at least 100 recent live ticks. The agent then checks the locally cached history and pages only the missing selected-market range from Deriv before submitting the research sample. The 20-minute backend span check applies to the assembled research history ending at a fresh tick, not to 20 minutes of newly captured live ticks.
+- ALL-market mode remains available for a single selected focus timeframe when MTF is OFF and the current live sample fully covers the selected research period plus timeframe. Full seven-timeframe MTF research is performed one market at a time.
+- The UI explains this data-scope rule, disables incompatible ALL + MTF requests with an actionable message, and reports live-tick readiness separately from historical coverage.
+- No changes were made to contract-family formulas, statistical acceptance rules, or execution. Quant Lab remains research-only; Demo/Real execution remains separately armed and disarmed by default.
+- These changes remove a UI gate that prevented historical backfill from starting. Live Deriv connectivity, historical pagination, and real-world out-of-sample results still require verification in the user's browser session.
