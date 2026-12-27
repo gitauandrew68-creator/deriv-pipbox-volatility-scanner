@@ -2395,22 +2395,40 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   const selectedTimeframes=config.multi_timeframe
     ?WEEKLY_AI_TIMEFRAMES
     :WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===String(config.timeframe||'5m'));
+  const minTimeframeSeconds=Math.min(60,...selectedTimeframes.map(tf=>tf.seconds));
   const maxTimeframeSeconds=Math.max(60,...selectedTimeframes.map(tf=>tf.seconds));
   const requiredSeconds=periodSeconds+maxTimeframeSeconds;
-  // Read what is already cached instead of making the AI agent wait for a full
-  // seven-day backfill. build_family_sweep calculates every covered split and
-  // explicitly labels the remaining timeframe windows INSUFFICIENT_HISTORY.
-  const cacheLookbackSeconds=config.multi_timeframe
-    ?WEEKLY_AI_SECONDS
-    :Math.min(WEEKLY_AI_SECONDS,requiredSeconds);
-  const meta=await loadWeeklyAIWindow(cacheLookbackSeconds,[scope]);
+  if(requiredSeconds>WEEKLY_AI_RETENTION_SECONDS){
+    throw new Error('The requested period plus timeframe lookback exceeds the 14-day local-history retention limit. Choose a shorter research period.');
+  }
+  if(!weeklyAICaptureEnabled){
+    throw new Error('Historical tick capture is OFF. Turn ON the local history capture control in Quant Lab before running this research period.');
+  }
+  if(!running||!ws||ws.readyState!==WebSocket.OPEN){
+    throw new Error('Start Scan and wait for the public Deriv connection before collecting the selected market history.');
+  }
+
+  // Native research now requests the complete period + longest timeframe
+  // lookback from the existing paced Deriv public-history backfill. A 1w
+  // evaluation period with seven MTF splits therefore requests up to 14 days.
+  let meta=await loadWeeklyAIWindow(requiredSeconds,[scope]);
+  let backfillResult=null;
+  if(!meta.completeLookback){
+    const coverage=$('quantAgentCoverage');
+    if(coverage)coverage.textContent=scope+' · existing local history is '+(meta.coverageSeconds/86400).toFixed(2)+'/'+(requiredSeconds/86400).toFixed(2)+' days. Fetching only missing public Deriv history…';
+    if($('quantAgentProgress'))$('quantAgentProgress').textContent='Backfilling up to '+(requiredSeconds/86400).toFixed(2)+' days of exact public Deriv ticks for '+scope+'. The live scanner continues; calculations start as soon as enough history is saved.';
+    backfillResult=await startWeeklyAIBackfill([scope],requiredSeconds);
+    weeklyAIDataLoadedAt=0;
+    meta=await loadWeeklyAIWindow(requiredSeconds,[scope]);
+  }
+
   const chunks=meta.bySymbol.get(scope)||[];
   const live=liveRows.find(row=>row.symbol===scope)?.ticks||[];
   let ticks=[];
   if(chunks.length){
     const first=chunks.reduce((value,chunk)=>Math.min(value,Number(chunk.firstTime)||Infinity),Infinity);
     const latest=chunks.reduce((value,chunk)=>Math.max(value,Number(chunk.lastTime)||0),0);
-    const snapshot=weeklySnapshot(scope,chunks,Number.isFinite(first)?first:latest-cacheLookbackSeconds,latest);
+    const snapshot=weeklySnapshot(scope,chunks,Number.isFinite(first)?first:latest-requiredSeconds,latest);
     for(let i=0;i<snapshot.times.length;i++){
       const timestamp=Number(snapshot.times[i]),digit=Number(snapshot.digits[i]),price=Number(snapshot.prices[i]);
       if(Number.isFinite(timestamp)&&Number.isInteger(digit)&&digit>=0&&digit<=9&&Number.isFinite(price)){
@@ -2428,23 +2446,35 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   }
   if(ticks.length<100)throw new Error('PIPBOX Native needs at least 100 valid cached/live ticks on '+scope+'. Keep live capture ON and try again.');
   const span=ticks.length>1?ticks[ticks.length-1][0]-ticks[0][0]:0;
-  if(span<20*60-5)throw new Error('PIPBOX Native needs at least 20 minutes of valid observations. Current selected-market sample is '+Math.max(0,span/60).toFixed(1)+' minutes; keep Start Scan running while live capture fills the sample.');
+  const minimumUsableSpan=periodSeconds+minTimeframeSeconds;
+  if(span<minimumUsableSpan-5){
+    const failed=(backfillResult?.failed||[]).join(', ');
+    const backfillIssue=backfillResult?.error|| (failed?'Deriv history backfill failed for '+failed+'.':'');
+    throw new Error(
+      'Historical research remains insufficient for '+scope+'. Period '+config.period+
+      ' needs at least '+(minimumUsableSpan/86400).toFixed(3)+' days before even the shortest selected timeframe can be tested; current exact coverage is '+
+      (span/86400).toFixed(3)+' days. '+(backfillIssue||'The selected history backfill did not reach the required boundary.')+
+      ' No hypothesis or trade was created. Keep Start Scan and local history capture ON, then run the sweep again to resume from saved pages.'
+    );
+  }
   const covered=selectedTimeframes
     .filter(tf=>span>=periodSeconds+tf.seconds-5)
     .map(tf=>tf.label);
   const unavailable=selectedTimeframes.filter(tf=>!covered.includes(tf.label)).map(tf=>tf.label);
   if($('quantAgentCoverage')){
     $('quantAgentCoverage').textContent=
-      scope+' · '+ticks.length.toLocaleString()+' exact cached/live ticks · '+(span/3600).toFixed(2)+'h available. '+
+      scope+' · '+ticks.length.toLocaleString()+' exact cached/live ticks · '+(span/86400).toFixed(2)+' days available. '+
       'Calculating covered splits now: '+(covered.join(', ')||'none yet')+
-      (unavailable.length?' · '+unavailable.join(', ')+' will be marked INSUFFICIENT_HISTORY; no seven-day wait.':' · all requested splits have coverage.');
+      (unavailable.length?' · '+unavailable.join(', ')+' remain INSUFFICIENT_HISTORY.':' · all requested splits have coverage.');
   }
   return {
     markets:[{symbol:scope,ticks,liveMinutes:span/60,spanSeconds:span}],
-    source:'available IndexedDB history + fresh live ticks',
+    source:'14-day IndexedDB history + fresh live ticks',
     requiredSeconds,
     coveredTimeframes:covered,
-    unavailableTimeframes:unavailable
+    unavailableTimeframes:unavailable,
+    historyBackfillComplete:Boolean(meta.completeLookback),
+    historyBackfillFailed:backfillResult?.failed||[]
   };
 }
 function quantAgentSidePick(group){
