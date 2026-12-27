@@ -239,6 +239,68 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertIn("not claimed to be statistically independent", groups[0]["validation_note"])
         self.assertFalse(groups[1]["validated"])
 
+    def test_build_family_sweep_separates_development_and_holdout_chronologically(self):
+        now = int(time.time())
+        ticks = [
+            (now - 1400 + index, 2, 100.0 + index * 0.001)
+            for index in range(1401)
+        ]
+
+        def fixed_even_candidate(_history):
+            return [{
+                "family": "EO", "strategy": "NATIVE", "pick": "EVEN",
+                "side": "EVEN", "baseline": 0.50, "score": 80,
+                "eligible": True, "horizon": 1, "sample": 60,
+                "transition": "2→EVEN", "calculation": {"probability": 1.0},
+                "features": {},
+            }]
+
+        market = {"symbol": "1HZ10V", "ticks": ticks}
+        with patch("quantlab_research._family_candidates", side_effect=fixed_even_candidate):
+            sweep = build_family_sweep([market], {
+                "market": "1HZ10V", "period": "20m",
+                "timeframe": "1m", "multi_timeframe": False,
+            })
+        group = sweep["groups"]["1HZ10V|EO|NATIVE|EVEN"]
+        self.assertEqual(len(group), 1)
+        candidate = group[0]
+        development = candidate["development_signals"]
+        holdout = candidate["holdout_sample"]
+        total = development + holdout
+        self.assertGreater(development, 0)
+        self.assertGreater(holdout, 0)
+        self.assertGreater(candidate["holdout_split_timestamp"], ticks[0][0])
+        self.assertGreaterEqual(development / total, 0.65)
+        self.assertLessEqual(development / total, 0.75)
+        verification = verify_group(candidate["hypothesis_id"], group, simulations=100)
+        window = verification["window_results"][0]
+        self.assertEqual(window["data_split"], "OUT_OF_SAMPLE_HOLDOUT")
+        self.assertEqual(window["signals"], holdout)
+        self.assertEqual(window["development_signals"], development)
+        self.assertEqual(window["null_resampling_block_size"], 5)
+        self.assertIn("moving-block residual bootstrap", window["null_resampling_method"])
+
+    def test_holdout_null_monte_carlo_uses_serial_residual_blocks(self):
+        candidate = {
+            "id": "1HZ10V|RF|NATIVE|RISE|1m",
+            "hypothesis_id": "1HZ10V|RF|NATIVE|RISE",
+            "symbol": "1HZ10V", "family": "RF",
+            "strategy": "NATIVE", "pick": "RISE",
+            "side": "RISE", "feature": "NATIVE",
+            "timeframe": "1m", "window_ticks": 120,
+            "baseline": 0.50, "development_signals": 120,
+            "signals": 120, "_outcomes": [1] * 120,
+            "_holdout_outcomes": [1] * 850 + [0] * 150,
+        }
+        result = verify_group(
+            candidate["hypothesis_id"], [candidate], simulations=200
+        )
+        window = result["window_results"][0]
+        self.assertTrue(window["validated"], window)
+        self.assertEqual(window["null_resampling_block_size"], 5)
+        self.assertIn("moving-block residual bootstrap", window["null_resampling_method"])
+        self.assertLessEqual(window["null_monte_carlo_p_value"], 0.05)
+
     def test_verification_uses_holdout_not_development_outcomes(self):
         candidate = {
             "id": "1HZ10V|RF|NATIVE|RISE|1m",
