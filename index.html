@@ -516,7 +516,7 @@ let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let rankedStrategySignalsCacheKey='', rankedStrategySignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null,quantAgentStatusFetchedAt=0;
-let quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled')!=='false',quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
+let quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled.v2')!=='false',quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
@@ -2268,7 +2268,6 @@ function renderAIPage(){
   renderAIExecutionControls();
   renderAITradeTable();
   renderAIChalkboard();
-  renderWeeklyAIBoardStatus();
 }
 
 function renderQuantLab(){
@@ -2877,7 +2876,10 @@ function renderAll(){
   if(route==='touch')renderTouchPage();
   if(route==='threads')renderThreadsPage();
   if(route==='ai')renderAIPage();
-  if(route==='ai')renderQuantLab();
+  if(route==='quant-lab'){
+    renderQuantLab();
+    renderWeeklyAIBoardStatus();
+  }
   renderTopBalance();
 }
 function maybeSchedulePaper(m,s){
@@ -4052,7 +4054,7 @@ $('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount)
 $('quantAgentDisarmAccountBtn')?.addEventListener('click',disarmQuantLabManualAccount);
 $('quantAgentEnableToggle')?.addEventListener('change',()=>{
   quantAgentEnabled=Boolean($('quantAgentEnableToggle').checked);
-  localStorage.setItem('pipbox.quantAgentEnabled',String(quantAgentEnabled));
+  localStorage.setItem('pipbox.quantAgentEnabled.v2',String(quantAgentEnabled));
   if(!quantAgentEnabled){
     quantAgentArmedCandidate='';
     $('quantAgentProgress').textContent=quantAgentBusy
@@ -4100,7 +4102,7 @@ $('autoScanToggle')?.addEventListener('change',()=>{if($('autoScanToggle').check
 $('tradeCloudChange')?.addEventListener('change',persistScannerSettings);
 $('applyScannerSettings')?.addEventListener('click',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();log('Scanner settings applied; KAMA/ALMA diagnostics refreshed.');});
 for(const id of ['kamaPeriod','kamaFast','kamaSlow','almaPeriod','almaSigma','almaOffset'])$(id)?.addEventListener('change',()=>{persistScannerSettings();rankedSignalsRevision=-1;renderAll();});
-quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled')!=='false';quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=quantAgentEnabled;
+quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled.v2')!=='false';quantAgentArmedCandidate='';if($('quantAgentEnableToggle'))$('quantAgentEnableToggle').checked=quantAgentEnabled;
 if($('quantAgentMTFToggle'))$('quantAgentMTFToggle').checked=quantAgentMultiTimeframe;
 
 const WEEKLY_AI_DB_NAME='pipbox-weekly-live-ticks-v1';
@@ -4493,7 +4495,7 @@ function finishWeeklyAIBackfillIfDone(){
   const complete=all.length>0&&all.every(item=>item.complete);
   const failed=all.filter(item=>item.failed).map(item=>item.symbol);
   settleWeeklyAIBackfillWaiters({complete,failed});
-  if(complete&&weeklyAIAutoEnabled&&currentPageRoute()==='ai')runWeeklyAISweep(true);
+  if(complete&&weeklyAIAutoEnabled&&currentPageRoute()==='quant-lab')runWeeklyAISweep(true);
   return true;
 }
 function requestNextWeeklyAIHistoryPage(){
@@ -4654,7 +4656,7 @@ function renderWeeklyAIBoardStatus(){
           ?'Selected timeframe history is ready. RUN FAMILY SWEEP reuses this cached data and calculates only '+selectedLabel+'.'
           :'Recent data is available. RUN FAMILY SWEEP fetches only the missing '+Math.round(requiredSeconds/60)+' minute(s) for '+selectedLabel+'; it does not wait for a new week of live ticks.');
       if($('weeklySweepBtn'))$('weeklySweepBtn').disabled=!scannerLive||weeklyAISweepBusy||weeklyAIBackfillActive;
-      if(meta.completeLookback&&weeklyAIAutoEnabled&&currentPageRoute()==='ai'&&!weeklyAIAutoRunning&&now-weeklyAILastSweepAt>3600000){
+      if(meta.completeLookback&&weeklyAIAutoEnabled&&currentPageRoute()==='quant-lab'&&!weeklyAIAutoRunning&&now-weeklyAILastSweepAt>3600000){
         weeklyAIAutoRunning=true;runWeeklyAISweep(true).finally(()=>{weeklyAIAutoRunning=false;});
       }
     }).catch(error=>{
