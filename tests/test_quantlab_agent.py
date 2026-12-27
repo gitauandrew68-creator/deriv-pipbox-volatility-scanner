@@ -301,6 +301,58 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertIn("moving-block residual bootstrap", window["null_resampling_method"])
         self.assertLessEqual(window["null_monte_carlo_p_value"], 0.05)
 
+    def test_native_agent_run_finishes_research_only_without_execution(self):
+        from quantlab_agent import QuantLabAgent
+
+        now = int(time.time())
+        ticks = [
+            [now - 1300 + index * 10, index % 10, 100.0 + index * 0.001]
+            for index in range(131)
+        ]
+        empty_family_sweep = {
+            "selected_market": "1HZ10V",
+            "selected_period": "20m",
+            "selected_timeframe": "1m",
+            "multi_timeframe": False,
+            "timeframes_calculated": ["1m"],
+            "direction": "DOWN",
+            "anchor_timestamp": now,
+            "coverage_days": 0.02,
+            "markets_selected": 1,
+            "timeframe_coverage": {
+                "1m": {"markets_with_coverage": 1, "markets_selected": 1, "status": "AVAILABLE"}
+            },
+            "hypothesis_groups": [],
+            "groups": {},
+            "timeframe_results": {"1m": []},
+            "current_snapshots": [],
+            "top_by_family": {family: [] for family in ("RF", "EO", "OU", "MT", "DF")},
+            "surface": {family: 0 for family in ("RF", "EO", "OU", "MT", "DF")},
+            "method": {"selection_and_validation": "70/30 chronological"},
+        }
+        events = []
+        with patch("quantlab_agent.build_family_sweep", return_value=empty_family_sweep):
+            result = QuantLabAgent().run({
+                "config": {
+                    "market": "1HZ10V", "period": "20m",
+                    "timeframe": "1m", "multi_timeframe": False,
+                    "direction": "DOWN",
+                },
+                "markets": [{"symbol": "1HZ10V", "ticks": ticks}],
+            }, event_sink=events.append)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["provider"], "PIPBOX Native")
+        self.assertTrue(result["research_only"])
+        self.assertFalse(result["execution_touched"])
+        self.assertEqual(result["selected_hypotheses"], [])
+        self.assertEqual(result["multiple_testing"]["tests"], 0)
+        phases = {row.get("phase") for row in events}
+        self.assertIn("observe", phases)
+        self.assertIn("plan", phases)
+        self.assertIn("family_sweep_start", phases)
+        self.assertIn("summary", phases)
+        self.assertIn("complete", phases)
+
     def test_verification_uses_holdout_not_development_outcomes(self):
         candidate = {
             "id": "1HZ10V|RF|NATIVE|RISE|1m",
