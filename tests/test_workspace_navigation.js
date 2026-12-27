@@ -103,10 +103,11 @@ assert.match(script, /quantLabAutoFamily&&route!=='quant-lab'[\s\S]*?stopQuantLa
 assert.match(script, /function disarmTrading\([\s\S]*?quantLabAutoFamily=''/,
   'disarming the account must stop Quant Lab AUTO');
 const capture = section('async function quantAgentResearchCapture(', 'function quantAgentSidePick(');
-assert.match(capture, /loadWeeklyAIWindow\(/, 'Native MTF research must use already cached exact history');
-assert.doesNotMatch(capture, /startWeeklyAIBackfill\(/,
-  'the Native agent must not wait for a full week backfill before calculating covered windows');
-assert.match(capture, /unavailableTimeframes/, 'missing long windows must be reported separately instead of blocking short windows');
+assert.match(capture, /loadWeeklyAIWindow\(requiredSeconds,\[scope\]\)/, 'Native MTF research must load the complete requested period plus longest timeframe history');
+assert.match(capture, /startWeeklyAIBackfill\(\[scope\],requiredSeconds\)/, 'the Native agent must automatically fetch missing public history for the selected market');
+assert.match(capture, /WEEKLY_AI_RETENTION_SECONDS/, 'Native research backfill must stay inside the explicit 14-day retention limit');
+assert.match(capture, /minimumUsableSpan/, 'Native research must not submit a period when even its shortest timeframe lacks coverage');
+assert.match(capture, /unavailableTimeframes/, 'missing longer windows must be reported separately while covered shorter windows can still be calculated');
 const runAgent = section('async function runQuantLabAgent(){', 'function renderTopBalance()');
 assert.match(runAgent, /renderQuantAgentLivePreview\(\)/,
   'Quant Lab must show an immediate live calculation preview before deep research');
