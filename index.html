@@ -370,28 +370,28 @@
       <p class="smallmuted">Self-contained quantitative agent · Observe → Plan → Calculate → Critique → Verify → Reflect · shared episodic memory · five separate families · independent EO/OU Bubble variants · live Deriv ticks · chronological holdout testing · bootstrap / Monte Carlo · multiple-testing correction.</p>
       <div class="pip-kpis" style="margin-top:10px">
         <div class="kpi"><div id="quantAgentModel" class="v">—</div><div class="l">Reasoning engine</div></div>
-        <div class="kpi"><div id="quantAgentCapture" class="v">0/20m</div><div class="l">Live capture</div></div>
+        <div class="kpi"><div id="quantAgentCapture" class="v">0/100</div><div class="l">Fresh live ticks</div></div>
         <div class="kpi"><div id="quantAgentMemory" class="v">0</div><div class="l">Shared memory notes</div></div>
         <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
       </div>
       <div class="pip-setting-grid" style="margin-top:12px">
-        <label class="tradefield" for="quantAgentMarket">Market<select id="quantAgentMarket" class="select"><option value="ALL" selected>ALL · 13 Volatility markets</option><option value="1HZ10V">Volatility 10 (1s)</option><option value="1HZ15V">Volatility 15 (1s)</option><option value="1HZ25V">Volatility 25 (1s)</option><option value="1HZ30V">Volatility 30 (1s)</option><option value="1HZ50V">Volatility 50 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="1HZ90V">Volatility 90 (1s)</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="R_10">Volatility 10</option><option value="R_25">Volatility 25</option><option value="R_50">Volatility 50</option><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option></select></label>
+        <label class="tradefield" for="quantAgentMarket">Market<select id="quantAgentMarket" class="select"><option value="ALL">ALL · 13 Volatility markets (focus timeframe only)</option><option value="1HZ10V" selected>Volatility 10 (1s) · full MTF research</option><option value="1HZ15V">Volatility 15 (1s)</option><option value="1HZ25V">Volatility 25 (1s)</option><option value="1HZ30V">Volatility 30 (1s)</option><option value="1HZ50V">Volatility 50 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="1HZ90V">Volatility 90 (1s)</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="R_10">Volatility 10</option><option value="R_25">Volatility 25</option><option value="R_50">Volatility 50</option><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option></select></label>
         <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m" selected>Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w">Past 1 week</option></select></label>
         <label class="tradefield" for="quantAgentTimeframe">Focus timeframe (used when MTF is OFF)<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m" selected>M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d">D1</option><option value="1w">W1</option></select></label>
         <label class="tradefield" for="quantAgentDirection">Direction (Rise/Fall filter only)<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
-        <label class="tradefield">Reasoning engine<input class="input" value="PIPBOX Native · v1" disabled></label>
+        <label class="tradefield">Reasoning engine<input class="input" value="PIPBOX Native · v2" disabled></label>
          <label class="pip-toggle"><input id="quantAgentMTFToggle" type="checkbox" checked> Multi-timeframe split · ON by default</label>
-         <div class="smallmuted">ON = separate M1, M5, M15, H1, H4, D1 and W1 calculations; each split needs the full Research period + timeframe history. OFF = focus timeframe only. Timeframe samples can overlap, so different splits are not automatically statistically independent. Direction filters Rise/Fall only. ALL uses recent live ticks; select one market for longer history and paced historical backfill while the live scanner continues.</div>
+         <div class="smallmuted">ON = separate M1, M5, M15, H1, H4, D1 and W1 calculations. Select one market for full MTF research; the engine loads missing public history while live ticks continue. ALL is available with MTF OFF for a cross-market focus-timeframe sweep. Timeframe samples can overlap, so different splits are not automatically statistically independent. Direction filters Rise/Fall only.</div>
       </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
-        <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts when the selected live market scope is ready</span></span>
+        <span><b>Enable AI calculations</b> <span class="smallmuted">ON by default · research starts after a fresh live sample; historical coverage is prepared separately</span></span>
       </label>
-      <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">Quant Lab AI calculations are ON by default. Research begins automatically when the live-data gate is met.</div>
+      <div id="quantAgentStatusText" class="smallmuted" style="margin-top:10px">PIPBOX Native is ready without an external AI key. Start the public scan; a fresh live sample unlocks research, then missing history is loaded from Deriv.</div>
       <div id="quantAgentCoverage" class="smallmuted" style="margin-top:7px" aria-live="polite">Coverage will be checked for the selected market before the sweep starts.</div>
       <div class="rowhead" style="margin-top:12px;align-items:center">
         <button id="quantAgentRunBtn" type="button" disabled>RUN FAMILY SWEEP</button>
-        <span class="smallmuted">Research only · no orders · 20-minute fresh live sample required</span>
+        <span class="smallmuted">Research only · no orders · selected history is checked and backfilled before analysis</span>
       </div>
       <div class="family-strategy-card" style="margin-top:12px">
         <div class="rowhead"><h3>PIPBOX::AGENT</h3><span id="quantAgentState" class="route-badge">Idle</span></div>
@@ -510,7 +510,7 @@ let rankedSignalsRevision=-1, rankedSignalsScope='', rankedSignalsCache=[];
 let rankedStrategySignalsCacheKey='', rankedStrategySignalsCache=[];
 let renderTimer=null;
 let quantAgentStatusChecked=false,quantAgentConfigured=false,quantAgentBusy=false,quantAgentRunId='',quantAgentPollTimer=null,quantAgentLastStatus=null,quantAgentStatusFetchedAt=0;
-let quantAgentEnabled=true,quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
+let quantAgentEnabled=localStorage.getItem('pipbox.quantAgentEnabled')!=='false',quantAgentMultiTimeframe=localStorage.getItem('pipbox.quantAgentMultiTimeframe')!=='false',quantAgentAutoStartAttempted=false,quantAgentCompletedResult=null,quantAgentVerifiedCandidates=[],quantAgentArmedCandidate='';
 let quantAgentCaptureCache=[],quantAgentCaptureCacheAt=0,quantAgentManualTableRenderAt=0;
 let tradeSocket=null, tradeSocketKey='', tradeReqId=5000, tradeRequests=new Map();
 let tradeArmed=false, tradeBusy=false, currentSignal=null, tradeAccounts=[];
@@ -2355,15 +2355,21 @@ function quantAgentLiveCapture(force=false){
   return quantAgentCaptureCache;
 }
 async function quantAgentResearchCapture(scope,liveRows,config){
-  // ALL is deliberately a lightweight cross-market snapshot. Longer histories
-  // are loaded only for one selected symbol so history paging cannot stall the scanner.
-  if(scope==='ALL'){
-    const maxSpan=liveRows.reduce((best,row)=>Math.max(best,Number(row.spanSeconds)||0),0);
-    const coverage=$('quantAgentCoverage');
-    if(coverage)coverage.textContent='ALL · '+liveRows.length+' market(s) · recent live sample '+(maxSpan/3600).toFixed(2)+'h. Longer H4/D1/W1 research requires selecting one market.';
-    return {markets:liveRows,source:'recent live multi-market capture',requiredSeconds:0};
-  }
   const periodSeconds={'20m':1200,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.period||'20m')]||1200;
+  const timeframeSeconds={'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.timeframe||'5m')]||300;
+  if(scope==='ALL'){
+    if(config.multi_timeframe!==false){
+      throw new Error('Full seven-timeframe research is a one-market job. Select one Volatility market, such as 1HZ10V, or switch MTF OFF to run ALL markets on the selected focus timeframe.');
+    }
+    const requiredSeconds=periodSeconds+timeframeSeconds;
+    const usable=liveRows.filter(row=>Number(row.spanSeconds)>=requiredSeconds-5);
+    if(!usable.length){
+      throw new Error('ALL-market focus-timeframe sweep needs '+(requiredSeconds/3600).toFixed(2)+' hours of recent live ticks. Keep Start Scan running, or select one market so missing history can be backfilled from Deriv.');
+    }
+    const coverage=$('quantAgentCoverage');
+    if(coverage)coverage.textContent='ALL · '+usable.length+'/'+liveRows.length+' markets cover '+(requiredSeconds/3600).toFixed(2)+'h for '+config.timeframe+'. Only markets with the complete requested sample are included.';
+    return {markets:usable,source:'fresh live cross-market capture',requiredSeconds};
+  }
   const selectedTimeframes=config.multi_timeframe
     ?WEEKLY_AI_TIMEFRAMES
     :WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===String(config.timeframe||'5m'));
@@ -2524,26 +2530,55 @@ function renderQuantLabManualTradeTable(force=false){
   host.querySelectorAll('[data-quant-disarm]').forEach(button=>button.addEventListener('click',()=>{quantAgentArmedCandidate='';$('quantAgentProgress').textContent='Quant Lab manual candidate disarmed. No order was sent.';renderQuantLabManualTradeTable();}));
   host.querySelectorAll('[data-quant-trade]').forEach(button=>button.addEventListener('click',()=>tradeQuantLabManualCandidate(button.dataset.quantTrade)));
 }
+function quantAgentResearchGate(scope,capture,scannerLive,config={}){
+  if(!scannerLive)return {ready:false,markets:[],message:'Start Scan first and wait for the Deriv public WebSocket to connect.'};
+  const nowSeconds=Math.floor(Date.now()/1000);
+  const scoped=scope==='ALL'?capture:capture.filter(row=>row.symbol===scope);
+  const fresh=scoped.filter(row=>{
+    const ticks=Array.isArray(row.ticks)?row.ticks:[];
+    const last=Number(ticks.at(-1)?.[0]);
+    return ticks.length>=100&&Number.isFinite(last)&&last>=nowSeconds-60&&last<=nowSeconds+5;
+  });
+  if(scope!=='ALL'){
+    const selected=fresh.find(row=>row.symbol===scope);
+    return selected
+      ?{ready:true,markets:[selected],freshCount:1,message:'Fresh live ticks confirmed for '+scope+'. The selected market history will now be checked and backfilled for the requested timeframe(s).'}
+      :{ready:false,markets:[],freshCount:0,message:'Waiting for at least 100 fresh live ticks on '+scope+'. Historical data cannot replace the current live-connection check.'};
+  }
+  if(config.multi_timeframe!==false){
+    return {ready:false,markets:[],freshCount:fresh.length,message:'ALL + seven-timeframe MTF is too large for one browser-to-server research payload. Select one market for full MTF, or switch MTF OFF for an ALL-market focus-timeframe sweep.'};
+  }
+  const periodSeconds={'20m':1200,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.period||'20m')]||1200;
+  const timeframeSeconds={'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800}[String(config.timeframe||'5m')]||300;
+  const requiredSeconds=periodSeconds+timeframeSeconds;
+  const readyMarkets=fresh.filter(row=>Number(row.spanSeconds)>=requiredSeconds-5);
+  return readyMarkets.length
+    ?{ready:true,markets:readyMarkets,freshCount:fresh.length,message:readyMarkets.length+' market(s) have fresh live data and cover '+(requiredSeconds/3600).toFixed(2)+'h for '+config.timeframe+'. Only fully covered markets will be swept.'}
+    :{ready:false,markets:[],freshCount:fresh.length,message:'ALL focus-timeframe mode needs '+(requiredSeconds/3600).toFixed(2)+'h of fresh live ticks per market. Select one market to backfill longer history from Deriv.'};
+}
 function renderQuantLabAgentStatus(){
   const panel=$('quantAiAgentPanel');if(!panel)return;
   const capture=quantAgentLiveCapture();
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const scope=$('quantAgentMarket')?.value||'ALL';
-  const scoped=scope==='ALL'?capture:capture.filter(row=>row.symbol===scope);
-  const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length:0;
-  const maxMinutes=scoped.length?Math.max(...scoped.map(row=>row.liveMinutes)):0;
-  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'Quant Reasoning Engine v1'):'Unavailable';
-  if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
+  const config={
+    period:$('quantAgentPeriod')?.value||'20m',
+    timeframe:$('quantAgentTimeframe')?.value||'5m',
+    multi_timeframe:Boolean($('quantAgentMTFToggle')?.checked??quantAgentMultiTimeframe)
+  };
+  const gate=quantAgentResearchGate(scope,capture,scannerLive,config);
+  const ready=gate.ready?gate.markets.length:0;
+  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'Quant Reasoning Engine v2'):'Unavailable';
+  if($('quantAgentCapture'))$('quantAgentCapture').textContent=scope==='ALL'?String(gate.freshCount||0)+'/'+String(capture.length):gate.ready?'READY':'WAIT';
   if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(loadQuantAgentMemory().length+Number(quantAgentLastStatus?.memory_count||0));
   if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
-  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'ENGINE OFFLINE':quantAgentBusy?'AGENT RUNNING':ready?'NATIVE AI READY · DATA READY':'CAPTURING LIVE DATA';
+  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'ENGINE OFFLINE':quantAgentBusy?'AGENT RUNNING':ready?'NATIVE AI READY · DATA READY':'WAITING FOR VALID DATA';
   if($('quantAgentStatusText')){
     $('quantAgentStatusText').textContent=!quantAgentEnabled
       ?'PIPBOX Native calculations are OFF. Switch them ON to start the self-contained Deriv research agent. Research never sends a trade.'
       :!quantAgentConfigured
         ?'PIPBOX Native research service is unavailable. Refresh the scanner or check the service status.'
-        :!scannerLive?'Start Scan first. Quant Lab uses recent public WebSocket ticks, not historical ticks as live-capture time.'
-        :ready+' selected market(s) have at least 20 minutes of fresh live ticks. '+scoped.length+' market(s) have at least 100 live digit+price observations. '+(ready?'Research can run now.':'Keep Start Scan running; the 20-minute gate is measured from live tick capture only.');
+        :gate.message;
   }
   const cooldownSeconds=Math.max(0,Number(quantAgentLastStatus?.cooldown_seconds_remaining||0)-Math.floor((Date.now()-quantAgentStatusFetchedAt)/1000));
   if($('quantAgentRunBtn')){
@@ -2773,23 +2808,24 @@ async function runQuantLabAgent(){
   const live=quantAgentLiveCapture(true);
   const scannerLive=Boolean(running&&ws&&ws.readyState===WebSocket.OPEN);
   const scope=$('quantAgentMarket')?.value||'ALL';
-  const scoped=scope==='ALL'?live:live.filter(row=>row.symbol===scope);
-  // Keep the fresh live-capture gate even when older local ticks are available.
-  const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
-  if(!ready.length){$('quantAgentProgress').textContent='The selected scope has not passed the 20-minute fresh live-capture gate. Keep Start Scan running; saved history does not replace fresh live ticks.';renderQuantLabAgentStatus();return;}
+  const config={
+    market:scope,
+    period:$('quantAgentPeriod')?.value||'20m',
+    timeframe:$('quantAgentTimeframe')?.value||'5m',
+    multi_timeframe:Boolean($('quantAgentMTFToggle')?.checked??quantAgentMultiTimeframe),
+    direction:$('quantAgentDirection')?.value||'DOWN'
+  };
+  const gate=quantAgentResearchGate(scope,live,scannerLive,config);
+  if(!gate.ready){
+    $('quantAgentProgress').textContent=gate.message;
+    renderQuantLabAgentStatus();return;
+  }
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
   $('quantAgentResults').innerHTML='';
   renderQuantAgentChalkboard([], {status:'queued'});
   try{
-    const config={
-      market:scope,
-      period:$('quantAgentPeriod')?.value||'20m',
-      timeframe:$('quantAgentTimeframe')?.value||'5m',
-      multi_timeframe:Boolean($('quantAgentMTFToggle')?.checked??quantAgentMultiTimeframe),
-      direction:$('quantAgentDirection')?.value||'DOWN'
-    };
-    $('quantAgentProgress').textContent='Preparing exact history for '+scope+' while the live scanner continues…';
-    const capture=await quantAgentResearchCapture(scope,ready,config);
+    $('quantAgentProgress').textContent='Preparing exact Deriv history for '+scope+' while the live scanner continues…';
+    const capture=await quantAgentResearchCapture(scope,gate.markets,config);
     const marketsForRun=(capture.markets||[]).filter(row=>row&&row.symbol&&Array.isArray(row.ticks)&&row.ticks.length>=100);
     if(!marketsForRun.length)throw new Error('No valid tick history remains for the selected research scope.');
     const tickTotal=marketsForRun.reduce((sum,row)=>sum+row.ticks.length,0);
@@ -2816,7 +2852,6 @@ async function runQuantLabAgent(){
     renderQuantLabAgentStatus();
   }
 }
-
 function renderTopBalance(){
   const account=typeof selectedTradeAccount==='function'?selectedTradeAccount():null;
   if($('topBalance'))$('topBalance').textContent=account?formatAccountBalance(account):'USD —';
