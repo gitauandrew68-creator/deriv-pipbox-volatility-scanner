@@ -2415,11 +2415,17 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   let backfillResult=null;
   if(!meta.completeLookback){
     const coverage=$('quantAgentCoverage');
-    if(coverage)coverage.textContent=scope+' · existing local history is '+(meta.coverageSeconds/86400).toFixed(2)+'/'+(requiredSeconds/86400).toFixed(2)+' days. Fetching only missing public Deriv history…';
-    if($('quantAgentProgress'))$('quantAgentProgress').textContent='Backfilling up to '+(requiredSeconds/86400).toFixed(2)+' days of exact public Deriv ticks for '+scope+'. The live scanner continues; calculations start as soon as enough history is saved.';
-    backfillResult=await startWeeklyAIBackfill([scope],requiredSeconds);
-    weeklyAIDataLoadedAt=0;
-    meta=await loadWeeklyAIWindow(requiredSeconds,[scope]);
+    if(coverage)coverage.textContent=scope+' · '+(meta.coverageSeconds/86400).toFixed(2)+' days cached. Progressive calculations start from available history; the remaining '+(requiredSeconds/86400).toFixed(2)+'-day lookback is fetching in the background.';
+    if($('quantAgentProgress'))$('quantAgentProgress').textContent='Starting progressive MTF calculations now. Public Deriv history backfill continues in the background; longer timeframes join automatically as coverage grows.';
+    // Do not block the first calculation on a full 14-day backfill.
+    backfillResult={pending:true};
+    startWeeklyAIBackfill([scope],requiredSeconds).then(()=>{
+      weeklyAIDataLoadedAt=0;
+      loadWeeklyAIWindow(requiredSeconds,[scope]).then(()=>renderQuantLabAgentStatus()).catch(()=>{});
+    }).catch(error=>{
+      const node=$('quantAgentCoverage');
+      if(node)node.textContent=scope+' · progressive research is using saved history; background backfill issue: '+String(error?.message||error);
+    });
   }
 
   const chunks=meta.bySymbol.get(scope)||[];
@@ -2446,26 +2452,22 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   }
   if(ticks.length<100)throw new Error('PIPBOX Native needs at least 100 valid cached/live ticks on '+scope+'. Keep live capture ON and try again.');
   const span=ticks.length>1?ticks[ticks.length-1][0]-ticks[0][0]:0;
-  const minimumUsableSpan=periodSeconds+minTimeframeSeconds;
+  const minimumUsableSpan=20*60+minTimeframeSeconds;
   if(span<minimumUsableSpan-5){
-    const failed=(backfillResult?.failed||[]).join(', ');
-    const backfillIssue=backfillResult?.error|| (failed?'Deriv history backfill failed for '+failed+'.':'');
     throw new Error(
-      'Historical research remains insufficient for '+scope+'. Period '+config.period+
-      ' needs at least '+(minimumUsableSpan/86400).toFixed(3)+' days before even the shortest selected timeframe can be tested; current exact coverage is '+
-      (span/86400).toFixed(3)+' days. '+(backfillIssue||'The selected history backfill did not reach the required boundary.')+
-      ' No hypothesis or trade was created. Keep Start Scan and local history capture ON, then run the sweep again to resume from saved pages.'
+      'Progressive research needs at least '+(minimumUsableSpan/60).toFixed(0)+' minutes of exact cached/live ticks for the shortest selected timeframe. Current coverage is '+
+      (span/60).toFixed(1)+' minutes. Keep Start Scan and local history capture ON; calculations will begin as soon as this minimum is reached.'
     );
   }
   const covered=selectedTimeframes
-    .filter(tf=>span>=periodSeconds+tf.seconds-5)
+    .filter(tf=>span>=20*60+tf.seconds-5)
     .map(tf=>tf.label);
   const unavailable=selectedTimeframes.filter(tf=>!covered.includes(tf.label)).map(tf=>tf.label);
   if($('quantAgentCoverage')){
     $('quantAgentCoverage').textContent=
       scope+' · '+ticks.length.toLocaleString()+' exact cached/live ticks · '+(span/86400).toFixed(2)+' days available. '+
       'Calculating covered splits now: '+(covered.join(', ')||'none yet')+
-      (unavailable.length?' · '+unavailable.join(', ')+' remain INSUFFICIENT_HISTORY.':' · all requested splits have coverage.');
+      (unavailable.length?' · '+unavailable.join(', ')+' remain INSUFFICIENT_HISTORY; background backfill continues.':' · all requested splits have coverage.');
   }
   return {
     markets:[{symbol:scope,ticks,liveMinutes:span/60,spanSeconds:span}],
