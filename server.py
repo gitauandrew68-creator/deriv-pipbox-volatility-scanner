@@ -65,7 +65,7 @@ def locate_project_root() -> Path:
 ROOT = locate_project_root()
 INDEX = ROOT / "index.html"
 CONFIG = ROOT / "config.json"
-BUILD_VERSION = "V5.0-PIPBOX-NATIVE-REASONING"
+BUILD_VERSION = "V5.1-PIPBOX-NATIVE-REASONING"
 PUBLIC_DEPLOY = os.getenv("PUBLIC_DEPLOY", "0").strip() == "1"
 # Local launches deliberately ignore inherited HOST/PORT values, which can
 # otherwise make the browser open :8000 while the server binds elsewhere.
