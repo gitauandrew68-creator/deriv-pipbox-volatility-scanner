@@ -319,7 +319,7 @@
       <div id="aiChalkboardCandidates" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">Start Scan to calculate all five families.</div></div>
       <div id="aiChalkboardDetails" class="family-strategy-logic" style="margin-top:12px"><div class="family-strategy-card">Select a candidate to inspect the live formula and results.</div></div>
     </section>
-<p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, ALL-five-family AI AUTO, a live calculation chalkboard and weekly five-family research sweep. Matches keeps its dedicated five-window Digit Transition Mesh on the Matches page. A score is not a guarantee. The Quant Lab Xiaomi MiMo agent is a separate Over/Under research service and still requires its server-side API key.</p>
+<p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, ALL-five-family AI AUTO, a live calculation chalkboard and PIPBOX Native research agent. Matches keeps its dedicated five-window Digit Transition Mesh. Native research uses public Deriv data, applies an out-of-sample holdout and cannot place orders. A score is not a guarantee.</p>
   </section>
 
   <section class="panel section" id="quantLabPage" data-page-view="ai">
@@ -366,10 +366,10 @@
     <div class="quant-surface-key"><span>Height = observed transition count</span><span>Hover a cell for count and conditional share</span></div>
     <div id="quantMatrix" class="tablewrap" style="margin-top:10px"></div>
     <div class="panel section" id="quantAiAgentPanel" style="margin-top:14px">
-      <div class="rowhead"><h2>PIPBOX::AGENT · Xiaomi MiMo Quant Lab</h2><span id="quantAgentBadge" class="route-badge">CHECKING AI</span></div>
-      <p class="smallmuted">Autonomous agent · ReAct + Reflexion · shared research memory · five independent families · separate EO/OU Bubble variants · live Deriv ticks · backward-looking multi-timeframe sweep · bootstrap / Monte Carlo verification.</p>
+      <div class="rowhead"><h2>PIPBOX::AGENT · Native Quant Reasoning</h2><span id="quantAgentBadge" class="route-badge">CHECKING AI</span></div>
+      <p class="smallmuted">Self-contained quantitative agent · Observe → Plan → Calculate → Critique → Verify → Reflect · shared episodic memory · five separate families · independent EO/OU Bubble variants · live Deriv ticks · chronological holdout testing · bootstrap / Monte Carlo · multiple-testing correction.</p>
       <div class="pip-kpis" style="margin-top:10px">
-        <div class="kpi"><div id="quantAgentModel" class="v">—</div><div class="l">AI model</div></div>
+        <div class="kpi"><div id="quantAgentModel" class="v">—</div><div class="l">Reasoning engine</div></div>
         <div class="kpi"><div id="quantAgentCapture" class="v">0/20m</div><div class="l">Live capture</div></div>
         <div class="kpi"><div id="quantAgentMemory" class="v">0</div><div class="l">Shared memory notes</div></div>
         <div class="kpi"><div id="quantAgentReports" class="v">0</div><div class="l">Validated reports</div></div>
@@ -379,9 +379,9 @@
         <label class="tradefield" for="quantAgentPeriod">Research period<select id="quantAgentPeriod" class="select"><option value="20m" selected>Past 20 minutes</option><option value="1h">Past 1 hour</option><option value="4h">Past 4 hours</option><option value="1d">Past 1 day</option><option value="1w">Past 1 week</option></select></label>
         <label class="tradefield" for="quantAgentTimeframe">Focus timeframe (used when MTF is OFF)<select id="quantAgentTimeframe" class="select"><option value="1m">M1</option><option value="5m" selected>M5</option><option value="15m">M15</option><option value="1h">H1</option><option value="4h">H4</option><option value="1d">D1</option><option value="1w">W1</option></select></label>
         <label class="tradefield" for="quantAgentDirection">Direction (Rise/Fall filter only)<select id="quantAgentDirection" class="select"><option value="DOWN" selected>Down</option><option value="UP">Up</option></select></label>
-        <label class="tradefield">AI model<input class="input" value="Xiaomi MiMo V2.6 Pro" disabled></label>
+        <label class="tradefield">Reasoning engine<input class="input" value="PIPBOX Native · v1" disabled></label>
          <label class="pip-toggle"><input id="quantAgentMTFToggle" type="checkbox" checked> Multi-timeframe split · ON by default</label>
-         <div class="smallmuted">ON = independent M1, M5, M15, H1, H4, D1 and W1 splits; each split needs the full Research period + timeframe history. OFF = focus timeframe only and cannot qualify independent multi-timeframe validation. Direction filters Rise/Fall only. ALL uses recent live ticks; select one market for longer history and paced historical backfill while the live scanner continues.</div>
+         <div class="smallmuted">ON = separate M1, M5, M15, H1, H4, D1 and W1 calculations; each split needs the full Research period + timeframe history. OFF = focus timeframe only. Timeframe samples can overlap, so different splits are not automatically statistically independent. Direction filters Rise/Fall only. ALL uses recent live ticks; select one market for longer history and paced historical backfill while the live scanner continues.</div>
       </div>
       <label class="rowhead" style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <input id="quantAgentEnableToggle" type="checkbox" checked style="width:20px;height:20px;accent-color:#4f9cff">
@@ -403,13 +403,13 @@
         <div id="quantAgentChalkboard" class="quant-agent-chalkboard"><div class="smallmuted">the chalkboard is clean… waiting for the agent to start thinking.</div></div>
       </div>
       <div class="family-strategy-card" style="margin-top:12px">
-        <div class="rowhead"><h3>3D Quant Surface · live</h3><span class="smallmuted">Re-renders as MiMo evaluates family/timeframe conditions</span></div>
+        <div class="rowhead"><h3>3D Quant Surface · live</h3><span class="smallmuted">Re-renders as PIPBOX Native evaluates family/timeframe evidence</span></div>
         <div id="quantAgentSurface3D" class="quant-agent-surface"><div class="smallmuted">Surface idle · waiting for the first calculation.</div></div>
       </div>
       <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
       <div class="family-strategy-card" style="margin-top:12px">
         <h3>Quant Lab trade table · manual execution only</h3>
-        <p>Only candidates passing independent family and multi-timeframe statistical validation appear here. The table below remains limited to the native Over/Under manual route. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
+        <p>Only candidates passing their family rules and out-of-sample statistical validation appear here. The table below remains limited to the native Over/Under manual route. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
         <div class="controls" style="margin-top:10px;align-items:center">
           <button id="quantAgentArmAccountBtn" type="button" class="btn good">ARM MANUAL ACCOUNT</button>
           <button id="quantAgentDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM ACCOUNT</button>
@@ -418,7 +418,7 @@
       </div>
       <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is ON. Waiting for statistically validated native Over/Under candidates; other families remain visible in the research report.</div>
       <p class="smallmuted" style="margin-top:10px">Manual research-table execution is restricted to validated native Over/Under candidates. ARM MANUALLY on a row and ARM MANUAL ACCOUNT remain separate; a fresh live Over/Under signal and all original execution gates are rechecked before the existing proposal/confirmation flow. The existing Deriv proposal and final confirmation flow remains in force. This Quant Lab desk never enables AUTO execution.</p>
-      <p class="smallmuted" style="margin-top:10px">The MiMo research agent cannot place trades or edit the five live family engines. It saves findings only after deterministic walk-forward and statistical validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
+      <p class="smallmuted" style="margin-top:10px">PIPBOX Native cannot place trades or edit the five live family engines. It saves findings only after deterministic walk-forward and statistical validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
     </div>
     <div class="pip-kpis" style="margin-top:12px">
       <div class="kpi"><div id="quantEdges" class="v">0</div><div class="l">Distinct transitions</div></div>
@@ -2529,16 +2529,16 @@ function renderQuantLabAgentStatus(){
   const scoped=scope==='ALL'?capture:capture.filter(row=>row.symbol===scope);
   const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100).length:0;
   const maxMinutes=scoped.length?Math.max(...scoped.map(row=>row.liveMinutes)):0;
-  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'MiMo V2.6 Pro'):'Not connected';
+  if($('quantAgentModel'))$('quantAgentModel').textContent=!quantAgentEnabled?'OFF':quantAgentConfigured?(quantAgentLastStatus?.model||'Quant Reasoning Engine v1'):'Unavailable';
   if($('quantAgentCapture'))$('quantAgentCapture').textContent=Math.min(20,maxMinutes).toFixed(1)+'/20m';
   if($('quantAgentMemory'))$('quantAgentMemory').textContent=String(loadQuantAgentMemory().length+Number(quantAgentLastStatus?.memory_count||0));
   if($('quantAgentReports'))$('quantAgentReports').textContent=String(quantAgentLastStatus?.report_count??0);
-  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'API KEY REQUIRED':quantAgentBusy?'AGENT RUNNING':ready?'AI READY · DATA READY':'CAPTURING LIVE DATA';
+  if($('quantAgentBadge'))$('quantAgentBadge').textContent=!quantAgentEnabled?'AI OFF':!quantAgentConfigured?'ENGINE OFFLINE':quantAgentBusy?'AGENT RUNNING':ready?'NATIVE AI READY · DATA READY':'CAPTURING LIVE DATA';
   if($('quantAgentStatusText')){
     $('quantAgentStatusText').textContent=!quantAgentEnabled
-      ?'Quant Lab AI calculations are OFF. Switch it ON to start Xiaomi MiMo research. Research never sends a trade.'
+      ?'PIPBOX Native calculations are OFF. Switch them ON to start the self-contained Deriv research agent. Research never sends a trade.'
       :!quantAgentConfigured
-        ?'Xiaomi MiMo is not configured. Set MIMO_API_KEY privately in Render Environment; never enter the key in the browser or chat.'
+        ?'PIPBOX Native research service is unavailable. Refresh the scanner or check the service status.'
         :!scannerLive?'Start Scan first. Quant Lab uses recent public WebSocket ticks, not historical ticks as live-capture time.'
         :ready+' selected market(s) have at least 20 minutes of fresh live ticks. '+scoped.length+' market(s) have at least 100 live digit+price observations. '+(ready?'Research can run now.':'Keep Start Scan running; the 20-minute gate is measured from live tick capture only.');
   }
@@ -2721,7 +2721,7 @@ function renderQuantLabAgentResult(result){
   }).join('');
   const saved=result.saved_reports||[];
   $('quantAgentResults').innerHTML=
-    '<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'Xiaomi MiMo')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Period:</b> '+esc(sweep.selected_period||result.config?.period||'—')+' · <b>Market:</b> '+esc(sweep.selected_market||result.config?.market||'—')+' · <b>Calculation:</b> '+esc(sweep.multi_timeframe?'seven-split multi-timeframe':'single focus timeframe ('+(sweep.selected_timeframe||'—')+')')+' · <b>Coverage:</b> '+esc(sweep.coverage_days??'—')+' days · <b>Anchor:</b> '+esc(sweep.anchor_timestamp?new Date(sweep.anchor_timestamp*1000).toLocaleString():'—')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+verified.filter(row=>row.validated).length+' · <b>Execution touched:</b> NO</p><p class="smallmuted">Historical predictions use only earlier ticks. Future observations verify outcomes only. Scores are not guaranteed win probabilities.</p></div>'+
+    '<div class="family-strategy-card"><h3>AI research report · '+esc(result.provider||'PIPBOX Native')+' / '+esc(result.model||'')+'</h3><p>'+esc(result.summary||'Research completed without a narrative summary.')+'</p><p><b>Period:</b> '+esc(sweep.selected_period||result.config?.period||'—')+' · <b>Market:</b> '+esc(sweep.selected_market||result.config?.market||'—')+' · <b>Calculation:</b> '+esc(sweep.multi_timeframe?'seven-split multi-timeframe':'single focus timeframe ('+(sweep.selected_timeframe||'—')+')')+' · <b>Coverage:</b> '+esc(sweep.coverage_days??'—')+' days · <b>Anchor:</b> '+esc(sweep.anchor_timestamp?new Date(sweep.anchor_timestamp*1000).toLocaleString():'—')+'</p><p><b>Saved reports:</b> '+saved.length+' · <b>Shared memory notes:</b> '+esc(result.shared_memory_count??'—')+' · <b>Validated hypotheses:</b> '+verified.filter(row=>row.validated).length+' · <b>Execution touched:</b> NO</p><p class="smallmuted">Historical predictions use only earlier ticks. Future observations verify outcomes only. Scores are not guaranteed win probabilities.</p></div>'+
     candidateTable+coverageHtml+hypothesisTable+verificationTable+verificationDetails+
     '<h3 style="margin-top:14px">Separate timeframe calculations</h3>'+timeframeTables;
   renderQuantLabManualTradeTable();
@@ -2760,7 +2760,6 @@ async function runQuantLabAgent(){
   const scoped=scope==='ALL'?live:live.filter(row=>row.symbol===scope);
   // Keep the fresh live-capture gate even when older local ticks are available.
   const ready=scannerLive?scoped.filter(row=>row.liveMinutes>=20&&row.ticks.length>=100):[];
-  if(!quantAgentConfigured){$('quantAgentProgress').textContent='Xiaomi MiMo is not configured. The site owner must add MIMO_API_KEY privately in Render Environment; never enter the key in this page or chat.';return;}
   if(!ready.length){$('quantAgentProgress').textContent='The selected scope has not passed the 20-minute fresh live-capture gate. Keep Start Scan running; saved history does not replace fresh live ticks.';renderQuantLabAgentStatus();return;}
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
   $('quantAgentResults').innerHTML='';
@@ -2780,23 +2779,23 @@ async function runQuantLabAgent(){
     const tickTotal=marketsForRun.reduce((sum,row)=>sum+row.ticks.length,0);
     const spanMax=Math.max(0,...marketsForRun.map(row=>Number(row.spanSeconds)||0));
     if($('quantAgentCoverage'))$('quantAgentCoverage').textContent=capture.source+' · '+tickTotal.toLocaleString()+' exact tick observations · '+(spanMax/3600).toFixed(2)+'h observed span. Full timeframe coverage is checked by the research engine.';
-    $('quantAgentProgress').textContent='Sending '+tickTotal.toLocaleString()+' exact tick observations to Xiaomi MiMo. Research mode only; no trade can be placed by this agent.';
+    $('quantAgentProgress').textContent='Preparing '+tickTotal.toLocaleString()+' exact public Deriv tick observations for PIPBOX Native. Research mode only; no trade can be placed by this agent.';
     const response=await fetch('/api/quantlab/agent',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({config,shared_memory:loadQuantAgentMemory(),markets:marketsForRun.map(row=>({symbol:row.symbol,ticks:row.ticks}))})
     });
     const data=await response.json();
-    if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the MiMo family research run.');
+    if(!response.ok||!data.ok)throw new Error(data.error||'Could not start the PIPBOX Native research run.');
     quantAgentRunId=data.run_id;
-    $('quantAgentProgress').textContent='Agent queued. Waiting for deterministic family calculations and MiMo review…';
+    $('quantAgentProgress').textContent='Agent queued. Waiting for development calculations, holdout verification and native reflection…';
     await pollQuantLabAgent(quantAgentRunId);
   }catch(error){
     quantAgentBusy=false;quantAgentRunId='';
     if($('quantAgentState'))$('quantAgentState').textContent='FAILED';
     if($('quantAgentChalkboardState'))$('quantAgentChalkboardState').textContent='ERROR';
     $('quantAgentProgress').textContent='Quant Lab AI error: '+String(error.message||error);
-    $('quantAgentChalkboard').innerHTML='<div class="quant-agent-event"><div class="event-index">ERROR</div><div><b>MiMo research run failed</b><p>'+esc(String(error.message||error))+'</p></div></div>';
+    $('quantAgentChalkboard').innerHTML='<div class="quant-agent-event"><div class="event-index">ERROR</div><div><b>PIPBOX Native research run failed</b><p>'+esc(String(error.message||error))+'</p></div></div>';
     if(/5-minute safety cooldown/i.test(String(error.message||'')))await loadQuantLabAgentStatus();
     renderQuantLabAgentStatus();
   }
