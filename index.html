@@ -2621,7 +2621,17 @@ function renderQuantAgentChalkboard(events=[],runData={}){
           esc(row.market||row.symbol||'')+' '+esc(row.family||'')+'/'+esc(row.pick||'')+
           ' · n '+esc(row.signals??'—')+' · edge '+esc(row.edge_pp??'—')+'pp'
         ).join('<br>'):'';
-        return '<div class="quant-agent-event"><div class="event-index">STEP '+String(seq).padStart(2,'0')+'</div><div><b>'+esc(event.title||event.kind||'Research event')+'</b><p>'+esc(event.detail||'')+'</p>'+(meta?'<div class="event-meta">'+esc(meta)+'</div>':'')+(metrics?'<p style="margin-top:6px">'+metrics+'</p>':'')+'</div></div>';
+        const evidence=event.evidence
+          ?'<p style="margin-top:6px"><b>DEVELOPMENT ONLY</b> · '+esc(event.evidence.development_signals??'—')+' signals · '+esc(event.evidence.development_positive_timeframes??'—')+' positive timeframe(s) · weighted edge '+esc(event.evidence.development_weighted_edge_pp??'—')+' pp. Holdout remains sealed until verification.</p>'
+          :'';
+        const holdout=Array.isArray(event.window_results)
+          ?'<div class="event-meta" style="margin-top:6px">'+event.window_results.map(row=>
+            esc(row.timeframe||'—')+' · dev '+esc(row.development_signals??'—')+' / holdout '+esc(row.holdout_signals??row.signals??'—')+
+            ' · edge '+esc(row.edge_pp??'—')+' pp · Holm p '+esc(row.holm_adjusted_p_value??'not yet corrected')+
+            ' · '+esc(row.status||'not validated')
+          ).join('<br>')+'</div>'
+          :'';
+        return '<div class="quant-agent-event"><div class="event-index">STEP '+String(seq).padStart(2,'0')+'</div><div><b>'+esc(event.title||event.kind||'Research event')+'</b><p>'+esc(event.detail||'')+'</p>'+(meta?'<div class="event-meta">'+esc(meta)+'</div>':'')+(metrics?'<p style="margin-top:6px">'+metrics+'</p>':'')+evidence+holdout+'</div></div>';
       }).join('');
     }
   }
@@ -2700,11 +2710,11 @@ function renderQuantLabAgentResult(result){
   const timeframeTables=timeframesCalculated.map(timeframe=>{
     const rows=timeframeResults[timeframe]||[];
     const table=rows.length
-      ?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Signals</th><th>Win rate</th><th>Baseline</th><th>Edge</th><th>Score</th></tr></thead><tbody>'+rows.slice(0,20).map(row=>
-        '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc(row.score??'—')+'</td></tr>'
+      ?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Development n</th><th>Development win rate</th><th>Baseline</th><th>Development edge</th><th>Score</th></tr></thead><tbody>'+rows.slice(0,20).map(row=>
+        '<tr><td><b>'+esc(row.symbol)+'</b></td><td>'+esc(row.family)+'</td><td>'+esc(row.strategy)+'</td><td><b>'+esc(row.pick)+'</b></td><td>'+esc(row.development_signals??row.signals??'—')+'</td><td>'+esc(row.development_win_rate_pct??row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.development_edge_pp??row.edge_pp??'—')+' pp</td><td>'+esc(row.score??'—')+'</td></tr>'
       ).join('')+'</tbody></table>'
       :'<div class="smallmuted">No eligible walk-forward rows for '+timeframe+'. History or family evidence may be insufficient.</div>';
-    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' · independent family calculations</h3>'+table+'</div>';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+timeframe+' · development sample · hypothesis ranking only</h3>'+table+'</div>';
   }).join('');
   const verification=verified;
   const verificationTable=verification.length
@@ -2715,9 +2725,9 @@ function renderQuantLabAgentResult(result){
   const verificationDetails=verification.map(group=>{
     const rows=group.window_results||[];
     if(!rows.length)return '';
-    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+esc(group.family)+' · '+esc(group.symbol)+' · '+esc(group.pick)+' · statistical checks</h3><table><thead><tr><th>Timeframe</th><th>Signals</th><th>Win rate</th><th>Edge</th><th>95% CI</th><th>Null p</th><th>Gate</th></tr></thead><tbody>'+rows.map(row=>
-      '<tr><td>'+esc(row.timeframe)+'</td><td>'+esc(row.signals)+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–')||'—')+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'">'+esc(row.status||'NOT VALIDATED')+'</td></tr>'
-    ).join('')+'</tbody></table></div>';
+    return '<div class="family-strategy-card" style="margin-top:10px"><h3>'+esc(group.family)+' · '+esc(group.symbol)+' · '+esc(group.pick)+' · out-of-sample holdout checks</h3><table><thead><tr><th>Timeframe</th><th>Development n</th><th>Holdout n</th><th>Holdout win rate</th><th>Baseline</th><th>Holdout edge</th><th>95% CI</th><th>Raw p</th><th>Holm p</th><th>Gate</th></tr></thead><tbody>'+rows.map(row=>
+      '<tr><td>'+esc(row.timeframe)+'</td><td>'+esc(row.development_signals??'—')+'</td><td>'+esc(row.holdout_signals??row.signals??'—')+'</td><td>'+esc(row.win_rate_pct??'—')+'%</td><td>'+esc(row.baseline_pct??'—')+'%</td><td>'+esc(row.edge_pp??'—')+' pp</td><td>'+esc((row.block_bootstrap_95_ci_pct||[]).join('–')||'—')+'%</td><td>'+esc(row.null_monte_carlo_p_value??'—')+'</td><td>'+esc(row.holm_adjusted_p_value??'—')+'</td><td class="'+(row.validated?'green':'yellow')+'">'+esc(row.status||'NOT VALIDATED')+'</td></tr>'
+    ).join('')+'</tbody></table><p class="smallmuted">Holdout only. Holm p is adjusted across the selected timeframe tests. Timeframe windows may overlap; they are not treated as statistically independent.</p></div>';
   }).join('');
   const saved=result.saved_reports||[];
   $('quantAgentResults').innerHTML=
