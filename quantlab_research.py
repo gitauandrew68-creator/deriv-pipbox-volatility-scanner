@@ -6,6 +6,7 @@ numeric walk-forward calculations and statistical verification.
 from __future__ import annotations
 
 import math
+import random
 from bisect import bisect_left
 from collections import defaultdict
 from typing import Any, Callable
@@ -850,7 +851,7 @@ def verify_group(
                 "timeframe": candidate["timeframe"], "window_ticks": candidate["window_ticks"],
                 "signals": n, "baseline_pct": round(baseline * 100, 3),
                 "status": "DUPLICATE_SAMPLE", "validated": False,
-                "validation_note": "This timeframe produced the same exact walk-forward outcome sequence as an earlier timeframe; duplicate evidence cannot count as independent validation.",
+                "validation_note": "This timeframe produced the same exact holdout outcome sequence as an earlier timeframe; duplicate evidence cannot count twice.",
             })
             continue
         seen_outcome_series.add(sample_signature)
@@ -895,11 +896,27 @@ def verify_group(
                 "lower_bound_pass": lower > baseline,
                 "probability_pass": prob_above >= 0.95,
             })
-        null_rng = __import__("random").Random(sum(ord(char) for char in hypothesis_id) + wins * 97 + n * 7919)
+        # Moving-block residual bootstrap under the family baseline null.
+        # Center observed outcomes, resample contiguous residual blocks, then
+        # shift their mean back to the predeclared family baseline. This keeps
+        # short-range dependence in the null simulation instead of pretending
+        # each consecutive tick outcome is an independent Bernoulli trial.
+        null_rng = random.Random(
+            sum(ord(char) for char in hypothesis_id + candidate["timeframe"])
+            + wins * 97 + n * 7919
+        )
+        residuals = [float(value) - observed for value in outcomes]
+        null_block_size = 5
         null_exceed = 0
         for _ in range(simulations):
-            null_wins = sum(1 for _ in range(n) if null_rng.random() < baseline)
-            if null_wins >= wins:
+            residual_sample = []
+            while len(residual_sample) < n:
+                start = null_rng.randrange(max(1, n - null_block_size + 1))
+                residual_sample.extend(
+                    residuals[start:start + min(null_block_size, n - len(residual_sample))]
+                )
+            null_rate = baseline + sum(residual_sample) / n
+            if null_rate >= observed:
                 null_exceed += 1
         p_value = (null_exceed + 1) / (simulations + 1)
         validated = (
@@ -915,6 +932,8 @@ def verify_group(
             "block_bootstrap_95_ci_pct": block_results[1]["ci_pct"],
             "bootstrap_probability_above_baseline": block_results[1]["probability_above_baseline"],
             "null_monte_carlo_p_value": round(p_value, 4),
+            "null_resampling_method": "moving-block residual bootstrap under the family baseline null",
+            "null_resampling_block_size": null_block_size,
             "simulations": simulations,
             "validated": validated,
         })
@@ -943,6 +962,6 @@ def verify_group(
         "validation_note": validation_note,
         "window_results": results,
         "acceptance_rule": (
-            "Candidate ranking uses the first 70% chronological development window. Verification uses only the final 30% holdout; development outcomes crossing the split are purged. At least two different timeframe holdout sequences must pass, but overlapping timeframes are not claimed to be statistically independent. Each holdout timeframe requires ≥80 signals, ≥1.5 percentage-points edge, three moving-block bootstrap windows (1, 5, 10) whose 95% lower bounds exceed the family baseline, and Holm-adjusted null Monte Carlo p≤0.05."
+            "Candidate ranking uses the first 70% chronological development window. Verification uses only the final 30% holdout; development outcomes crossing the split are purged. At least two different timeframe holdout sequences must pass, but overlapping timeframes are not claimed to be statistically independent. Each holdout timeframe requires ≥80 signals, ≥1.5 percentage-points edge, three moving-block bootstrap windows (1, 5, 10) whose 95% lower bounds exceed the family baseline, and Holm-adjusted moving-block residual-null p≤0.05."
         ),
     }
