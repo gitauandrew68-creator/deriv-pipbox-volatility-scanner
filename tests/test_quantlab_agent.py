@@ -169,7 +169,7 @@ class QuantLabResearchTests(unittest.TestCase):
 
 
     def test_native_status_is_available_without_external_api_key(self):
-        with patch.dict(os.environ, {"MIMO_API_KEY": ""}, clear=False):
+        with patch.dict(os.environ, {}, clear=True):
             status = public_status()
         self.assertTrue(status["configured"])
         self.assertTrue(status["available"])
