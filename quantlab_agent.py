@@ -37,6 +37,7 @@ MONTE_CARLO_RUNS = 1000
 MAX_MARKETS = 13
 MAX_TICKS_PER_MARKET = 1_300_000
 MAX_LIVE_TICK_AGE_SECONDS = 60
+AGENT_RUN_COOLDOWN_SECONDS = 20
 MAX_FUTURE_CLOCK_SKEW_SECONDS = 5
 ALLOWED_MARKETS = frozenset({
     "R_10", "R_25", "R_50", "R_75", "R_100",
@@ -60,7 +61,7 @@ def public_status() -> dict[str, Any]:
         latest = _reports[-1] if _reports else None
     with _runs_lock:
         active_run = any(row.get("status") in {"queued", "running"} for row in _runs.values())
-    cooldown_seconds = max(0, int(math.ceil(300 - (time.time() - _last_start_time))))
+    cooldown_seconds = max(0, int(math.ceil(AGENT_RUN_COOLDOWN_SECONDS - (time.time() - _last_start_time))))
     return {
         "configured": True, "available": True,
         "provider": AGENT_PROVIDER, "model": AGENT_MODEL,
@@ -533,8 +534,8 @@ class QuantLabAgent:
         with _runs_lock:
             if self._has_running_job():
                 raise RuntimeError("A PIPBOX Native research run is already active.")
-            if now - _last_start_time < 300:
-                raise RuntimeError("PIPBOX Native has a five-minute research cooldown.")
+            if now - _last_start_time < AGENT_RUN_COOLDOWN_SECONDS:
+                raise RuntimeError(f"PIPBOX Native research cooldown: {AGENT_RUN_COOLDOWN_SECONDS} seconds between completed starts.")
             _last_start_time = now
             run_id = secrets.token_urlsafe(18)
             _runs[run_id] = {
