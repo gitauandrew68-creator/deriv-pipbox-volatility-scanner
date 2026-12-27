@@ -2869,10 +2869,13 @@ function renderQuantLabAgentResult(result){
   const coverage=sweep.timeframe_coverage||{};
   const timeframesCalculated=Array.isArray(sweep.timeframes_calculated)?sweep.timeframes_calculated:
     Object.keys(sweep.timeframe_results||coverage);
-  const coverageHtml='<h3 style="margin-top:14px">Timeframe coverage · current tick anchored</h3><table><thead><tr><th>Timeframe</th><th>Markets covered</th><th>Selected markets</th><th>Status</th></tr></thead><tbody>'+
+  const coverageHtml='<h3 style="margin-top:14px">Timeframe coverage · current tick anchored</h3><table><thead><tr><th>Timeframe</th><th>Markets covered</th><th>Selected markets</th><th>Effective evaluation</th><th>Status</th></tr></thead><tbody>'+
     timeframesCalculated.map(tf=>{
       const row=coverage[tf]||{};
-      return '<tr><td>'+tf+'</td><td>'+esc(row.markets_with_coverage??0)+'</td><td>'+esc(row.markets_selected??sweep.markets_selected??0)+'</td><td class="'+(row.status==='AVAILABLE'?'green':'yellow')+'">'+esc(row.status||'NO DATA')+'</td></tr>';
+      const effectiveSeconds=Number(row.effective_evaluation_seconds)||0;
+      const effectiveLabel=effectiveSeconds>=86400?(effectiveSeconds/86400).toFixed(2)+' days':effectiveSeconds>=3600?(effectiveSeconds/3600).toFixed(1)+' hours':effectiveSeconds>=60?(effectiveSeconds/60).toFixed(0)+' min':'—';
+      const progressive=row.progressive_period?' · progressive':'';
+      return '<tr><td>'+tf+'</td><td>'+esc(row.markets_with_coverage??0)+'</td><td>'+esc(row.markets_selected??sweep.markets_selected??0)+'</td><td>'+esc(effectiveLabel+progressive)+'</td><td class="'+(row.status==='AVAILABLE'?'green':'yellow')+'">'+esc(row.status||'NO DATA')+'</td></tr>';
     }).join('')+'</tbody></table>';
   const timeframeResults=sweep.timeframe_results||{};
   const timeframeTables=timeframesCalculated.map(timeframe=>{
