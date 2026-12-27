@@ -414,16 +414,31 @@
       </div>
       <div id="quantAgentResults" class="tablewrap" style="margin-top:10px"></div>
       <div class="family-strategy-card" style="margin-top:12px">
-        <h3>Quant Lab trade table · manual execution only</h3>
-        <p>Only candidates passing their family rules and out-of-sample statistical validation appear here. The table below remains limited to the native Over/Under manual route. Candidate ARM and Deriv account ARM are separate safeguards; neither sends an order.</p>
+        <h3>Quant Lab live execution · optional AUTO</h3>
+        <p>PIPBOX Native remains research-only. Quant Lab AUTO uses the five separate live scanner family engines (Rise/Fall, Even/Odd, Over/Under, Matches and Differs); it does not trade a heuristic rank or an unvalidated research result. Each live entry must pass its own family gate, score ≥75, fresh-tick checks, any required Over/Under arm, and the existing account/session risk controls.</p>
         <div class="controls" style="margin-top:10px;align-items:center">
-          <button id="quantAgentArmAccountBtn" type="button" class="btn good">ARM MANUAL ACCOUNT</button>
-          <button id="quantAgentDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM ACCOUNT</button>
-          <span id="quantAgentArmAccountStatus" class="smallmuted">Uses the authorized account selected in Bots. DEMO is the default; account execution remains disarmed.</span>
+          <label class="tradefield" for="quantAgentAutoFamily" style="min-width:190px">AUTO family scope
+            <select id="quantAgentAutoFamily" class="select">
+              <option value="ALL" selected>ALL FIVE FAMILIES</option>
+              <option value="RF">Rise / Fall</option>
+              <option value="EO">Even / Odd</option>
+              <option value="OU">Over / Under</option>
+              <option value="MT">Matches</option>
+              <option value="DF">Differs</option>
+            </select>
+          </label>
+          <button id="quantAgentArmAutoBtn" type="button" class="btn good">ARM QUANT LAB AUTO</button>
+          <button id="quantAgentStopAutoBtn" type="button" class="btn danger" disabled>STOP QUANT LAB AUTO</button>
+          <span id="quantAgentAutoStatus" class="smallmuted">AUTO OFF · Select the intended account in Bots. DEMO is the default; AUTO starts only after you arm it here.</span>
+        </div>
+        <div class="controls" style="margin-top:10px;align-items:center">
+          <button id="quantAgentArmAccountBtn" type="button" class="btn">ARM MANUAL ACCOUNT</button>
+          <button id="quantAgentDisarmAccountBtn" type="button" class="btn danger" disabled>DISARM MANUAL</button>
+          <span id="quantAgentArmAccountStatus" class="smallmuted">Optional manual route for fully validated native Over/Under candidates.</span>
         </div>
       </div>
-      <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is ON. Waiting for statistically validated native Over/Under candidates; other families remain visible in the research report.</div>
-      <p class="smallmuted" style="margin-top:10px">Manual research-table execution is restricted to validated native Over/Under candidates. ARM MANUALLY on a row and ARM MANUAL ACCOUNT remain separate; a fresh live Over/Under signal and all original execution gates are rechecked before the existing proposal/confirmation flow. The existing Deriv proposal and final confirmation flow remains in force. This Quant Lab desk never enables AUTO execution.</p>
+      <div id="quantAgentTradeTable" class="tablewrap" style="margin-top:10px">AI is ON. Waiting for statistically validated native Over/Under candidates for the separate manual research route.</div>
+      <p class="smallmuted" style="margin-top:10px">Quant Lab AUTO and Native research are separate: AUTO acts only on fresh, current live-engine candidates and rechecks the exact market, family, pick, score and risk gates immediately before BUY. STOP AUTO cancels queued Quant Lab orders. Leaving Quant Lab or disarming the account also stops this AUTO scope. Real-account execution still requires the existing TRADE REAL confirmation and account-arm confirmation.</p>
       <p class="smallmuted" style="margin-top:10px">PIPBOX Native cannot place trades or edit the five live family engines. It saves findings only after deterministic walk-forward and statistical validation. Shared memory is held in the running service process and clears on Render restart/redeploy.</p>
     </div>
     <div class="pip-kpis" style="margin-top:12px">
@@ -532,7 +547,7 @@ let globalAutoActive=false;
 let familyManualArmedKey='';
 let familyDeskProfiles={};
 let activeFamilyDeskProfile='';
-let aiAutoFamily='';
+let aiAutoFamily='';\nlet quantLabAutoFamily='';
 let aiManualArmedKey='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
@@ -2434,6 +2449,59 @@ function quantAgentLiveTradeCandidate(group){
   if(!native?.eligible||native.pick!==pick||Number(native.score)<75)return null;
   return {market,signal:native,tickIndex:market.prices.length-1,expiry};
 }
+async function armQuantLabAuto(){
+  const status=$('quantAgentAutoStatus');
+  try{
+    if(currentPageRoute()!=='quant-lab')throw new Error('Open Quant Lab before arming its AUTO scope.');
+    const family=$('quantAgentAutoFamily')?.value||'ALL';
+    if(!['ALL','RF','EO','OU','MT','DF'].includes(family))throw new Error('Choose ALL five families or one valid family.');
+    if(!running||!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Start Scan and wait for the public Deriv WebSocket before arming AUTO.');
+    if($('authBadge')?.textContent!=='DERIV: AUTHORIZED')throw new Error('Connect Deriv first. The public scanner alone cannot send orders.');
+    if(!selectedTradeAccount())throw new Error('Select an authorized DEMO account in Bots first. REAL still requires TRADE REAL.');
+    if($('executionStyle')?.value!=='auto'){
+      $('executionStyle').value='auto';
+      $('executionStyle').dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    if(!tradeArmed){
+      const armed=await armTrading();
+      if(armed!==true||!tradeArmed)throw new Error($('tradeError')?.textContent||'The selected Deriv account was not armed.');
+    }
+    const account=selectedTradeAccount(),mode=tradeMode();
+    if(!account||!tradeSocket||tradeSocket.readyState!==WebSocket.OPEN||tradeSocketKey!==mode+':'+account.account_id){
+      throw new Error('The authenticated Deriv AUTO channel is not ready. Re-arm the selected account before continuing.');
+    }
+    if(mode==='real'&&$('realPhrase')?.value.trim()!=='TRADE REAL')throw new Error('REAL mode requires the exact TRADE REAL confirmation.');
+    aiAutoFamily='';
+    familyAutoActive='';
+    globalAutoActive=false;
+    quantLabAutoFamily=family;
+    if(status)status.textContent='QUANT LAB AUTO ON · '+(family==='ALL'?'ALL FIVE FAMILIES':familyName(family))+' · '+mode.toUpperCase()+'.';
+    $('quantAgentProgress').textContent='Quant Lab AUTO armed for '+(family==='ALL'?'all five live family engines':familyName(family))+'. It waits for the next fresh tick; every order is rechecked against the live family gate, score ≥75 and session risk limits.';
+    log('QUANT LAB AUTO ARMED · '+(family==='ALL'?'ALL FIVE FAMILIES':familyName(family))+' · '+mode.toUpperCase()+' · score ≥75 · fresh-tick and risk checks active.');
+    renderQuantLabAgentStatus();
+    return true;
+  }catch(error){
+    if(status)status.textContent='AUTO NOT ARMED · '+String(error.message||error);
+    showTradeError(error.message||String(error));
+    renderQuantLabAgentStatus();
+    return false;
+  }
+}
+function stopQuantLabAuto(reason='Quant Lab AUTO stopped.'){
+  const stopped=quantLabAutoFamily;
+  quantLabAutoFamily='';
+  const kept=[];
+  for(const item of autoOrderQueue){
+    if(item?.quantLabAutoTrade){
+      if(item._autoKey)autoQueuedKeys.delete(item._autoKey);
+      log('Quant Lab AUTO queued order cancelled before BUY · '+item.market+' · '+item.pick+'.');
+    }else kept.push(item);
+  }
+  autoOrderQueue=kept;
+  if(stopped)log(reason+' Scope: '+(stopped==='ALL'?'ALL FIVE FAMILIES':familyName(stopped))+'.');
+  if($('quantAgentAutoStatus'))$('quantAgentAutoStatus').textContent='AUTO OFF · no new Quant Lab orders can be sent.';
+  renderQuantLabAgentStatus();
+}
 async function armQuantLabManualAccount(){
   const status=$('quantAgentArmAccountStatus');
   try{
@@ -2601,7 +2669,21 @@ function renderQuantLabAgentStatus(){
   if($('quantAgentArmAccountStatus')&&manualAccountArmed){
     $('quantAgentArmAccountStatus').textContent='MANUAL ACCOUNT ARMED · '+(selectedAccount.loginid||selectedAccount.account_id)+'. Candidate ARM and fresh live checks are still required.';
   }else if($('quantAgentArmAccountStatus')&&selectedAccount){
-    $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Research and execution remain separate.';
+    $('quantAgentArmAccountStatus').textContent='Selected account: '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Manual research execution only.';
+  }
+  const autoScope=$('quantAgentAutoFamily')?.value||'ALL';
+  const quantAutoArmed=Boolean(quantLabAutoFamily&&tradeArmed&&$('executionStyle')?.value==='auto'&&quantLabAutoFamily===autoScope);
+  const autoArmBtn=$('quantAgentArmAutoBtn'),autoStopBtn=$('quantAgentStopAutoBtn');
+  if($('quantAgentAutoFamily'))$('quantAgentAutoFamily').disabled=Boolean(quantLabAutoFamily);
+  if(autoArmBtn){
+    autoArmBtn.disabled=!running||!selectedAccount||$('authBadge')?.textContent!=='DERIV: AUTHORIZED'||tradeBusy||Boolean(quantLabAutoFamily);
+    autoArmBtn.textContent=quantAutoArmed?'QUANT LAB AUTO ARMED':'ARM QUANT LAB AUTO';
+  }
+  if(autoStopBtn)autoStopBtn.disabled=!quantLabAutoFamily||tradeBusy;
+  if($('quantAgentAutoStatus')){
+    $('quantAgentAutoStatus').textContent=quantAutoArmed
+      ?'QUANT LAB AUTO ON · '+(quantLabAutoFamily==='ALL'?'ALL FIVE FAMILIES':familyName(quantLabAutoFamily))+' · '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Fresh live signals only.'
+      :'AUTO OFF · '+(selectedAccount?'Selected '+tradeMode().toUpperCase()+' account: '+(selectedAccount.loginid||selectedAccount.account_id)+'.':'Connect Deriv and select an account in Bots.')+' Press ARM QUANT LAB AUTO to start.';
   }
   renderQuantLabManualTradeTable();
   if(quantAgentEnabled&&quantAgentConfigured&&ready&&cooldownSeconds<=0&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
@@ -2807,6 +2889,25 @@ async function pollQuantLabAgent(runId){
     if(data.status==='failed')throw new Error(data.error||'Quant Lab agent failed.');
   }
 }
+function renderQuantAgentLivePreview(){
+  const host=$('quantAgentResults');if(!host)return;
+  const rows=rankedFamilyStrategySignals({eligibleOnly:false,minScore:0}).slice().sort((a,b)=>
+    Number(Boolean(b.s.eligible))-Number(Boolean(a.s.eligible))||
+    Number(b.s.score)-Number(a.s.score)||
+    Number(b.s.n||0)-Number(a.s.n||0)
+  ).slice(0,30);
+  const body=rows.map(({m,s})=>
+    '<tr><td><b>'+esc(m.name)+'</b><br><span class="smallmuted">'+esc(m.symbol)+'</span></td>'+
+    '<td>'+esc(familyName(s.family))+'</td><td>'+esc(s.strategy||'NATIVE')+'</td>'+
+    '<td><b>'+esc(s.pick)+'</b></td><td><b>'+Number(s.score||0)+'/100</b></td>'+
+    '<td class="'+(s.eligible?'green':'yellow')+'">'+(s.eligible?'LIVE FAMILY GATE PASS':'WATCH · GATE FAILED')+'</td>'+
+    '<td>'+esc((s.reasons||[]).join(' · ')||'Current live family-engine calculation')+'</td></tr>'
+  ).join('');
+  host.innerHTML='<div class="family-strategy-card"><b>FAST LIVE CALCULATION · '+rows.length+' current family candidates</b>'+
+    '<p class="smallmuted">Immediate preview from the five live family engines while the Native agent prepares its deeper chronological holdout and MTF research. These rows are not research-validated results and are not trade permission.</p>'+
+    (rows.length?'<table><thead><tr><th>Market</th><th>Family</th><th>Strategy</th><th>Pick</th><th>Score</th><th>Live gate</th><th>Evidence</th></tr></thead><tbody>'+body+'</tbody></table>':'<div class="smallmuted">Waiting for the first live family calculations.</div>')+
+    '</div>';
+}
 async function runQuantLabAgent(){
   if(!quantAgentEnabled){$('quantAgentProgress').textContent='Quant Lab AI is OFF. Switch it ON before starting calculations.';return;}
   if(quantAgentBusy)return;
@@ -2826,7 +2927,8 @@ async function runQuantLabAgent(){
     renderQuantLabAgentStatus();return;
   }
   quantAgentBusy=true;quantAgentAutoStartAttempted=true;renderQuantLabAgentStatus();
-  $('quantAgentResults').innerHTML='';
+  quantAgentCompletedResult=null;
+  renderQuantAgentLivePreview();
   renderQuantAgentChalkboard([], {status:'queued'});
   try{
     $('quantAgentProgress').textContent='Preparing exact Deriv history for '+scope+' while the live scanner continues…';
@@ -3338,7 +3440,7 @@ function updateTradeMetrics(){
   renderStakePlan();
 }
 function disarmTrading(reason='Execution disarmed.'){
-  tradeArmed=false;familyAutoActive='';globalAutoActive=false;aiAutoFamily='';familyManualArmedKey='';bubbleManualArmedKey='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
+  tradeArmed=false;familyAutoActive='';globalAutoActive=false;aiAutoFamily='';quantLabAutoFamily='';familyManualArmedKey='';bubbleManualArmedKey='';$('modeBadge').textContent='PAPER SCANNER';$('modeBadge').className='badge warn';
   updateTradeMetrics();setTradeStatus(reason);log(reason);
   if(typeof renderQuantLabAgentStatus==='function')renderQuantLabAgentStatus();
   // Keep the account WebSocket open to continue receiving status for already-bought contracts.
@@ -3537,6 +3639,11 @@ async function executeSignal(signal,source='manual'){
     currentPageRoute()!=='ai'||!aiAutoFamily||$('aiTradeFamily')?.value!==aiAutoFamily||
     (aiAutoFamily!=='ALL'&&aiAutoFamily!==signal.family)
   ))throw new Error('AI AUTO was stopped or its family scope changed before execution. No BUY sent.');
+  if(source==='auto'&&signal?.quantLabAutoTrade&&(
+    currentPageRoute()!=='quant-lab'||!quantLabAutoFamily||
+    $('quantAgentAutoFamily')?.value!==quantLabAutoFamily||
+    (quantLabAutoFamily!=='ALL'&&quantLabAutoFamily!==signal.family)
+  ))throw new Error('Quant Lab AUTO was stopped or its family scope changed before execution. No BUY sent.');
   if(signal?.strategy==='BUBBLE'&&source==='manual'&&bubbleManualArmedKey!==signal.symbol+'|'+signal.family+'|'+signal.pick){
     throw new Error('Arm this Bubble candidate in the Bubble Heatmap panel before placing a manual order.');
   }
@@ -3632,6 +3739,11 @@ async function executeSignal(signal,source='manual'){
         currentPageRoute()!=='ai'||!aiAutoFamily||$('aiTradeFamily')?.value!==aiAutoFamily||
         (aiAutoFamily!=='ALL'&&aiAutoFamily!==signal.family)||!tradeArmed
       ))throw new Error('AI AUTO was stopped or its selected scope changed immediately before BUY. No order sent.');
+      if(signal.quantLabAutoTrade&&(
+        currentPageRoute()!=='quant-lab'||!quantLabAutoFamily||
+        $('quantAgentAutoFamily')?.value!==quantLabAutoFamily||
+        (quantLabAutoFamily!=='ALL'&&quantLabAutoFamily!==signal.family)||!tradeArmed
+      ))throw new Error('Quant Lab AUTO was stopped or its selected scope changed immediately before BUY. No order sent.');
       log(`AUTO DIRECT BUY DISPATCH · ${signal.market} · ${signal.pick} · signal age ${signalAgeMs} ms.`);
       const bResponse=await tradeCall({buy:'1',parameters:purchaseParameters,price:risk.cap});
       const buyAckMs=Math.max(0,Math.round(performance.now()-requestStarted));
@@ -3787,9 +3899,10 @@ function maybeAutoExecute(tickedSymbol){
   const activeRoute=currentPageRoute();
   const aiActive=activeRoute==='ai'&&Boolean(aiAutoFamily)&&$('aiTradeFamily')?.value===aiAutoFamily;
   const familyActive=['RF','EO','OU','MT','DF'].includes(activeRoute)&&familyAutoActive===activeRoute&&$('familyFilter').value===activeRoute;
+  const quantLabActive=activeRoute==='quant-lab'&&Boolean(quantLabAutoFamily)&&$('quantAgentAutoFamily')?.value===quantLabAutoFamily;
   if(!tradeArmed||$('executionStyle').value!=='auto'||!running||!tickedSymbol||tradeBusy||autoQueueRunning||autoOrderQueue.length||balanceRefreshPending)return;
   const globalActive=activeRoute==='bots'&&globalAutoActive;
-  if(!aiActive&&!familyActive&&!globalActive)return;
+  if(!aiActive&&!familyActive&&!quantLabActive&&!globalActive)return;
   // Enforce session safeguards before ranking/queueing. Once a configured cap
   // is reached, stop once instead of queuing repeated orders that cannot execute.
   const maxOrders=Math.max(1,Math.min(100,Number($('tradeMaxOrders').value)||10));
@@ -3818,11 +3931,11 @@ function maybeAutoExecute(tickedSymbol){
   const m=markets.get(tickedSymbol);
   if(!m||!m.connected)return;
   // AUTO stays inside the one family explicitly selected and armed on this page.
-  const selectedAutoFamily=aiActive?aiAutoFamily:familyActive?activeRoute:'ALL';
+  const selectedAutoFamily=aiActive?aiAutoFamily:familyActive?activeRoute:quantLabActive?quantLabAutoFamily:'ALL';
   const top=rankedFamilyStrategySignals({eligibleOnly:true,minScore:75})
-    .filter(x=>x.m.symbol===tickedSymbol&&(selectedAutoFamily==='ALL'||x.s.family===selectedAutoFamily)&&(aiActive||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
+    .filter(x=>x.m.symbol===tickedSymbol&&(selectedAutoFamily==='ALL'||x.s.family===selectedAutoFamily)&&((aiActive)||String(x.s.strategy||'NATIVE')==='NATIVE'))[0];
   if(!top)return;
-  const signal={...top.s,symbol:top.m.symbol,market:top.m.name,aiTrade:Boolean(aiActive),aiAutoTrade:Boolean(aiActive)};
+  const signal={...top.s,symbol:top.m.symbol,market:top.m.name,aiTrade:Boolean(aiActive),aiAutoTrade:Boolean(aiActive),quantLabAutoTrade:Boolean(quantLabActive)};
   if(autoPerformanceBrake(signal))return;
   const isOU=signal.family==='OU';
   const tickIndex=m.prices.length-1,key=`${signal.symbol}|${signal.family}`;
@@ -3868,6 +3981,15 @@ async function drainAutoOrderQueue(){
         )){
           if(key)autoQueuedKeys.delete(key);
           log('AI AUTO queued signal cancelled · AI scope is no longer armed.');
+          continue;
+        }
+        if(signal.quantLabAutoTrade&&(
+          currentPageRoute()!=='quant-lab'||!quantLabAutoFamily||
+          $('quantAgentAutoFamily')?.value!==quantLabAutoFamily||
+          (quantLabAutoFamily!=='ALL'&&quantLabAutoFamily!==signal.family)
+        )){
+          if(key)autoQueuedKeys.delete(key);
+          log('Quant Lab AUTO queued signal cancelled · Quant Lab AUTO scope is no longer armed.');
           continue;
         }
         if(signal.family!=='OU'&&lastAutoOrderAt&&Date.now()-lastAutoOrderAt<AUTO_MIN_GAP_MS){if(key)autoQueuedKeys.delete(key);continue;}
@@ -3996,6 +4118,9 @@ function applyPageRoute(){
     log('AI AUTO STOPPED automatically after leaving the AI page.');
     aiAutoFamily='';
   }
+  if(quantLabAutoFamily&&route!=='quant-lab'){
+    stopQuantLabAuto('Quant Lab AUTO stopped automatically after leaving Quant Lab.');
+  }
   if(familyManualArmedKey&&familyManualArmedKey.split('|')[1]!==route)familyManualArmedKey='';
   if(bubbleManualArmedKey&&route!=='ai')bubbleManualArmedKey='';
   if(FAMILY_DESK_CODES.includes(route))activateFamilyDeskProfile(route);
@@ -4048,6 +4173,12 @@ $('quantAgentMTFToggle')?.addEventListener('change',()=>{
   $('quantAgentProgress').textContent=quantAgentMultiTimeframe
     ?'Seven independent timeframe splits are enabled. The next run will calculate every split with sufficient captured history.'
     :'Single-timeframe mode is enabled. Only the selected focus timeframe will be calculated; independent multi-timeframe validation will remain unavailable.';
+  renderQuantLabAgentStatus();
+});
+$('quantAgentArmAutoBtn')?.addEventListener('click',armQuantLabAuto);
+$('quantAgentStopAutoBtn')?.addEventListener('click',()=>stopQuantLabAuto());
+$('quantAgentAutoFamily')?.addEventListener('change',()=>{
+  if(quantLabAutoFamily&&quantLabAutoFamily!==$('quantAgentAutoFamily').value)stopQuantLabAuto('Quant Lab AUTO stopped because its family scope changed.');
   renderQuantLabAgentStatus();
 });
 $('quantAgentArmAccountBtn')?.addEventListener('click',armQuantLabManualAccount);
