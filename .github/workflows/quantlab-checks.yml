@@ -52,3 +52,6 @@ jobs:
 
       - name: Run AI digit mesh and trade execution tests
         run: node tests/test_ai_mesh_execution.js
+
+      - name: Run workspace navigation and button wiring tests
+        run: node tests/test_workspace_navigation.js

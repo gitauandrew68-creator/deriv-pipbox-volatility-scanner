@@ -121,17 +121,23 @@
 </head>
 <body><div class="wrap">
   <header class="top">
-    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V4.5 QUANTLAB MTF + SIGNAL CANDIDATES</span></p></div>
+    <div class="brand"><h1>PIPBOX-STYLE DERIV MULTI SCANNER</h1><p>Live Volatility markets · shared Digit Transition Mesh · five contract families · optional Deriv account execution <span style="color:#7fd9c0;font-size:10px">· V5.1 PIPBOX NATIVE REASONING</span></p></div>
     <div class="badges"><span id="scanStateBadge" class="badge">IDLE</span><span id="modeBadge" class="badge warn">PAPER MODE</span><span id="connBadge" class="badge">PUBLIC WS: OFFLINE</span><span id="authBadge" class="badge">DERIV: NOT CONNECTED</span><span id="tradeBadge" class="badge warn">EXECUTION: DISARMED</span></div>
   </header>
 
-  <nav class="pipnav" aria-label="Five trading families and AI workspace">
-    <a data-route="RF" href="#RF">1 · Rise/Fall</a>
-    <a data-route="EO" href="#EO">2 · Even/Odd</a>
-    <a data-route="OU" href="#OU">3 · Over/Under</a>
-    <a data-route="MT" href="#MT">4 · Matches</a>
-    <a data-route="DF" href="#DF">5 · Differs</a>
-    <a data-route="ai" href="#ai">6 · AI / Quant Lab</a>
+  <nav class="pipnav" aria-label="Main workspace navigation">
+    <a data-route="home" href="#home">Home</a>
+    <a data-route="RF" href="#RF">Rise/Fall</a>
+    <a data-route="EO" href="#EO">Even/Odd</a>
+    <a data-route="OU" href="#OU">Over/Under</a>
+    <a data-route="MT" href="#MT">Matches</a>
+    <a data-route="DF" href="#DF">Differs</a>
+    <a data-route="touch" href="#touch">Touch</a>
+    <a data-route="threads" href="#threads">Threads</a>
+    <a data-route="scanner" href="#scanner">Scanner</a>
+    <a data-route="bots" href="#bots">Bots</a>
+    <a data-route="ai" href="#ai">AI</a>
+    <a data-route="quant-lab" href="#quant-lab">Quant Lab</a>
     <span id="topBalance" class="balance-chip">USD —</span>
   </nav>
   <nav class="family-tabs" style="display:none" data-page-view="RF,EO,OU,MT,DF" aria-hidden="true"></nav>
@@ -319,10 +325,10 @@
       <div id="aiChalkboardCandidates" class="tablewrap" style="margin-top:10px"><div class="smallmuted" style="padding:12px">Start Scan to calculate all five families.</div></div>
       <div id="aiChalkboardDetails" class="family-strategy-logic" style="margin-top:12px"><div class="family-strategy-card">Select a candidate to inspect the live formula and results.</div></div>
     </section>
-<p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, ALL-five-family AI AUTO, a live calculation chalkboard and PIPBOX Native research agent. Matches keeps its dedicated five-window Digit Transition Mesh. Native research uses public Deriv data, applies an out-of-sample holdout and cannot place orders. A score is not a guarantee.</p>
+<p class="smallmuted" style="margin-top:10px">The AI page contains the independent Bubble Heatmap, ALL-five-family AI AUTO and live calculation chalkboard. Matches keeps its dedicated five-window Digit Transition Mesh. Quant Lab is a separate PIPBOX Native research workspace using public Deriv data and an out-of-sample holdout; it cannot place orders. A score is not a guarantee.</p>
   </section>
 
-  <section class="panel section" id="quantLabPage" data-page-view="ai">
+  <section class="panel section" id="quantLabPage" data-page-view="quant-lab">
     <div class="page-titlebar"><h2>Quant Lab · Autonomous Research + Live Transition Surface</h2><span class="route-badge">SHARED DIGIT MESH</span></div>
     <div id="quantSummary" class="smallmuted">Waiting for pooled observations…</div>
     <section id="weeklyAIPanel" class="panel section" style="margin-top:12px">
@@ -478,7 +484,7 @@
   <section id="familyCalculationsPanel" class="panel section" data-page-view="all"><div class="rowhead"><h2 id="familyCalcHeading">Full strategy calculations</h2><span class="route-badge">MARKET BY MARKET</span></div><div id="familyCalcSummary" class="smallmuted">Waiting for family data…</div><div id="familyCalcStrategies" class="family-strategy-logic" style="margin:10px 0" aria-live="polite"></div><div id="familyCalcTable" class="tablewrap" style="margin-top:10px"></div></section>
   <section class="panel section" data-page-view="home,RF,EO,OU,MT,DF,ai,threads,bots"><div class="rowhead"><h2 id="paperHeading">Trade verification — Deriv-matched entry, exit and result</h2><span id="paperSummary" class="smallmuted">Waiting for qualifying setups</span></div><div id="paperTable" class="tablewrap"></div></section>
   <section class="panel section" data-page-view="home,scanner,threads,bots,quant-lab"><h2>Activity log</h2><div id="log" class="log" aria-live="polite"></div></section>
-  <div class="footer">BUILD V4.5-QUANTLAB-MTF-CANDIDATES · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
+  <div class="footer">BUILD V5.1-PIPBOX-NATIVE-REASONING · direct capped BUY · one-tick re-entry cooldown · Deriv OAuth 2.0 · public Options WebSocket only · trading requires explicit arming and account selection</div>
 </div>
 <script>
 'use strict';
@@ -3975,7 +3981,7 @@ const PAGE_INFO={
   'quant-lab':{filter:'ALL',title:'Quant Lab · Live Transition Surface',signals:'Quantitative analysis'}
 };
 function currentPageRoute(){
-  const candidate=(location.hash||'#RF').slice(1).split(/[?&]/)[0];
+  const candidate=(location.hash||'#home').slice(1).split(/[?&]/)[0];
   return Object.prototype.hasOwnProperty.call(PAGE_INFO,candidate)?candidate:'home';
 }
 function applyPageRoute(){
@@ -4058,7 +4064,7 @@ $('quantAgentEnableToggle')?.addEventListener('change',()=>{
     $('quantAgentProgress').textContent='Previous research report restored. Use RUN FAMILY SWEEP to refresh the analysis.';
   }else{
     quantAgentAutoStartAttempted=false;
-    $('quantAgentProgress').textContent='AI calculations switched ON. Research starts when the selected market scope reaches 20 minutes of fresh live tick capture.';
+    $('quantAgentProgress').textContent='AI calculations switched ON. Start Scan; once fresh live ticks are ready, the selected market's missing history is backfilled from Deriv.';
   }
   renderQuantLabAgentStatus();
 });
@@ -4955,6 +4961,6 @@ setInterval(()=>{flushWeeklyAIBuffers().catch(()=>{});},3000);
 applyPageRoute();refreshAuth();renderTradeAccounts();syncRiskControls();updateTradeMetrics();
 $('refreshBalanceBtn').addEventListener('click',async()=>{const btn=$('refreshBalanceBtn');btn.disabled=true;$('balanceRefreshStatus').textContent='Refreshing balances from Deriv…';try{await refreshAuth();$('balanceRefreshStatus').textContent='Balance refresh request completed.';}catch(err){$('balanceRefreshStatus').textContent='Balance refresh failed: '+err.message;}finally{btn.disabled=false;}});
 setTimeout(()=>{if(!running)startScan();},350);
-log('Build V4.5 QUANTLAB MTF + CURRENT CANDIDATES loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
+log('Build V5.1 PIPBOX NATIVE REASONING loaded: direct capped BUY, single-flight fresh-tick dispatch, family edge diagnostics, latency telemetry, fast post-settlement balance refresh for compounding, 1.20 Martingale cap, and disarmed execution by default.');
 </script>
 </body></html>
