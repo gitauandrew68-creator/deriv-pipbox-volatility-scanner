@@ -88,7 +88,7 @@ assert.match(html, /id="quantAgentAutoFamily"/, 'Quant Lab must expose a family 
 assert.match(html, /id="quantAgentArmAutoBtn"/, 'Quant Lab must expose an explicit AUTO ARM button');
 assert.match(html, /id="quantAgentStopAutoBtn"/, 'Quant Lab must expose an AUTO STOP button');
 assert.match(quantAutoPanel, /await armTrading\(\)/, 'Quant Lab AUTO must use the existing explicit account arming flow');
-assert.match(quantAutoPanel, /tradeSocketKey===mode\+':'+account\.account_id/, 'Quant Lab AUTO must verify the pre-opened authenticated account socket');
+assert.match(quantAutoPanel, /tradeSocketKey!==mode\+':'+account\.account_id/, 'Quant Lab AUTO must verify the pre-opened authenticated account socket');
 assert.match(quantAutoPanel, /TRADE REAL/, 'REAL account phrase confirmation must remain required');
 const quantAutoScope = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(){');
 assert.match(quantAutoScope, /quantLabActive=activeRoute==='quant-lab'/, 'Quant Lab route must activate its own AUTO scope');
