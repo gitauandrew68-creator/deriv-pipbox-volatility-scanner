@@ -25,6 +25,8 @@ from quantlab_agent import (
     _monte_carlo,
     _normalise_payload,
     _prefixes,
+    PRIOR_STRENGTH,
+    EDGE_TRIGGER,
     _profile,
     _sweep,
     _sweep_timeframe,
@@ -69,6 +71,70 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertGreater(result_a["signals"], 80)
         self.assertEqual(result_a["signals"], result_b["signals"])
         self.assertEqual(result_a["wins"], result_b["wins"] + 1)
+
+    def test_rolling_candidate_counts_match_prefix_reference_for_both_features(self):
+        now = int(time.time())
+        ticks = [
+            (now - 1200 + i * 2 + i // 17, (i * 7 + i // 5 + (i % 13) * 3) % 10)
+            for i in range(600)
+        ]
+        digits = [row[1] for row in ticks]
+        timestamps = [row[0] for row in ticks]
+        freq, trans = _prefixes(digits)
+
+        for feature in ("rolling_frequency", "current_digit_transition"):
+            for side_name in ("UNDER6", "OVER4"):
+                result = _candidate_series(
+                    "1HZ10V", ticks, "1m", 120, 90, side_name, feature, freq, trans,
+                )
+                side = SIDES[side_name]
+                winning = side["digits"]
+                baseline = float(side["baseline"])
+                prior = PRIOR_STRENGTH[feature]
+                expected = []
+                total_predictions = 0
+                for i in range(1, len(ticks)):
+                    cutoff = timestamps[i] - 120
+                    time_left = 0
+                    while time_left < i and timestamps[time_left] < cutoff:
+                        time_left += 1
+                    start = max(time_left, i - 90)
+                    history_n = i - start
+                    if history_n < 25:
+                        continue
+                    total_predictions += 1
+                    if feature == "rolling_frequency":
+                        observed_wins = sum(freq[d][i] - freq[d][start] for d in winning)
+                        sample_n = history_n
+                    else:
+                        current = digits[i - 1]
+                        row = trans[current]
+                        transition_n = sum(row[d][i] - row[d][start + 1] for d in range(10))
+                        observed_wins = sum(row[d][i] - row[d][start + 1] for d in winning)
+                        sample_n = transition_n
+                        if sample_n < 12:
+                            continue
+                    adjusted = (observed_wins + prior * baseline) / (sample_n + prior)
+                    if adjusted < baseline + EDGE_TRIGGER:
+                        continue
+                    expected.append(int(digits[i] in winning))
+
+                self.assertEqual(result["prediction_observations"], total_predictions)
+                self.assertEqual(result["_outcomes"], expected)
+                self.assertEqual(result["signals"], len(expected))
+                self.assertEqual(result["wins"], sum(expected))
+
+    def test_production_timeframe_sweep_does_not_allocate_dense_prefixes(self):
+        now = int(time.time())
+        ticks = [
+            (now - 2400 + i * 2, (i * 7 + i // 9) % 10)
+            for i in range(1201)
+        ]
+        with patch("quantlab_agent._prefixes", side_effect=AssertionError("dense prefix tensor was used")):
+            candidates, _ = _sweep_timeframe(
+                [{"symbol": "1HZ10V", "ticks": ticks}], "1m", 60,
+            )
+        self.assertTrue(candidates)
 
     def test_monte_carlo_rejects_insufficient_sample(self):
         result = _monte_carlo({
