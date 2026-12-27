@@ -549,6 +549,8 @@ let familyDeskProfiles={};
 let activeFamilyDeskProfile='';
 let aiAutoFamily='';
 let quantLabAutoFamily='';
+let quantLabArmInProgress=false;
+let quantLabAutoArmError='';
 let aiManualArmedKey='';
 let autoOrderQueue=[], autoQueueRunning=false, autoQueuedKeys=new Set();
 let activeContracts=new Map();
@@ -2494,6 +2496,9 @@ function quantAgentLiveTradeCandidate(group){
 }
 async function armQuantLabAuto(){
   const status=$('quantAgentAutoStatus');
+  if(quantLabArmInProgress)return false;
+  quantLabArmInProgress=true;quantLabAutoArmError='';
+  if(status)status.textContent='ARMING · checking scanner, OAuth account and Deriv trading channel…';
   try{
     if(currentPageRoute()!=='quant-lab')throw new Error('Open Quant Lab before arming its AUTO scope.');
     const family=$('quantAgentAutoFamily')?.value||'ALL';
@@ -2517,17 +2522,20 @@ async function armQuantLabAuto(){
     aiAutoFamily='';
     familyAutoActive='';
     globalAutoActive=false;
-    quantLabAutoFamily=family;
+    quantLabAutoFamily=family;quantLabAutoArmError='';
     if(status)status.textContent='QUANT LAB AUTO ON · '+(family==='ALL'?'ALL FIVE FAMILIES':familyName(family))+' · '+mode.toUpperCase()+'.';
     $('quantAgentProgress').textContent='Quant Lab AUTO armed for '+(family==='ALL'?'all five live family engines':familyName(family))+'. It waits for the next fresh tick; every order is rechecked against the live family gate, score ≥75 and session risk limits.';
     log('QUANT LAB AUTO ARMED · '+(family==='ALL'?'ALL FIVE FAMILIES':familyName(family))+' · '+mode.toUpperCase()+' · score ≥75 · fresh-tick and risk checks active.');
     renderQuantLabAgentStatus();
     return true;
   }catch(error){
-    if(status)status.textContent='AUTO NOT ARMED · '+String(error.message||error);
-    showTradeError(error.message||String(error));
-    renderQuantLabAgentStatus();
+    quantLabAutoArmError=String(error.message||error);
+    showTradeError(quantLabAutoArmError);
+    if(status)status.textContent='AUTO NOT ARMED · '+quantLabAutoArmError;
     return false;
+  }finally{
+    quantLabArmInProgress=false;
+    renderQuantLabAgentStatus();
   }
 }
 function stopQuantLabAuto(reason='Quant Lab AUTO stopped.'){
@@ -2719,14 +2727,14 @@ function renderQuantLabAgentStatus(){
   const autoArmBtn=$('quantAgentArmAutoBtn'),autoStopBtn=$('quantAgentStopAutoBtn');
   if($('quantAgentAutoFamily'))$('quantAgentAutoFamily').disabled=Boolean(quantLabAutoFamily);
   if(autoArmBtn){
-    autoArmBtn.disabled=!running||!selectedAccount||$('authBadge')?.textContent!=='DERIV: AUTHORIZED'||tradeBusy||Boolean(quantLabAutoFamily);
+    autoArmBtn.disabled=quantLabArmInProgress||!running||!selectedAccount||$('authBadge')?.textContent!=='DERIV: AUTHORIZED'||tradeBusy||Boolean(quantLabAutoFamily);
     autoArmBtn.textContent=quantAutoArmed?'QUANT LAB AUTO ARMED':'ARM QUANT LAB AUTO';
   }
   if(autoStopBtn)autoStopBtn.disabled=!quantLabAutoFamily||tradeBusy;
   if($('quantAgentAutoStatus')){
     $('quantAgentAutoStatus').textContent=quantAutoArmed
       ?'QUANT LAB AUTO ON · '+(quantLabAutoFamily==='ALL'?'ALL FIVE FAMILIES':familyName(quantLabAutoFamily))+' · '+(selectedAccount.loginid||selectedAccount.account_id)+' · '+tradeMode().toUpperCase()+'. Fresh live signals only.'
-      :'AUTO OFF · '+(selectedAccount?'Selected '+tradeMode().toUpperCase()+' account: '+(selectedAccount.loginid||selectedAccount.account_id)+'.':'Connect Deriv and select an account in Bots.')+' Press ARM QUANT LAB AUTO to start.';
+      :quantLabAutoArmError?'AUTO NOT ARMED · '+quantLabAutoArmError:'AUTO OFF · '+(selectedAccount?'Selected '+tradeMode().toUpperCase()+' account: '+(selectedAccount.loginid||selectedAccount.account_id)+'.':'Connect Deriv and select an account in Bots.')+' Press ARM QUANT LAB AUTO to start.';
   }
   renderQuantLabManualTradeTable();
   if(quantAgentEnabled&&quantAgentConfigured&&ready&&cooldownSeconds<=0&&!quantAgentBusy&&!quantAgentAutoStartAttempted&&!quantAgentCompletedResult){
@@ -3342,11 +3350,15 @@ function connectPublic(){
     setConnection(false);clearInterval(pingTimer);historyReqs.clear();tickStreamSymbols.clear();log('Public WebSocket closed.');
     if(running){
       reconnectAttempts++;
-      running=false;$('startBtn').disabled=false;$('stopBtn').disabled=true;clearTimeout(reconnectTimer);clearInterval(pingTimer);
-      setStatus('Public market-data connection failed or closed. Automatic reconnect is intentionally disabled after a failed connection to avoid repeated requests. Check Deriv access/support first, then press Start Scan once.');
-      log('Automatic reconnect is intentionally disabled after this failed/closed connection. If Deriv shows a security block, stop and contact Deriv Support with its Ray ID.');
-      disarmTrading('Market-data connection failed; new orders are disarmed.');return;
-    }else if(!$('status').textContent.includes('stopped'))setStatus('Public WebSocket closed. Press Start Scan to reconnect only after checking Deriv access.');
+      clearTimeout(reconnectTimer);clearInterval(pingTimer);
+      const retryDelay=Math.min(60000,1000*Math.pow(2,Math.min(reconnectAttempts-1,6)));
+      $('startBtn').disabled=true;$('stopBtn').disabled=false;
+      setStatus('Market feed disconnected. Scanner is retrying automatically in '+Math.ceil(retryDelay/1000)+'s; trading is paused until you re-arm after reconnection.');
+      log('PUBLIC FEED RECONNECT · attempt '+reconnectAttempts+' scheduled in '+Math.ceil(retryDelay/1000)+'s. Execution has been disarmed; no orders will be sent while the feed is offline.');
+      disarmTrading('Market-data connection interrupted; scanner will reconnect automatically. AUTO execution is safely disarmed and must be re-armed.');
+      reconnectTimer=setTimeout(()=>{if(running)connectPublic();},retryDelay);
+      return;
+    }else if(!$('status').textContent.includes('stopped'))setStatus('Public WebSocket closed. Press Start Scan to reconnect.');
   };
 }
 function startScan(){
