@@ -211,7 +211,7 @@ class QuantLabResearchTests(unittest.TestCase):
             ("EO", "BUBBLE"), ("OU", "BUBBLE"),
         })
         self.assertTrue(all(row["development_signals"] == 220 for row in selected))
-        self.assertTrue(all("Holdout data has not been inspected" in row["selection_reason"] for row in selected))
+        self.assertTrue(all("holdout has not been inspected" in row["selection_reason"] for row in selected))
 
     def test_holm_correction_controls_run_wide_false_positives(self):
         rows = [
@@ -267,7 +267,7 @@ class QuantLabResearchTests(unittest.TestCase):
                 "signals": 23, "required_signals": 80,
             }],
         })
-        self.assertTrue(any("23 holdout signals" in row for row in lessons))
+        self.assertTrue(any("holdout sample 23" in row for row in lessons))
 
     def test_target_history_is_strictly_backward_looking(self):
         ticks = [
