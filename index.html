@@ -4064,7 +4064,7 @@ $('quantAgentEnableToggle')?.addEventListener('change',()=>{
     $('quantAgentProgress').textContent='Previous research report restored. Use RUN FAMILY SWEEP to refresh the analysis.';
   }else{
     quantAgentAutoStartAttempted=false;
-    $('quantAgentProgress').textContent='AI calculations switched ON. Start Scan; once fresh live ticks are ready, the selected market's missing history is backfilled from Deriv.';
+    $('quantAgentProgress').textContent='AI calculations switched ON. Start Scan; once fresh live ticks are ready, missing history for the selected market is backfilled from Deriv.';
   }
   renderQuantLabAgentStatus();
 });
