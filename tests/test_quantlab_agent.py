@@ -1,8 +1,7 @@
-import json
 import os
 import time
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from quantlab_research import (
     _family_candidates,
@@ -16,9 +15,12 @@ from quantlab_agent import (
     SIDES,
     TIMEFRAMES,
     WINDOWS,
-    MIMO_MODEL,
-    MIMO_URL,
-    _mimo_call,
+    AGENT_MODEL,
+    AGENT_PROVIDER,
+    public_status,
+    _select_native_hypotheses,
+    _apply_holm_correction,
+    _reflection_for_group,
     _candidate_series,
     _monte_carlo,
     _normalise_payload,
@@ -166,52 +168,106 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertEqual({row["timeframe"] for row in combined}, {label for label, _ in TIMEFRAMES})
 
 
-    def test_mimo_status_uses_xiaomi_provider_and_model(self):
-        with patch.dict(os.environ, {"MIMO_API_KEY": "test-key"}, clear=False):
-            from quantlab_agent import public_status
+    def test_native_status_is_available_without_external_api_key(self):
+        with patch.dict(os.environ, {"MIMO_API_KEY": ""}, clear=False):
             status = public_status()
         self.assertTrue(status["configured"])
-        self.assertEqual(status["provider"], "Xiaomi MiMo")
-        self.assertEqual(status["model"], MIMO_MODEL)
+        self.assertTrue(status["available"])
+        self.assertEqual(status["provider"], AGENT_PROVIDER)
+        self.assertEqual(status["provider"], "PIPBOX Native")
+        self.assertEqual(status["model"], AGENT_MODEL)
+        self.assertEqual(status["agent"], "Observe · Plan · Calculate · Critique · Verify · Reflect")
 
-    def test_mimo_call_uses_official_endpoint_tool_calls_and_reasoning_context(self):
-        tool_call = {
-            "id": "call_1",
-            "type": "function",
-            "function": {"name": "profile_live_deriv_data", "arguments": "{}"},
-        }
-        response_message = {
-            "role": "assistant",
-            "content": None,
-            "reasoning_content": "Review the supplied live sample before selecting a tool.",
-            "tool_calls": [tool_call],
-        }
-        response_payload = {"choices": [{"message": response_message}]}
-        fake_response = MagicMock()
-        fake_response.__enter__.return_value.read.return_value = json.dumps(response_payload).encode("utf-8")
-        tool_schema = [{"type": "function", "function": {"name": "profile_live_deriv_data", "parameters": {"type": "object", "properties": {}}}}]
-        prior_messages = [
-            {"role": "user", "content": "profile this sample"},
-            {"role": "assistant", "content": None, "reasoning_content": "Previous reasoning context.", "tool_calls": [tool_call]},
-            {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"ok": True})},
+    def test_native_planner_selects_each_family_and_keeps_bubble_separate(self):
+        summaries = []
+        groups = {}
+        for family, strategy, pick in (
+            ("RF", "NATIVE", "RISE"),
+            ("EO", "NATIVE", "EVEN"),
+            ("OU", "NATIVE", "UNDER6"),
+            ("MT", "NATIVE", "MATCH2"),
+            ("DF", "NATIVE", "BARRIER7"),
+            ("EO", "BUBBLE", "EVEN"),
+            ("OU", "BUBBLE", "OVER4"),
+        ):
+            hypothesis_id = f"1HZ10V|{family}|{strategy}|{pick}"
+            groups[hypothesis_id] = [{"hypothesis_id": hypothesis_id}]
+            summaries.append({
+                "hypothesis_id": hypothesis_id, "symbol": "1HZ10V",
+                "family": family, "strategy": strategy, "pick": pick,
+                "best_edge_pp": 4.0, "total_signals": 200,
+                "timeframe_results": [
+                    {"timeframe": "1m", "signals": 120, "edge_pp": 4.0},
+                    {"timeframe": "5m", "signals": 100, "edge_pp": 2.0},
+                ],
+            })
+        selected = _select_native_hypotheses({
+            "hypothesis_groups": summaries, "groups": groups,
+        })
+        found = {(row["family"], row["strategy"]) for row in selected}
+        self.assertEqual(found, {
+            ("RF", "NATIVE"), ("EO", "NATIVE"), ("OU", "NATIVE"),
+            ("MT", "NATIVE"), ("DF", "NATIVE"),
+            ("EO", "BUBBLE"), ("OU", "BUBBLE"),
+        })
+        self.assertTrue(all(row["development_signals"] == 220 for row in selected))
+        self.assertTrue(all("Holdout data has not been inspected" in row["selection_reason"] for row in selected))
+
+    def test_holm_correction_controls_run_wide_false_positives(self):
+        rows = [
+            {"timeframe": "1m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.001},
+            {"timeframe": "5m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.020},
+            {"timeframe": "15m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.030},
+            {"timeframe": "1h", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.040},
         ]
-        with patch.dict(os.environ, {"MIMO_API_KEY": "test-key"}, clear=False):
-            with patch("quantlab_agent.urllib.request.urlopen", return_value=fake_response) as mocked:
-                message = _mimo_call(prior_messages, tool_schema)
-        request = mocked.call_args.args[0]
-        body = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(request.full_url, MIMO_URL)
-        self.assertEqual(request.get_header("Api-key"), "test-key")
-        self.assertEqual(body["model"], MIMO_MODEL)
-        self.assertEqual(body["thinking"], {"type": "enabled"})
-        self.assertEqual(body["max_completion_tokens"], 4096)
-        self.assertNotIn("temperature", body)
-        self.assertEqual(body["tools"], tool_schema)
-        self.assertEqual(body["tool_choice"], "auto")
-        self.assertEqual(body["messages"][1]["reasoning_content"], "Previous reasoning context.")
-        self.assertEqual(message["reasoning_content"], response_message["reasoning_content"])
-        self.assertEqual(message["tool_calls"], [tool_call])
+        groups = [{
+            "hypothesis_id": "test", "family": "RF",
+            "window_results": rows, "validated": True,
+        }]
+        result = _apply_holm_correction(groups, alpha=0.05)
+        self.assertEqual(result["tests"], 4)
+        self.assertEqual(result["method"], "Holm-Bonferroni step-down family-wise error correction")
+        self.assertTrue(rows[0]["multiple_testing_pass"])
+        self.assertAlmostEqual(rows[0]["holm_adjusted_p_value"], 0.004)
+        self.assertFalse(rows[1]["multiple_testing_pass"])
+        self.assertFalse(groups[0]["validated"])
+        self.assertEqual(groups[0]["validated_timeframes"], ["1m"])
+        self.assertIn("not claimed to be statistically independent", groups[0]["validation_note"])
 
+    def test_verification_uses_holdout_not_development_outcomes(self):
+        candidate = {
+            "id": "1HZ10V|RF|NATIVE|RISE|1m",
+            "hypothesis_id": "1HZ10V|RF|NATIVE|RISE",
+            "symbol": "1HZ10V", "family": "RF",
+            "strategy": "NATIVE", "pick": "RISE",
+            "side": "RISE", "feature": "NATIVE",
+            "timeframe": "1m", "window_ticks": 120,
+            "baseline": 0.50,
+            "signals": 120, "development_signals": 120,
+            "_outcomes": [1] * 120,
+            "holdout_signals": 79,
+            "_holdout_outcomes": [1] * 79,
+            "holdout_split_timestamp": 1_800_000_100,
+        }
+        result = verify_group(
+            candidate["hypothesis_id"], [candidate], simulations=100
+        )
+        row = result["window_results"][0]
+        self.assertEqual(row["data_split"], "OUT_OF_SAMPLE_HOLDOUT")
+        self.assertEqual(row["signals"], 79)
+        self.assertEqual(row["development_signals"], 120)
+        self.assertEqual(row["status"], "INSUFFICIENT_SAMPLE")
+        self.assertFalse(result["validated"])
+
+    def test_reflexion_returns_specific_holdout_rejection_lesson(self):
+        lessons = _reflection_for_group({
+            "validated": False,
+            "window_results": [{
+                "timeframe": "5m", "status": "INSUFFICIENT_SAMPLE",
+                "signals": 23, "required_signals": 80,
+            }],
+        })
+        self.assertTrue(any("23 holdout signals" in row for row in lessons))
 
     def test_target_history_is_strictly_backward_looking(self):
         ticks = [
