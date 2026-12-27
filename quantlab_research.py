@@ -1,7 +1,7 @@
-"""Deterministic, point-in-time Quant Lab research for all five scanner families.
+"""Deterministic, point-in-time quantitative research for five independent families.
 
-All predictions are anchored to an observed tick and use only earlier ticks.
-MiMo chooses research actions; this module is the source of numeric truth.
+PIPBOX Native plans and critiques research actions. This module performs the
+numeric walk-forward calculations and statistical verification.
 """
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ TIMEFRAMES = (
 MIN_TIMEFRAME_COVERAGE_SECONDS = 60
 MIN_RESEARCH_SIGNALS = 80
 MONTE_CARLO_RUNS = 1000
+DEVELOPMENT_FRACTION = 0.70
+HOLDOUT_FRACTION = 1.0 - DEVELOPMENT_FRACTION
 BUBBLE_LOOKBACK = 100
 BUBBLE_MIN_EDGE_PP = 10.0
 MAX_FAMILY_ANALYSIS_TICKS = 300
@@ -603,6 +605,13 @@ def build_family_sweep(
             # target. The time slice is anchored to the target tick, then walks
             # backwards by the selected timeframe. The target is never in input.
             start_index = max(1, bisect_left(timestamps, timestamps[-1] - period_seconds))
+            # Rank hypotheses on an earlier development interval and verify
+            # them on a later chronological holdout. The target outcome horizon
+            # must remain inside its partition, otherwise that prediction is purged.
+            evaluation_start_epoch = timestamps[start_index]
+            evaluation_end_epoch = timestamps[-2] if len(timestamps) > 1 else timestamps[-1]
+            evaluation_span = max(0, evaluation_end_epoch - evaluation_start_epoch)
+            holdout_start_epoch = evaluation_start_epoch + int(evaluation_span * DEVELOPMENT_FRACTION)
             for target_index in range(start_index, len(rows) - 1, stride):
                 target = rows[target_index]
                 history = _history_before_target(rows, target_index, tf_seconds, timestamps)
@@ -623,6 +632,11 @@ def build_family_sweep(
                     future_index = target_index + horizon - 1
                     if future_index >= len(rows):
                         continue
+                    target_is_holdout = target[0] >= holdout_start_epoch
+                    # Purge development predictions whose future outcome crosses
+                    # into the holdout period.
+                    if not target_is_holdout and rows[future_index][0] >= holdout_start_epoch:
+                        continue
                     entry_price = history[-1][2]
                     won = _outcome(candidate, rows[future_index], entry_price)
                     if won is None:
@@ -642,26 +656,44 @@ def build_family_sweep(
                             "timeframe": tf_label, "timeframe_seconds": tf_seconds,
                             "window_ticks": len(history), "baseline": candidate["baseline"],
                             "signals": 0, "wins": 0, "losses": 0, "scores": [],
-                            "_outcomes": [], "last_calculation": candidate["calculation"],
+                            "_outcomes": [],
+                            "holdout_signals": 0, "holdout_wins": 0,
+                            "holdout_losses": 0, "_holdout_outcomes": [],
+                            "holdout_split_timestamp": holdout_start_epoch,
+                            "last_calculation": candidate["calculation"],
                             "anchor_timestamp": history[-1][0],
                         }
                         aggregates[key] = aggregate
-                    aggregate["signals"] += 1
-                    aggregate["wins"] += won
-                    aggregate["losses"] += 1 - won
-                    aggregate["_outcomes"].append(won)
-                    aggregate["scores"].append(candidate["score"])
+                    if target_is_holdout:
+                        aggregate["holdout_signals"] += 1
+                        aggregate["holdout_wins"] += won
+                        aggregate["holdout_losses"] += 1 - won
+                        aggregate["_holdout_outcomes"].append(won)
+                    else:
+                        aggregate["signals"] += 1
+                        aggregate["wins"] += won
+                        aggregate["losses"] += 1 - won
+                        aggregate["_outcomes"].append(won)
+                        aggregate["scores"].append(candidate["score"])
                     aggregate["last_calculation"] = candidate["calculation"]
                     aggregate["anchor_timestamp"] = history[-1][0]
             for key, aggregate in aggregates.items():
                 n = aggregate["signals"]
                 rate = aggregate["wins"] / n if n else 0.0
+                holdout_n = aggregate["holdout_signals"]
+                holdout_rate = aggregate["holdout_wins"] / holdout_n if holdout_n else None
                 aggregate["win_rate_pct"] = round(rate * 100, 3)
                 aggregate["baseline_pct"] = round(aggregate["baseline"] * 100, 3)
                 aggregate["edge_pp"] = round((rate - aggregate["baseline"]) * 100, 3)
                 aggregate["average_score"] = round(_mean(aggregate["scores"]), 2)
                 aggregate["score"] = aggregate["average_score"]
                 aggregate["sample"] = n
+                aggregate["development_signals"] = n
+                aggregate["development_win_rate_pct"] = aggregate["win_rate_pct"] if n else None
+                aggregate["development_edge_pp"] = aggregate["edge_pp"] if n else None
+                aggregate["holdout_win_rate_pct"] = round(holdout_rate * 100, 3) if holdout_rate is not None else None
+                aggregate["holdout_edge_pp"] = round((holdout_rate - aggregate["baseline"]) * 100, 3) if holdout_rate is not None else None
+                aggregate["holdout_sample"] = holdout_n
                 del aggregate["scores"]
                 tf_rows.append(aggregate)
                 candidates_by_id[key] = aggregate
@@ -773,6 +805,9 @@ def build_family_sweep(
             "anchor": "latest observed Deriv tick T0",
             "lookback": "each historical prediction uses only prior ticks in a time-filtered prefix ending before its target tick",
             "future_data": "never included in signal inputs; next tick or 5-tick expiry is used only for outcome verification",
+            "selection_and_validation": "chronological 70/30 development/holdout split; ranking uses development outcomes only; verification uses holdout outcomes only",
+            "boundary_purge": "development predictions whose outcome horizon crosses into holdout are excluded",
+            "timeframe_caveat": "timeframe windows can overlap; different outcome sequences do not prove statistical independence",
             "families": list(FAMILY_NAMES),
             "bubble_strategies": ["EO", "OU"],
             "multi_timeframe": multi_timeframe,
@@ -798,12 +833,12 @@ def verify_group(
     rows: list[dict[str, Any]],
     simulations: int = MONTE_CARLO_RUNS,
 ) -> dict[str, Any]:
-    """Verify each timeframe with three block-bootstrap window sizes + null MC."""
+    """Verify holdout outcomes with moving-block bootstrap and baseline-null Monte Carlo."""
     results = []
     pass_timeframes = []
     seen_outcome_series: set[tuple[int, tuple[int, ...]]] = set()
     for candidate in rows:
-        outcomes = list(candidate.get("_outcomes", []))
+        outcomes = list(candidate.get("_holdout_outcomes", candidate.get("_outcomes", [])))
         n = len(outcomes)
         baseline = float(candidate["baseline"])
         sample_signature = (n, tuple(outcomes))
@@ -825,7 +860,11 @@ def verify_group(
             "symbol": candidate["symbol"], "family": candidate["family"],
             "strategy": candidate["strategy"], "pick": candidate["pick"],
             "timeframe": candidate["timeframe"], "window_ticks": candidate["window_ticks"],
-            "signals": n, "baseline_pct": round(baseline * 100, 3),
+            "signals": n, "holdout_signals": n,
+            "development_signals": int(candidate.get("development_signals", candidate.get("signals", 0)) or 0),
+            "holdout_split_timestamp": candidate.get("holdout_split_timestamp"),
+            "data_split": "OUT_OF_SAMPLE_HOLDOUT" if "_holdout_outcomes" in candidate else "LEGACY_SINGLE_SAMPLE",
+            "baseline_pct": round(baseline * 100, 3),
         }
         if n < MIN_RESEARCH_SIGNALS:
             row_result.update({"status": "INSUFFICIENT_SAMPLE", "required_signals": MIN_RESEARCH_SIGNALS, "validated": False})
@@ -842,11 +881,8 @@ def verify_group(
             for _ in range(simulations):
                 sample = []
                 while len(sample) < n:
-                    start = rng.randrange(n)
-                    for offset in range(block_size):
-                        sample.append(outcomes[(start + offset) % n])
-                        if len(sample) >= n:
-                            break
+                    start = rng.randrange(max(1, n - block_size + 1))
+                    sample.extend(outcomes[start:start + min(block_size, n - len(sample))])
                 boot_rates.append(sum(sample) / n)
             ordered = sorted(boot_rates)
             lower = ordered[max(0, int((simulations - 1) * 0.025))]
@@ -890,9 +926,9 @@ def verify_group(
     ))
     group_validated = len(unique_timeframes) >= 2
     validation_note = (
-        "At least two independent timeframes with distinct outcome sequences passed the statistical gates."
+        "At least two different timeframe holdout sequences passed. Timeframe windows can overlap and are not claimed to be statistically independent."
         if group_validated
-        else f"Only {len(unique_timeframes)} distinct timeframe outcome sequence(s) passed; at least two are required."
+        else f"Only {len(unique_timeframes)} distinct timeframe holdout sequence(s) passed; at least two are required."
     )
     return {
         "hypothesis_id": hypothesis_id,
@@ -907,8 +943,6 @@ def verify_group(
         "validation_note": validation_note,
         "window_results": results,
         "acceptance_rule": (
-            "At least two independent timeframes with non-identical outcome sequences must pass; duplicate sequences cannot count twice. Each timeframe requires ≥80 signals, "
-            "≥1.5 percentage-points edge, and three block-bootstrap windows (1, 5, 10) whose "
-            "95% lower bounds are above the family baseline, with null Monte Carlo p≤0.05."
+            "Candidate ranking uses the first 70% chronological development window. Verification uses only the final 30% holdout; development outcomes crossing the split are purged. At least two different timeframe holdout sequences must pass, but overlapping timeframes are not claimed to be statistically independent. Each holdout timeframe requires ≥80 signals, ≥1.5 percentage-points edge, three moving-block bootstrap windows (1, 5, 10) whose 95% lower bounds exceed the family baseline, and Holm-adjusted null Monte Carlo p≤0.05."
         ),
     }
