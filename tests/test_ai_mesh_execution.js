@@ -92,6 +92,11 @@ for (const timeframe of ['1m','5m','15m','1h','4h','1d','1w']) assert.match(quan
 assert.match(html, /quantAgentEnabled=localStorage\.getItem\('pipbox\.quantAgentEnabled'\)!=='false'/, 'Quant Lab calculations must default ON and persist the user toggle');
 assert.match(quantSweepUi, /only earlier ticks/, 'Quant Lab must state its point-in-time backward-only input rule');
 assert.match(html, /async function quantAgentResearchCapture\(scope,liveRows,config\)/, 'Quant Lab must load exact history for a selected market');
+assert.match(html, /function quantAgentResearchGate\\(scope,capture,scannerLive,config=\\{\\}\\)/, 'Quant Lab must use a dedicated current-live-data readiness gate');
+assert.match(quantLab, /option value="1HZ10V" selected/, 'Full MTF research should default to one supported market instead of an oversized ALL payload');
+assert.match(html, /last>=nowSeconds-60&&last<=nowSeconds\\+5/, 'Research must require a fresh live tick tail, not 20 minutes of newly captured ticks');
+assert.match(html, /config\\.multi_timeframe!==false/, 'ALL plus seven-timeframe MTF must be blocked with guidance to select one market');
+assert.match(html, /selected market history will now be checked and backfilled/, 'A selected-market run must load missing history after its fresh live sample passes');
 assert.match(html, /startWeeklyAIBackfill\(\[scope\],requiredSeconds\)/, 'selected-market backfill must not fetch all 13 markets');
 assert.match(html, /\.slice\(-7200\)/, 'ALL market capture must retain a longer but bounded live sample');
 assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server safety cooldown before accepting another sweep');
