@@ -33,6 +33,25 @@ for (const route of routes) {
 assert.match(script, /location\.hash\|\|'#home'/, 'opening the site without a hash must show Home');
 assert.match(html, /id="aiPage" data-page-view="ai"/, 'AI must have its own route section');
 assert.match(html, /id="quantLabPage" data-page-view="quant-lab"/, 'Quant Lab must have its own route section');
+const renderAll = section('function renderAll(){', 'function maybeSchedulePaper(');
+assert.match(renderAll, /if\(route==='quant-lab'\)\{\s*renderQuantLab\(\);\s*renderWeeklyAIBoardStatus\(\);\s*\}/,
+  'Quant Lab route must render its live diagnostics, agent status, and Writing Board');
+assert.doesNotMatch(renderAll, /if\(route==='ai'\)renderQuantLab\(\)/,
+  'Quant Lab must not be hidden behind the AI route');
+
+const weeklyStatus = section('function renderWeeklyAIBoardStatus(){', 'function weeklySnapshot(');
+assert.match(weeklyStatus, /currentPageRoute\(\)==='quant-lab'/,
+  'Writing Board auto-run must operate on its actual Quant Lab route');
+assert.doesNotMatch(weeklyStatus, /currentPageRoute\(\)==='ai'/,
+  'Writing Board auto-run must not depend on the separate AI page');
+const weeklyBackfill = section('function finishWeeklyAIBackfillIfDone(){', 'function requestNextWeeklyAIHistoryPage(');
+assert.match(weeklyBackfill, /currentPageRoute\(\)==='quant-lab'/,
+  'automatic sweep must resume on the Quant Lab page after history backfill');
+assert.match(html, /quantAgentEnabled=localStorage\.getItem\('pipbox\.quantAgentEnabled\.v2'\)!=='false'/,
+  'fresh release must default Quant Lab AI ON while retaining the new explicit OFF setting');
+assert.match(html, /localStorage\.setItem\('pipbox\.quantAgentEnabled\.v2'/,
+  'Quant Lab ON/OFF selection must persist under its current version key');
+
 
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 const seen = new Set();
