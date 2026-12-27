@@ -2319,7 +2319,7 @@ function persistQuantAgentMemory(updates){
   if(!Array.isArray(updates)||!updates.length)return;
   const current=loadQuantAgentMemory();
   const byKey=new Map(current.map(row=>[String(row.hypothesis_id||'')+'|'+String(row.created_at||''),row]));
-  updates.filter(row=>row&&row.hypothesis_id&&row.validated_timeframes).forEach(row=>{
+  updates.filter(row=>row&&row.hypothesis_id&&(row.validated_timeframes||row.lessons)).forEach(row=>{
     const note={
       created_at:Number(row.created_at)||Math.floor(Date.now()/1000),
       hypothesis_id:String(row.hypothesis_id),
@@ -2327,7 +2327,10 @@ function persistQuantAgentMemory(updates){
       family:String(row.family||''),
       strategy:String(row.strategy||''),
       pick:String(row.pick||''),
+      validated:Boolean(row.validated),
+      kind:String(row.kind||(row.validated?'validated_finding':'research_lesson')),
       validated_timeframes:Array.isArray(row.validated_timeframes)?row.validated_timeframes.slice(0,7):[],
+      lessons:Array.isArray(row.lessons)?row.lessons.slice(0,12):[],
       research_only:true
     };
     byKey.set(note.hypothesis_id+'|'+note.created_at,note);
@@ -2747,7 +2750,10 @@ async function pollQuantLabAgent(runId){
     if(data.status==='complete'){
       quantAgentBusy=false;quantAgentRunId='';
       quantAgentCompletedResult=data.result||null;
-      persistQuantAgentMemory(quantAgentCompletedResult?.shared_memory_updates||[]);
+      persistQuantAgentMemory([
+        ...(quantAgentCompletedResult?.shared_memory_updates||[]),
+        ...(quantAgentCompletedResult?.research_lessons||[])
+      ]);
       const statusResponse=await fetch('/api/quantlab/status',{cache:'no-store',credentials:'same-origin'});
       quantAgentLastStatus=await statusResponse.json();quantAgentStatusFetchedAt=Date.now();
       if(quantAgentEnabled){
