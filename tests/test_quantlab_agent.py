@@ -353,6 +353,73 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertIn("summary", phases)
         self.assertIn("complete", phases)
 
+    def test_native_agent_reviews_prior_memory_without_changing_rules(self):
+        from quantlab_agent import QuantLabAgent
+
+        now = int(time.time())
+        hypothesis_id = "1HZ10V|RF|NATIVE|RISE"
+        ticks = [
+            [now - 1300 + index * 10, index % 10, 100.0 + index * 0.001]
+            for index in range(131)
+        ]
+        fake_sweep = {
+            "selected_market": "1HZ10V", "selected_period": "20m",
+            "selected_timeframe": "1m", "multi_timeframe": False,
+            "timeframes_calculated": ["1m"], "direction": "DOWN",
+            "anchor_timestamp": now, "coverage_days": 0.02,
+            "markets_selected": 1, "timeframe_coverage": {
+                "1m": {"markets_with_coverage": 1, "markets_selected": 1, "status": "AVAILABLE"}
+            },
+            "hypothesis_groups": [{
+                "hypothesis_id": hypothesis_id, "symbol": "1HZ10V",
+                "family": "RF", "strategy": "NATIVE", "pick": "RISE",
+                "timeframe_results": [{
+                    "timeframe": "1m", "signals": 120, "edge_pp": 3.0,
+                }],
+            }],
+            "groups": {hypothesis_id: [{"hypothesis_id": hypothesis_id}]},
+            "timeframe_results": {"1m": []}, "current_snapshots": [],
+            "top_by_family": {family: [] for family in ("RF", "EO", "OU", "MT", "DF")},
+            "surface": {family: 0 for family in ("RF", "EO", "OU", "MT", "DF")},
+            "method": {"selection_and_validation": "70/30 chronological"},
+        }
+        fake_verification = {
+            "hypothesis_id": hypothesis_id, "symbol": "1HZ10V",
+            "family": "RF", "strategy": "NATIVE", "pick": "RISE",
+            "validated": False, "validated_timeframes": [],
+            "validation_note": "Holdout validation did not pass.",
+            "window_results": [{
+                "timeframe": "1m", "status": "INSUFFICIENT_SAMPLE",
+                "signals": 12, "required_signals": 80,
+                "null_monte_carlo_p_value": None,
+            }],
+        }
+        previous_note = {
+            "hypothesis_id": hypothesis_id, "symbol": "1HZ10V",
+            "family": "RF", "strategy": "NATIVE", "pick": "RISE",
+            "validated": False, "lessons": ["Previous run failed the holdout sample gate."],
+        }
+        events = []
+        with patch("quantlab_agent.build_family_sweep", return_value=fake_sweep):
+            with patch("quantlab_agent.verify_group", return_value=fake_verification):
+                result = QuantLabAgent().run({
+                    "config": {
+                        "market": "1HZ10V", "period": "20m",
+                        "timeframe": "1m", "multi_timeframe": False,
+                        "direction": "DOWN",
+                    },
+                    "markets": [{"symbol": "1HZ10V", "ticks": ticks}],
+                    "shared_memory": [previous_note],
+                }, event_sink=events.append)
+        memory_event = next(row for row in events if row.get("phase") == "memory_review")
+        selected_event = next(row for row in events if row.get("phase") == "hypothesis_selected")
+        self.assertEqual(memory_event["memory_count"], 1)
+        self.assertIn("Previous run failed the holdout sample gate", selected_event["detail"])
+        self.assertEqual(selected_event["prior_memory_notes"], 1)
+        self.assertFalse(result["verified_hypotheses"][0]["validated"])
+        self.assertTrue(result["research_only"])
+        self.assertFalse(result["execution_touched"])
+
     def test_verification_uses_holdout_not_development_outcomes(self):
         candidate = {
             "id": "1HZ10V|RF|NATIVE|RISE|1m",
