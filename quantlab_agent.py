@@ -17,7 +17,7 @@ from typing import Any, Callable
 from quantlab_research import build_family_sweep, verify_group, TIMEFRAMES as RESEARCH_TIMEFRAMES, MIN_RESEARCH_SIGNALS
 
 AGENT_PROVIDER = "PIPBOX Native"
-AGENT_MODEL = "Quant Reasoning Engine v1"
+AGENT_MODEL = "PIPBOX Native Reasoning v2"
 MAX_AGENT_HYPOTHESES = 7
 HOLM_ALPHA = 0.05
 MIN_LIVE_SPAN_SECONDS = 20 * 60
@@ -495,7 +495,7 @@ class QuantLabAgent:
             raise ValueError("The selected market has no fresh public Deriv ticks.")
         profile = _profile(selected)
         if not profile["sweep_ready"]:
-            raise ValueError("PIPBOX Native needs at least 20 minutes of fresh public Deriv tick capture.")
+            raise ValueError("PIPBOX Native needs at least 20 minutes of valid Deriv research history ending at a fresh live tick.")
         now = time.time()
         with _runs_lock:
             if self._has_running_job():
@@ -587,7 +587,7 @@ class QuantLabAgent:
                 raise ValueError("No public Deriv data was received for the selected market.")
             profile = _profile(selected)
             if not profile["sweep_ready"]:
-                raise ValueError("The selected market scope has not met the 20-minute live capture gate.")
+                raise ValueError("The selected market scope has not met the minimum 20-minute research-history span with a fresh live ending tick.")
             run_config = {
                 "market": market_scope,
                 "period": str(config.get("period", "20m") or "20m"),
