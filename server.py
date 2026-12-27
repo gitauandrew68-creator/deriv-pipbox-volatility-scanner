@@ -65,7 +65,7 @@ def locate_project_root() -> Path:
 ROOT = locate_project_root()
 INDEX = ROOT / "index.html"
 CONFIG = ROOT / "config.json"
-BUILD_VERSION = "V4.5-QUANTLAB-MTF-CANDIDATES"
+BUILD_VERSION = "V5.0-PIPBOX-NATIVE-REASONING"
 PUBLIC_DEPLOY = os.getenv("PUBLIC_DEPLOY", "0").strip() == "1"
 # Local launches deliberately ignore inherited HOST/PORT values, which can
 # otherwise make the browser open :8000 while the server binds elsewhere.
@@ -412,15 +412,12 @@ class Handler(BaseHTTPRequestHandler):
             html_response(self, f"<!doctype html><meta charset='utf-8'><title>Setup error</title><body style='font:16px Arial;background:#08111e;color:#fff;margin:40px'><h2>Setup error</h2><p>{message}</p><a style='color:#8cbaff' href='/setup'>Go back</a></body>", 400)
 
     def quantlab_agent_start(self) -> None:
-        # Browser payloads contain public last-digit observations only.
-        # MiMo credentials are never sent to or returned to the browser.
+        # Browser payloads contain public Deriv tick observations only.
+        # PIPBOX Native performs all reasoning locally; no external model key is required.
         origin = self.headers.get("Origin", "").strip()
         host = self.headers.get("Host", "").strip()
         if not origin or urllib.parse.urlparse(origin).netloc.lower() != host.lower():
             json_response(self, {"ok": False, "error": "Same-origin request required. Open Quant Lab from this scanner site."}, 403)
-            return
-        if not os.getenv("MIMO_API_KEY", "").strip():
-            json_response(self, {"ok": False, "error": "Xiaomi MiMo is not connected. The site owner must add MIMO_API_KEY in Render Environment."}, 503)
             return
         try:
             raw_length = int(self.headers.get("Content-Length", "0"))
@@ -429,13 +426,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             payload = json.loads(self.rfile.read(raw_length).decode("utf-8"))
             run_id = QUANTLAB_AGENT.start(payload)
-            json_response(self, {"ok": True, "run_id": run_id, "status": "queued", "message": "Quant Lab AI research has been queued. Poll the run status for agent observations."}, 202)
+            json_response(self, {"ok": True, "run_id": run_id, "status": "queued", "message": "PIPBOX Native research has been queued. Poll the run status for agent observations."}, 202)
         except (ValueError, json.JSONDecodeError) as exc:
             json_response(self, {"ok": False, "error": str(exc) or "Invalid Quant Lab data."}, 400)
         except RuntimeError as exc:
             json_response(self, {"ok": False, "error": str(exc)}, 429)
         except Exception as exc:
-            json_response(self, {"ok": False, "error": f"Could not start Quant Lab AI: {str(exc)[:350]}"}, 500)
+            json_response(self, {"ok": False, "error": f"Could not start PIPBOX Native: {str(exc)[:350]}"}, 500)
 
     def trade_otp(self) -> None:
         # This endpoint only issues an OTP for the current browser's own OAuth session.
