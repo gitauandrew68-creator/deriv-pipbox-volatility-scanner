@@ -8,6 +8,14 @@ assert.notEqual(scriptStart, -1, 'scanner inline script must exist');
 assert.notEqual(scriptEnd, -1, 'scanner inline script must close');
 const script = html.slice(scriptStart + 8, scriptEnd);
 
+function section(start, end) {
+  const a = script.indexOf(start);
+  const b = script.indexOf(end, a + start.length);
+  assert.notEqual(a, -1, 'missing scanner section: ' + start);
+  assert.notEqual(b, -1, 'missing scanner section end: ' + end);
+  return script.slice(a, b);
+}
+
 const navMatch = html.match(/<nav class="pipnav"[^>]*>[\s\S]*?<\/nav>/);
 assert.ok(navMatch, 'main workspace navigation must exist');
 const nav = navMatch[0];
