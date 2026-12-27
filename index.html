@@ -2395,7 +2395,7 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   const selectedTimeframes=config.multi_timeframe
     ?WEEKLY_AI_TIMEFRAMES
     :WEEKLY_AI_TIMEFRAMES.filter(tf=>tf.label===String(config.timeframe||'5m'));
-  const minTimeframeSeconds=Math.min(60,...selectedTimeframes.map(tf=>tf.seconds));
+  const minTimeframeSeconds=Math.min(...selectedTimeframes.map(tf=>tf.seconds));
   const maxTimeframeSeconds=Math.max(60,...selectedTimeframes.map(tf=>tf.seconds));
   const requiredSeconds=periodSeconds+maxTimeframeSeconds;
   if(requiredSeconds>WEEKLY_AI_RETENTION_SECONDS){
