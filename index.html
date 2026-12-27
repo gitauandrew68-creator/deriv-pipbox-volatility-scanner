@@ -2469,7 +2469,7 @@ async function quantAgentResearchCapture(scope,liveRows,config){
   }
   return {
     markets:[{symbol:scope,ticks,liveMinutes:span/60,spanSeconds:span}],
-    source:'14-day IndexedDB history + fresh live ticks',
+    source:'requested-period IndexedDB history + fresh live ticks',
     requiredSeconds,
     coveredTimeframes:covered,
     unavailableTimeframes:unavailable,
