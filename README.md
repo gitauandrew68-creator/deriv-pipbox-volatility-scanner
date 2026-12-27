@@ -1,4 +1,4 @@
-# PipBox-Style Deriv Multi Scanner — V4.5 Quant Lab workspace
+# PipBox-Style Deriv Multi Scanner — V5.0 PIPBOX Native Research
 
 This project preserves the existing PipBox-style Digit Transition Mesh, signal-scoring, contract-family selection, fresh-tick AUTO checks, and Deriv-matched paper verification. It adds account-balance compounding and a capped 1.20 Martingale progression to both AUTO and Manual order sizing.
 
@@ -107,7 +107,7 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - The AI execution desk has its own DEMO/REAL account selector, authorized account selector, MANUAL/AUTO style, Connect, ARM ACCOUNT and DISARM controls. These call the existing OAuth and Deriv execution functions in place; AI ARM and TRADE actions do not route the user to the Bots page.
 - The AI execution table is family-scoped (Rise/Fall, Even/Odd, Over/Under, or Matches). Manual trades require explicit row ARM, a family-qualified candidate with score at least 75, a fresh tick, the relevant Over/Under or Bubble arm, an authorized armed account, and final Deriv proposal confirmation.
 - AI AUTO must be explicitly armed for one selected family. It cannot mix family candidates and stops when the user leaves the AI page or disarms the account. Accepted AI orders are identified separately in AI execution history and reconciled with Deriv settlement.
-- The shared mesh is research context. It does not override or merge the four independent family strategy gates. The Quant Lab Xiaomi MiMo language-model research agent remains a separate Over/Under-only service and needs MIMO_API_KEY in Render Environment; the key must never be committed to the repository.
+- The shared digit mesh is research context only. It does not override or merge independent family strategy gates. Quant Lab now runs the self-contained PIPBOX Native research agent described in V5.0 and does not require an external AI API key.
 
 ## V4.3 — Executable, isolated trade tables on all four family pages
 
@@ -119,33 +119,19 @@ Local syntax and HTTP route smoke tests can be run on the code bundle. Live Deri
 - Manual pre-BUY validation rechecks the same family, candidate, strategy, score, and tick after proposal confirmation. Over/Under native and Bubble 10-second arms are checked again before a BUY is sent.
 - DEMO remains the recommended testing account. REAL still requires the existing explicit REAL confirmation and account-arm flow.
 
-## V4.1 — Quant Lab autonomous Over/Under research agent
+## V5.0 — PIPBOX Native reasoning and out-of-sample research
 
-- Quant Lab now includes a server-side Xiaomi MiMo agent using ReAct tool calls and Reflexion-style evaluation, with shared research memory. The agent is scoped to Over/Under research only; it cannot send orders or edit the family execution engines.
-- The Quant Lab AI master switch is OFF on every page load. Turning it ON is an explicit opt-in; the first research run starts when the 20-minute live capture gate passes. Further runs are started manually with the Run / Refresh Research button.
-- A separate Quant Lab trade table lists only groups that pass the server-side Monte Carlo and multi-window/multi-timeframe gates. Arm manually only selects a candidate; it does not arm Deriv or place an order.
-- Trade manually is enabled only when the same market and Over/Under pick also pass the existing native live scanner gates (score at least 75 and the fresh 10-second arm), the scanner is running, and the user has separately authorized and armed an account in MANUAL execution mode. It routes through the existing manual proposal and confirmation flow. The AI cannot arm AUTO or submit orders itself.
-- Set the secret environment variable `MIMO_API_KEY` in Render → Environment. Never commit the key, paste it into the browser, or add it to index.html. The agent uses the official Xiaomi MiMo Chat Completions endpoint (`https://api.xiaomimimo.com/v1/chat/completions`) and the `mimo-v2.6-pro` model. The agent uses the `api-key` header and preserves `reasoning_content` across tool-call rounds.
-- The research button remains unavailable until at least one market has 20 minutes of fresh live tick capture. Historical `ticks_history` rows do not count toward that live-capture gate. Live tick retention is capped at 3,600 rows per market.
-- The server accepts only the scanner's 13 enabled Volatility symbols and rejects future-dated or stale live samples (last tick must be within 60 seconds). The research endpoint applies a five-minute global cooldown; the browser requires the scanner WebSocket to be running before enabling a new run. Quant Lab digit capture is cached for one second to avoid repeatedly processing thousands of rows during the scanner's live UI refresh.
-- The fixed walk-forward sweep evaluates Under 6 (digits 0–5) and Over 4 (digits 5–9), rolling tick windows of 60/120/300, 1m/5m/15m time windows, and two predeclared features: rolling-side frequency and current-digit conditional transitions.
-- Monte Carlo verification uses 1,000 simulations, a moving-block bootstrap confidence interval, and a baseline-null simulation. A window passes only with at least 80 signals, at least 1.5 percentage points of measured edge, a 95% bootstrap lower bound above its baseline, and a null Monte Carlo p-value no greater than 0.05.
-- A research hypothesis is saved only when at least two tick windows pass in each of at least two timeframes for the same market, side, and feature. Failed hypotheses remain visible as unvalidated and are not promoted into live trading logic.
-- Shared memory and reports are held in the running service process. They are shared across Quant Lab runs while that process stays alive, but clear when Render restarts or redeploys unless persistent storage is added separately.
-- Quant Lab analysis is evidence for research, not a guarantee of future outcomes. The existing family strategies, paper verification, account authorization, AUTO/Manual order paths, and execution risk controls are not changed by this AI module.
-
-## V4.3 — Xiaomi MiMo five-family autonomous Quant Lab
-
-- The Quant Lab agent now uses Xiaomi MiMo V2.6 Pro through the official Chat Completions endpoint. Configure MIMO_API_KEY as a private Render environment variable; never commit or expose it to the browser.
-- The agent research scope includes all five independent native families: Rise/Fall (RF), Even/Odd (EO), Over/Under (OU), Matches (MT), and Differs (DF). EO/OU Bubble variants are additional independent research strategies and never replace or blend into their native family engines.
-- Matches uses only the five-window Digit Transition Mesh. No price-zone, price-touch, or technical-price confluence inputs are used by the Matches research calculation.
-- The developer-style Quant Lab presentation includes PIPBOX::AGENT state, live calculation activity, an event-by-event Agent Chalkboard, family/timeframe result tables, and a live 3D-style Quant Surface that updates as timeframe calculations finish. The publicly visible developer workflow is emulated; its private source code and undisclosed proprietary formulas are not available to this repository.
-- Research controls include market, period, focus timeframe and direction. The engine tests seven timeframes independently: 1m, 5m, 15m, 1h, 4h, 1d and 1w. The selected period is an upper bound; each report shows actual tick coverage. The current live capture payload is capped at 3,600 observations per market, so choosing one week does not mean a full week was actually captured. Longer timeframes remain unavailable until the supplied sample covers them.
-- Every historical prediction is point-in-time: features use a time-filtered history ending strictly before the target tick. The newest observed tick is the current T0 anchor for current candidate snapshots. Future observations are used only for outcome verification, never as signal inputs.
-- The deterministic engine is the numeric source of truth; MiMo selects and reviews research tools, compares family evidence, requests statistical verification, and summarizes results. Monte Carlo validation uses 1,000 simulations with block-bootstrap sizes 1, 5 and 10, plus a baseline-null test. A hypothesis must pass at least two independent timeframes; each timeframe needs at least 80 signals, at least 1.5 percentage-points of edge over its family baseline, bootstrap confidence above baseline, and null p-value no greater than 0.05.
-- Research scores and historical correctness are not net-profit guarantees. The Quant Lab research agent never sends orders. Existing scanner family execution, AI AUTO latches, Deriv account authorization, DEMO default and explicit REAL confirmation remain separate and unchanged.
-- Shared research notes held by the Render process are currently in-memory and can clear on restart/redeploy. A persistent store is needed for durable cross-deploy memory.
-
+- The previous external language-model dependency has been removed from the Quant Lab runtime. PIPBOX Native is our own self-contained quantitative reasoning agent; it does not require a paid API, external key, or language-model subscription.
+- This is an auditable quantitative agent, not a generative LLM. It performs explicit Observe → Plan → Calculate → Rank → Critique → Verify → Reflect steps over public Deriv observations. The Chalkboard shows decisions, measurements, coverage gaps, rejection reasons, and validation results. It does not fabricate a private chain-of-thought transcript.
+- The agent consumes only the scanner's public Deriv tick observations for the 13 allowed Volatility symbols. It rejects unsupported markets, malformed digits, stale final ticks and future-dated observations. It does not read Deriv account credentials or trading tokens.
+- RF, EO, OU, MT and DF stay independent. The EO and OU Bubble variants are separately ranked research strategies; they do not replace or merge with native strategies. Matches uses only the five-window Digit Transition Mesh.
+- Candidate discovery and verification are chronologically separated. The first 70% of the selected evaluation period is the development sample used to rank hypotheses. The final 30% is a reserved out-of-sample holdout used only after the shortlist is selected. Development labels whose expiry crosses the split boundary are purged.
+- Holdout verification uses at least 80 signals per timeframe, a minimum 1.5 percentage-point edge over the family-specific baseline, three moving-block bootstrap checks (block lengths 1, 5 and 10), and a baseline-null Monte Carlo test. A run-wide Holm-Bonferroni correction is applied across selected timeframe tests before a finding can be saved.
+- Different timeframe splits can contain overlapping observations. The agent therefore reports distinct holdout sequences but does not claim that M1, M5, M15, H1, H4, D1 and W1 are automatically statistically independent. A single timeframe cannot satisfy the multi-timeframe gate.
+- The agent may save only statistically accepted findings and structured rejection lessons. Memory can prioritise future investigations but cannot change family formulas, baselines, qualification gates, AUTO settings, account permissions or live execution.
+- The Quant Lab research endpoint is research-only. It cannot place orders, arm an account, choose DEMO/REAL or bypass the scanner's separate trading safeguards. DEMO remains the recommended testing account and REAL still requires the existing explicit confirmation.
+- The default fresh live-capture requirement remains at least 20 minutes. Historical backfill can supply longer timeframe context for one selected market; in ALL-market mode the agent uses the current multi-market live sample and reports any timeframe with insufficient history rather than inventing coverage.
+- Shared research memory on the Render process is currently in memory and may clear after a process restart or redeploy. Browser-local research notes can also be stored in the user's browser; durable cross-device shared memory needs a persistent database.
 
 ## V4.5 — Adjustable multi-timeframe Quant Lab candidates (25 December 2026)
 
