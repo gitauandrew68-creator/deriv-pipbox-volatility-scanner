@@ -2966,7 +2966,7 @@ async function runQuantLabAgent(){
     if($('quantAgentChalkboardState'))$('quantAgentChalkboardState').textContent='ERROR';
     $('quantAgentProgress').textContent='Quant Lab AI error: '+String(error.message||error);
     $('quantAgentChalkboard').innerHTML='<div class="quant-agent-event"><div class="event-index">ERROR</div><div><b>PIPBOX Native research run failed</b><p>'+esc(String(error.message||error))+'</p></div></div>';
-    if(/5-minute safety cooldown/i.test(String(error.message||'')))await loadQuantLabAgentStatus();
+    if(/research cooldown/i.test(String(error.message||'')))await loadQuantLabAgentStatus();
     renderQuantLabAgentStatus();
   }
 }
