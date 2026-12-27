@@ -79,7 +79,10 @@ assert.match(pos, /aiTrade:Boolean\(signal\.aiTrade\)/, 'AI orders must be track
 
 const quantLab = section('<section class="panel section" id="quantLabPage"', '<section class="panel section" id="tradePanel"');
 assert.match(quantLab, /id="quantAgentEnableToggle"[^>]*checked/, 'Quant Lab AI calculations must default ON');
-assert.match(quantLab, /id="quantAgentArmAccountBtn"/, 'Quant Lab must have an on-page manual account ARM control');
+assert.match(quantLab, /id="quantAgentArmAutoBtn"/, 'Quant Lab must have an explicit on-page AUTO ARM control');
+assert.match(quantLab, /id="quantAgentStopAutoBtn"/, 'Quant Lab must have an AUTO STOP control');
+assert.match(quantLab, /id="quantAgentAutoFamily"/, 'Quant Lab AUTO must offer ALL five families or an individual family');
+assert.match(quantLab, /id="quantAgentArmAccountBtn"/, 'Quant Lab must retain an on-page manual account ARM control');
 assert.match(quantLab, /id="quantAgentDisarmAccountBtn"/, 'Quant Lab must have an on-page account DISARM control');
 assert.match(quantLab, /id="quantAgentTradeTable"/, 'Quant Lab must retain its own validated candidate trade table');
 const quantExecution = section('async function armQuantLabManualAccount(){', 'function armQuantLabManualCandidate(');
@@ -96,10 +99,14 @@ assert.match(html, /function quantAgentResearchGate\(scope,capture,scannerLive,c
 assert.match(quantLab, /option value="1HZ10V" selected/, 'Full MTF research should default to one supported market instead of an oversized ALL payload');
 assert.match(html, /last>=nowSeconds-60&&last<=nowSeconds\+5/, 'Research must require a fresh live tick tail, not 20 minutes of newly captured ticks');
 assert.match(html, /config\.multi_timeframe!==false/, 'ALL plus seven-timeframe MTF must be blocked with guidance to select one market');
-assert.match(html, /selected market history will now be checked and backfilled/, 'A selected-market run must load missing history after its fresh live sample passes');
-assert.match(html, /startWeeklyAIBackfill\(\[scope\],requiredSeconds\)/, 'selected-market backfill must not fetch all 13 markets');
+assert.match(html, /Fresh live ticks confirmed for '\+scope\+'\. Local cached history will be analysed immediately/, 'A selected-market run must use cached history immediately after fresh live ticks pass');
+const quantCapture = section('async function quantAgentResearchCapture(scope,liveRows,config){', 'function quantAgentSidePick(');
+assert.match(quantCapture, /loadWeeklyAIWindow\(/, 'Native research must read available local cached history');
+assert.doesNotMatch(quantCapture, /startWeeklyAIBackfill\(/, 'Native calculations must not block on a full week-long backfill');
+assert.match(quantCapture, /unavailableTimeframes/, 'uncovered MTF windows must be explicitly reported instead of blocking shorter windows');
 assert.match(html, /\.slice\(-7200\)/, 'ALL market capture must retain a longer but bounded live sample');
-assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server safety cooldown before accepting another sweep');
+assert.match(html, /cooldown_seconds_remaining/, 'Quant Lab must show the server cooldown before accepting another sweep');
+assert.match(html, /AGENT_RUN_COOLDOWN_SECONDS = 20/, 'Native research may restart quickly while retaining a one-job-at-a-time guard');
 assert.match(html, /quantAgentCoverage/, 'Quant Lab must show actual selected-market data coverage');
 assert.match(quantLab, /Direction \(Rise\/Fall filter only\)/, 'Direction control must explain that it only filters Rise/Fall');
 assert.ok(quantLab.includes('PIPBOX::AGENT'), 'Quant Lab must show the developer-style agent status panel');
