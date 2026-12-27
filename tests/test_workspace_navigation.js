@@ -82,4 +82,35 @@ assert.match(script, /\[data-ai-arm\]/, 'AI candidate ARM actions must be wired'
 assert.match(script, /\[data-ai-chalkboard-select\]/, 'AI Chalkboard selection buttons must be wired');
 assert.match(script, /\[data-quant-arm\]/, 'Quant Lab candidate ARM actions must be wired');
 
+
+const quantAutoPanel = section('async function armQuantLabAuto()', 'async function armQuantLabManualAccount()');
+assert.match(html, /id="quantAgentAutoFamily"/, 'Quant Lab must expose a family scope for AUTO execution');
+assert.match(html, /id="quantAgentArmAutoBtn"/, 'Quant Lab must expose an explicit AUTO ARM button');
+assert.match(html, /id="quantAgentStopAutoBtn"/, 'Quant Lab must expose an AUTO STOP button');
+assert.match(quantAutoPanel, /await armTrading\(\)/, 'Quant Lab AUTO must use the existing explicit account arming flow');
+assert.match(quantAutoPanel, /tradeSocketKey===mode\+':'+account\.account_id/, 'Quant Lab AUTO must verify the pre-opened authenticated account socket');
+assert.match(quantAutoPanel, /TRADE REAL/, 'REAL account phrase confirmation must remain required');
+const quantAutoScope = section('function maybeAutoExecute(tickedSymbol){', 'async function drainAutoOrderQueue(){');
+assert.match(quantAutoScope, /quantLabActive=activeRoute==='quant-lab'/, 'Quant Lab route must activate its own AUTO scope');
+assert.match(quantAutoScope, /quantLabAutoTrade:Boolean\(quantLabActive\)/, 'Quant Lab candidates must be tagged for last-moment execution checks');
+assert.match(quantAutoScope, /minScore:75/, 'Quant Lab AUTO must retain the minimum score 75 floor');
+const execution = section('async function executeSignal(signal,source=\'manual\'){', 'async function refreshAuth(){');
+assert.match(execution, /signal\?\.quantLabAutoTrade/, 'Quant Lab AUTO must be rechecked immediately before execution');
+const queueDrain = section('async function drainAutoOrderQueue(){', 'async function refreshAuth(){');
+assert.match(queueDrain, /signal\.quantLabAutoTrade/, 'stopping Quant Lab AUTO must cancel queued Quant Lab orders');
+assert.match(script, /quantLabAutoFamily&&route!=='quant-lab'[\s\S]*?stopQuantLabAuto/,
+  'leaving Quant Lab must stop its AUTO scope');
+assert.match(script, /function disarmTrading\([\s\S]*?quantLabAutoFamily=''/,
+  'disarming the account must stop Quant Lab AUTO');
+const capture = section('async function quantAgentResearchCapture(', 'function quantAgentSidePick(');
+assert.match(capture, /loadWeeklyAIWindow\(/, 'Native MTF research must use already cached exact history');
+assert.doesNotMatch(capture, /startWeeklyAIBackfill\(/,
+  'the Native agent must not wait for a full week backfill before calculating covered windows');
+assert.match(capture, /unavailableTimeframes/, 'missing long windows must be reported separately instead of blocking short windows');
+const runAgent = section('async function runQuantLabAgent(){', 'function renderTopBalance()');
+assert.match(runAgent, /renderQuantAgentLivePreview\(\)/,
+  'Quant Lab must show an immediate live calculation preview before deep research');
+assert.ok(runAgent.indexOf('renderQuantAgentLivePreview()') < runAgent.indexOf('quantAgentResearchCapture('),
+  'the fast live preview must render before the historical research capture starts');
+
 console.log('PASS: all workspace routes, unique element IDs, and every static/dynamic workspace button have wired actions.');
