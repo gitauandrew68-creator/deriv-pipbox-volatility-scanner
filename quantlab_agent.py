@@ -173,9 +173,16 @@ def _candidate_series(
     window_ticks: int,
     side_name: str,
     feature: str,
-    freq_prefix: list[list[int]],
-    trans_prefix: list[list[list[int]]],
+    freq_prefix: list[list[int]] | None = None,
+    trans_prefix: list[list[list[int]]] | None = None,
 ) -> dict[str, Any]:
+    """Evaluate a candidate with O(n) rolling counts and O(1) working memory.
+
+    The optional prefix arguments are retained for compatibility with older
+    callers/tests, but the live sweep no longer builds the 100-by-n transition
+    prefix tensor.  Each iteration advances one bounded frequency/transition
+    window, so long MTF samples do not allocate tens of millions of Python ints.
+    """
     digits = [row[1] for row in ticks]
     timestamps = [row[0] for row in ticks]
     side = SIDES[side_name]
@@ -186,24 +193,51 @@ def _candidate_series(
     signals = 0
     wins = 0
     total_predictions = 0
+
+    # At step i, frequencies cover digits[start:i], while transitions cover
+    # source indices start..i-2.  Both boundaries move monotonically.
+    frequency_counts = [0] * 10
+    transition_counts = [[0] * 10 for _ in range(10)]
+    left = 0
+    time_left = 0
+
     for i in range(1, len(ticks)):
-        start_time = bisect_left(timestamps, timestamps[i] - timeframe_seconds, 0, i)
-        start = max(start_time, i - window_ticks)
+        newest_digit = digits[i - 1]
+        frequency_counts[newest_digit] += 1
+
+        source_index = i - 2
+        if source_index >= left:
+            transition_counts[digits[source_index]][newest_digit] += 1
+
+        cutoff = timestamps[i] - timeframe_seconds
+        while time_left < i and timestamps[time_left] < cutoff:
+            time_left += 1
+        start = max(time_left, i - window_ticks)
+
+        while left < start:
+            old_digit = digits[left]
+            frequency_counts[old_digit] -= 1
+            if left + 1 <= i - 1:
+                transition_counts[old_digit][digits[left + 1]] -= 1
+            left += 1
+
         history_n = i - start
         if history_n < 25:
             continue
         total_predictions += 1
+
         if feature == "rolling_frequency":
-            observed_wins = sum(freq_prefix[d][i] - freq_prefix[d][start] for d in winning_digits)
+            observed_wins = sum(frequency_counts[d] for d in winning_digits)
             sample_n = history_n
         else:
             current = digits[i - 1]
-            row = trans_prefix[current]
-            transition_n = sum(row[d][i] - row[d][start + 1] for d in range(10))
-            observed_wins = sum(row[d][i] - row[d][start + 1] for d in winning_digits)
+            row = transition_counts[current]
+            transition_n = sum(row)
+            observed_wins = sum(row[d] for d in winning_digits)
             sample_n = transition_n
             if sample_n < 12:
                 continue
+
         adjusted_probability = (observed_wins + prior * baseline) / (sample_n + prior)
         if adjusted_probability < baseline + EDGE_TRIGGER:
             continue
@@ -211,6 +245,7 @@ def _candidate_series(
         won = int(digits[i] in winning_digits)
         wins += won
         outcomes.append(won)
+
     win_rate = (wins / signals) if signals else None
     edge_pp = (win_rate - baseline) * 100 if win_rate is not None else None
     candidate_id = f"{symbol}|{side_name}|{timeframe_label}|{window_ticks}|{feature}"
@@ -246,14 +281,12 @@ def _sweep_timeframe(
         span = ticks[-1][0] - ticks[0][0]
         if span < MIN_LIVE_SPAN_SECONDS or len(ticks) < MIN_MARKET_TICKS:
             continue
-        digits = [row[1] for row in ticks]
-        freq, trans = _prefixes(digits)
         for window_ticks in WINDOWS:
             for side_name in SIDES:
                 for feature in FEATURES:
                     candidate = _candidate_series(
                         market["symbol"], ticks, timeframe_label, timeframe_seconds,
-                        window_ticks, side_name, feature, freq, trans,
+                        window_ticks, side_name, feature,
                     )
                     timeframe_by_id[candidate["id"]] = candidate
                     timeframe_candidates.append(candidate)
