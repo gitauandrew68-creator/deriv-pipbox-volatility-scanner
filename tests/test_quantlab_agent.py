@@ -214,25 +214,30 @@ class QuantLabResearchTests(unittest.TestCase):
         self.assertTrue(all("holdout has not been inspected" in row["selection_reason"] for row in selected))
 
     def test_holm_correction_controls_run_wide_false_positives(self):
-        rows = [
-            {"timeframe": "1m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.001},
-            {"timeframe": "5m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.020},
+        accepted = [
+            {"timeframe": "1m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.0001},
+            {"timeframe": "5m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.0002},
+        ]
+        rejected = [
             {"timeframe": "15m", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.030},
             {"timeframe": "1h", "status": "VALIDATED", "validated": True, "null_monte_carlo_p_value": 0.040},
         ]
-        groups = [{
-            "hypothesis_id": "test", "family": "RF",
-            "window_results": rows, "validated": True,
-        }]
+        groups = [
+            {"hypothesis_id": "strong", "family": "RF", "window_results": accepted, "validated": True},
+            {"hypothesis_id": "weak", "family": "EO", "window_results": rejected, "validated": True},
+        ]
         result = _apply_holm_correction(groups, alpha=0.05)
         self.assertEqual(result["tests"], 4)
         self.assertEqual(result["method"], "Holm-Bonferroni step-down family-wise error correction")
-        self.assertTrue(rows[0]["multiple_testing_pass"])
-        self.assertAlmostEqual(rows[0]["holm_adjusted_p_value"], 0.004)
-        self.assertFalse(rows[1]["multiple_testing_pass"])
-        self.assertFalse(groups[0]["validated"])
-        self.assertEqual(groups[0]["validated_timeframes"], ["1m"])
+        self.assertTrue(accepted[0]["multiple_testing_pass"])
+        self.assertAlmostEqual(accepted[0]["holm_adjusted_p_value"], 0.0004)
+        self.assertTrue(accepted[1]["multiple_testing_pass"])
+        self.assertFalse(rejected[0]["multiple_testing_pass"])
+        self.assertFalse(rejected[1]["multiple_testing_pass"])
+        self.assertTrue(groups[0]["validated"])
+        self.assertEqual(groups[0]["validated_timeframes"], ["1m", "5m"])
         self.assertIn("not claimed to be statistically independent", groups[0]["validation_note"])
+        self.assertFalse(groups[1]["validated"])
 
     def test_verification_uses_holdout_not_development_outcomes(self):
         candidate = {
