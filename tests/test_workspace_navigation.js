@@ -46,7 +46,7 @@ const buttonIds = [...html.matchAll(/<button\b([^>]*)>/gi)]
   .filter(Boolean);
 for (const id of buttonIds) {
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp("\\$\\(['\\"]" + escaped + "['\\"]\\)\\??\\.addEventListener\\s*\\(");
+  const pattern = new RegExp(`\\$\\([\'"]${escaped}[\'"]\\)\\??\\.addEventListener\\s*\\(`);
   assert.match(script, pattern, 'button ' + id + ' must have a click handler');
 }
 assert.match(script, /host\.addEventListener\('click',[\s\S]*?\[data-family-action\]/, 'family trade desk buttons must use delegated click handling');
